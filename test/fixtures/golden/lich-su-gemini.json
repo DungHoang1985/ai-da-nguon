@@ -57,7 +57,7 @@
   "systemInstruction": {
    "parts": [
     {
-     "text": "<10415 ký tự #7d146c4f>"
+     "text": "<10603 ký tự #680da8a3>"
     }
    ]
   },
@@ -1088,6 +1088,94 @@
            }
           }
          }
+        }
+       }
+      }
+     },
+     {
+      "name": "word_text_tools",
+      "description": "<642 ký tự #dc5b8dc6>",
+      "parameters": {
+       "type": "object",
+       "required": [
+        "action"
+       ],
+       "properties": {
+        "action": {
+         "type": "string",
+         "enum": [
+          "normalize",
+          "change_case",
+          "convert_legacy",
+          "retone",
+          "spell_check",
+          "spell_fix",
+          "number_to_words",
+          "insert_date_line"
+         ]
+        },
+        "scope": {
+         "type": "string",
+         "description": "Default: selection for change_case, number_to_words; else document.",
+         "enum": [
+          "selection",
+          "document"
+         ]
+        },
+        "case": {
+         "type": "string",
+         "enum": [
+          "upper",
+          "lower",
+          "sentence",
+          "title"
+         ]
+        },
+        "style": {
+         "type": "string",
+         "description": "retone: old = hoà, new = hòa.",
+         "enum": [
+          "old",
+          "new"
+         ]
+        },
+        "encoding": {
+         "type": "string",
+         "description": "convert_legacy; default: by font, then by text.",
+         "enum": [
+          "tcvn3",
+          "vni"
+         ]
+        },
+        "preview": {
+         "type": "boolean"
+        },
+        "number": {
+         "type": "string",
+         "description": "number_to_words without selection."
+        },
+        "insert": {
+         "type": "boolean"
+        },
+        "unit": {
+         "type": "string",
+         "description": "number_to_words, default 'đồng'."
+        },
+        "place": {
+         "type": "string",
+         "description": "insert_date_line, e.g. 'Hà Nội'."
+        },
+        "date": {
+         "type": "string",
+         "description": "insert_date_line, dd/mm/yyyy; default today."
+        },
+        "quotes": {
+         "type": "boolean",
+         "description": "normalize: straight quotes → “ ”. Default true."
+        },
+        "ellipsis": {
+         "type": "boolean",
+         "description": "normalize: ... → …. Default false."
         }
        }
       }

@@ -38,3 +38,9 @@
 
 - Office.js `range.text` trả chữ đã định dạng theo vùng của máy ("1.234,50") nhưng **không bao giờ trả "####"** khi cột hẹp (cột 12pt vẫn ra "123.456.789"). Muốn biết ô số bị "####" phải ước: `estimateWidth` (`src/core/exceldisplay.ts`), hệ số lấy từ số đo "tự giãn cột"; đổi hệ số phải đo lại và sửa bảng số đo trong kiểm thử.
 - `excel_format_range` trả `display_preview` và câu cảnh báo ô số có thể hiện "####" chỉ khi lệnh làm đổi cách hiện (định dạng số, độ rộng cột, tự giãn, cỡ chữ); chỉ xét ô có giá trị là số (chữ dài tràn sang ô bên, không hiện "####").
+
+## Tiện ích chữ trong ô (2/12/2026, `excelText.ts`, lõi `src/core/vn/`)
+
+- `excel_text_tools` dùng cho cả trang Tiện ích và AI (Miễn phí: nhóm `chu_o`; kỹ năng chuẩn hóa bảng tính kéo theo). AI không tự ghi lại từng ô cho các việc này.
+- Đổi tại chỗ (normalize, change_case, convert_legacy, retone, text_to_date) không đụng ô công thức và ô con của mảng tràn (ExcelApi 1.12); chuẩn hóa cắt cả dấu cách đầu ô; chữ mới Excel có thể tự đổi kiểu (số, %, "(100)", giờ, ngày, TRUE, "Jan 5", = + - @) thì đặt "@" trước khi ghi (`mayReinterpret`); trả `__trail` cho nhật ký; `text_to_date` đặt "dd/mm/yyyy;@". Ghi sang phải (split_name, join_name, number_to_words) chỉ một cột nguồn (trừ join_name); cột đích có dữ liệu thì hỏi ghi đè.
+- Hoàn tác bằng bản chụp (≤ 10.000 ô); vùng lớn hơn thì câu hỏi nói rõ không Hoàn tác được.

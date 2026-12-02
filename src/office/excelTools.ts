@@ -6,6 +6,7 @@ import { HostToolSet, ToolSpec, UndoEntry } from "../core/agent/types";
 import { cellAddress, lettersToCol, noUndoSuffix, normalize2D, sanitizeSheetName, splitAddress, splitAreas, topLeft, truncate } from "./util";
 import { bulkTrail, getRange, restoreFrom, snapshot } from "./excelCore";
 import { EXCEL_ADV_SPECS, excelRisk, executeExcelAdvanced } from "./excelAdvanced";
+import { EXCEL_TEXT_SPECS, EXCEL_TEXT_TOOL, excelTextRisk, executeExcelText } from "./excelText";
 import { EXCEL_MODEL_SPECS, excelModelRisk, executeExcelModel } from "./excelModel";
 import { EXCEL_SPECIAL_LINE } from "../core/toolgroups";
 
@@ -699,14 +700,18 @@ async function shareSnapshot() {
 
 export const excelTools: HostToolSet = {
   host: "Excel",
-  specs: [...EXCEL_SPECS, ...EXCEL_ADV_SPECS, ...EXCEL_MODEL_SPECS].map((sp) =>
+  // 2/12/2026: excel_text_tools (excelText.ts) — tiện ích chữ tiếng Việt chạy bằng mã
+  specs: [...EXCEL_SPECS, ...EXCEL_ADV_SPECS, ...EXCEL_MODEL_SPECS, ...EXCEL_TEXT_SPECS].map((sp) =>
     RISKY_NAMES.has(sp.name)
       ? { ...sp, risky: (args: any) => excelRisk(sp.name, args) }
       : MODEL_RISKY.has(sp.name)
         ? { ...sp, risky: (args: any) => excelModelRisk(sp.name, args) }
-        : sp
+        : sp.name === EXCEL_TEXT_TOOL
+          ? { ...sp, risky: (args: any) => excelTextRisk(args) }
+          : sp
   ),
   execute: async (name, a, ctx) => {
+    if (name === EXCEL_TEXT_TOOL) return executeExcelText(a || {}, ctx.log);
     if (MODEL_NAMES.has(name)) return executeExcelModel(name, a || {}, ctx.log);
     const adv = EXCEL_ADV_SPECS.some((sp) => sp.name === name);
     return adv ? executeExcelAdvanced(name, a || {}, ctx.log) : execute(name, a || {}, ctx);

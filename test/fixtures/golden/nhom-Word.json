@@ -118,6 +118,51 @@
    ]
   },
   {
+   "id": "chu_viet",
+   "label": "chuẩn hóa chữ, chính tả, chuyển mã TCVN3/VNI, hoa/thường, số thành chữ, dòng ngày tháng",
+   "tools": [
+    "word_text_tools"
+   ],
+   "keywords": [
+    "chinh ta",
+    "chuan hoa",
+    "khoang trang",
+    "dau cach",
+    "dau cau",
+    "tcvn3",
+    "tcvn",
+    "vni",
+    "vntime",
+    "chuyen ma",
+    "loi font",
+    "font loi",
+    "loi phong",
+    "phong loi",
+    "unicode",
+    "in hoa",
+    "viet hoa",
+    "chu hoa",
+    "chu thuong",
+    "hoa dau",
+    "bo dau",
+    "kieu bo dau",
+    "dau thanh",
+    "bang chu",
+    "doc so",
+    "so thanh chu",
+    "so tien bang",
+    "ngay thang nam",
+    "dia danh",
+    "loi go",
+    "go sai",
+    "sai chinh ta"
+   ],
+   "skills": [
+    "soan-thao-van-ban-hanh-chinh",
+    "kiem-tra-truoc-ky"
+   ]
+  },
+  {
    "id": "nhan_xet_sua_doi",
    "label": "nhận xét và sửa đổi theo dõi",
    "tools": [
@@ -289,6 +334,24 @@
    "word_read_parts",
    "word_compare_versions"
   ],
+  "chu_viet": [
+   "word_get_overview",
+   "word_get_outline",
+   "word_find",
+   "word_read_clause",
+   "word_read_paragraphs",
+   "word_replace_text",
+   "word_set_paragraph_text",
+   "word_insert_paragraphs",
+   "word_insert_clause",
+   "word_change_level",
+   "word_replace_selection",
+   "word_format_text",
+   "word_add_comment",
+   "word_delete_paragraphs",
+   "word_go_to",
+   "word_text_tools"
+  ],
   "nhan_xet_sua_doi": [
    "word_get_overview",
    "word_get_outline",
@@ -398,6 +461,7 @@
   "word_create_admin_document",
   "word_set_page_format",
   "word_list_form_fields",
-  "word_fill_form"
+  "word_fill_form",
+  "word_text_tools"
  ]
 }

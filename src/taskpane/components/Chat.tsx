@@ -24,6 +24,7 @@ import {
   SettingsRegular,
   ShieldCheckmarkRegular,
   StopRegular,
+  WrenchRegular,
 } from "@fluentui/react-icons";
 import ModelPicker from "./ModelPicker";
 import { allProviders, getProvider, quirksOf } from "../../core/providers";
@@ -57,7 +58,7 @@ import { executeIncoming } from "../../office/crossExec";
 import { RefTarget, findRefs } from "../../core/refs";
 import { parseMarkdownTable } from "../../core/table";
 import { HostName, INSERT_LABEL, insertAnswer, readSelection } from "../../office/host";
-import { QUICK_PROMPTS, describeCall, loadHostTools } from "../../office/tools";
+import { QUICK_PROMPTS, describeCall, sharedHostTools } from "../../office/tools";
 import { createCommonTools } from "../../office/common";
 import { MemoryItem, MemoryProposal, memoryCapFor, memoryForTurn, memorySnapshot } from "../../core/memory";
 import { textParts, TurnEventTracker } from "../../core/turnEvents";
@@ -247,6 +248,8 @@ interface Props {
   host: HostName;
   version: number;
   onOpenSettings: () => void;
+  /** Mở trang Tiện ích (nút chạy bằng mã, không gọi AI — 2/12/2026) */
+  onOpenTools?: () => void;
   /** Vừa đăng nhập ở màn chào: báo App dựng lại để danh sách nguồn có key được đọc lại */
   onKeysChanged?: () => void;
   /** B2: báo trang Cài đặt đang có lượt AI chạy (nút Tự kiểm tra tạm khóa) */
@@ -357,7 +360,7 @@ const finalText = (it: Item) =>
         .trim()
     : it.text;
 
-const Chat: React.FC<Props> = ({ storage, host, version, onOpenSettings, onKeysChanged, onBusyChange }) => {
+const Chat: React.FC<Props> = ({ storage, host, version, onOpenSettings, onOpenTools, onKeysChanged, onBusyChange }) => {
   const s = useStyles();
   const [settings, setSettingsState] = React.useState(storage.getSettings());
   const updateSettings = (patch: any) => {
@@ -440,7 +443,7 @@ const Chat: React.FC<Props> = ({ storage, host, version, onOpenSettings, onKeysC
   React.useEffect(() => {
     let live = true;
     setHostTools(null);
-    const p = loadHostTools(host, () => storage.getSettings()).catch((e) => {
+    const p = sharedHostTools(host, () => storage.getSettings()).catch((e) => {
       if (live) setNotice({ text: "Không nạp được bộ công cụ của ứng dụng (AI chỉ trò chuyện được): " + networkErrorMessage(e), err: true });
       return null;
     });
@@ -848,7 +851,7 @@ const Chat: React.FC<Props> = ({ storage, host, version, onOpenSettings, onKeysC
     let hostTools = settings.agentMode ? await toolsReady.current : null;
     // Lần nạp trước hỏng (mạng, bản cũ trong bộ nhớ tạm): thử nạp lại một lần cho lượt này
     if (settings.agentMode && !hostTools) {
-      hostTools = await loadHostTools(host, () => storage.getSettings()).catch(() => null);
+      hostTools = await sharedHostTools(host, () => storage.getSettings()).catch(() => null);
       if (hostTools) {
         toolsReady.current = Promise.resolve(hostTools);
         setHostTools(hostTools);
@@ -1285,6 +1288,9 @@ const Chat: React.FC<Props> = ({ storage, host, version, onOpenSettings, onKeysC
           disabled={busy || (!items.length && !convId)}
           onClick={newChat}
         />
+        {onOpenTools && (
+          <Button appearance="subtle" size="small" icon={<WrenchRegular />} title="Tiện ích (chạy ngay, không cần AI)" aria-label="Tiện ích" onClick={onOpenTools} />
+        )}
         <Button appearance="subtle" size="small" icon={<SettingsRegular />} title="Cài đặt" aria-label="Cài đặt" onClick={onOpenSettings} />
       </div>
 

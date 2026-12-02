@@ -45,6 +45,14 @@ export const WORD_TOOL_GROUPS: ToolGroup[] = [
     skills: ["kiem-tra-truoc-ky", "ra-soat-hop-dong", "soan-thao-van-ban-hanh-chinh"],
   },
   {
+    // 2/12/2026: tiện ích chữ chạy bằng mã (wordText.ts) — cùng công cụ với trang Tiện ích của khung
+    id: "chu_viet",
+    label: "chuẩn hóa chữ, chính tả, chuyển mã TCVN3/VNI, hoa/thường, số thành chữ, dòng ngày tháng",
+    tools: ["word_text_tools"],
+    keywords: ["chinh ta", "chuan hoa", "khoang trang", "dau cach", "dau cau", "tcvn3", "tcvn", "vni", "vntime", "chuyen ma", "loi font", "font loi", "loi phong", "phong loi", "unicode", "in hoa", "viet hoa", "chu hoa", "chu thuong", "hoa dau", "bo dau", "kieu bo dau", "dau thanh", "bang chu", "doc so", "so thanh chu", "so tien bang", "ngay thang nam", "dia danh", "loi go", "go sai", "sai chinh ta"],
+    skills: ["soan-thao-van-ban-hanh-chinh", "kiem-tra-truoc-ky"],
+  },
+  {
     id: "nhan_xet_sua_doi",
     label: "nhận xét và sửa đổi theo dõi",
     tools: ["word_list_comments", "word_reply_comment", "word_resolve_comment", "word_list_revisions", "word_review_revision"],
@@ -118,10 +126,18 @@ export const EXCEL_TOOL_GROUPS: ToolGroup[] = [
     skills: ["chuan-hoa-bang-tinh"],
   },
   {
+    // 2/12/2026: tiện ích chữ trong ô chạy bằng mã (excelText.ts) — cùng công cụ với trang Tiện ích của khung
+    id: "chu_o",
+    label: "chữ trong ô: chuẩn hóa, hoa/thường, TCVN3/VNI, tách ghép họ tên, số thành chữ, chữ thành ngày",
+    tools: ["excel_text_tools"],
+    keywords: ["chuan hoa", "khoang trang", "dau cach", "tcvn3", "tcvn", "vni", "vntime", "chuyen ma", "loi font", "font loi", "loi phong", "unicode", "in hoa", "viet hoa", "chu hoa", "chu thuong", "hoa dau", "bo dau", "kieu bo dau", "ho ten", "ho va ten", "tach ten", "tach ho", "ghep ten", "ghep ho", "ghep cot", "bang chu", "doc so", "so thanh chu", "ngay dang chu", "chu thanh ngay", "doi sang ngay", "ngay bi loi", "lam sach"],
+    skills: ["chuan-hoa-bang-tinh"],
+  },
+  {
     id: "ngoai",
     label: "ứng dụng Office khác",
     tools: ["read_other_app", "write_other_app"],
-    keywords: ["word", "powerpoint", "slide", "trinh chieu", "van ban dang mo", "ung dung khac"],
+    keywords: ["word", "powerpoint","slide", "trinh chieu", "van ban dang mo", "ung dung khac"],
     skills: ["mo-hinh-tai-chinh-du-an", "kiem-tra-tuan-thu"],
   },
   {
@@ -185,19 +201,19 @@ export const PPT_TOOL_GROUPS: ToolGroup[] = [
 
 /** Dòng chỉ đường tới công cụ chuyên trong lời nhắc Word (chế độ Trả phí: đủ công cụ, gọi thẳng tên) */
 export const WORD_SPECIAL_LINE =
-  "- CÔNG CỤ CHUYÊN (làm theo mô tả của công cụ): soát trước khi ký, rà lỗi → word_check_consistency; đầu/chân trang, bookmark, trường, ô điền mẫu, hộp văn bản → word_read_parts; soạn văn bản hành chính → MỘT lần word_create_admin_document; lề, khổ giấy → word_check_page_format, word_set_page_format; so với tệp .docx đính kèm → word_compare_versions; điền mẫu → word_list_form_fields rồi MỘT lần word_fill_form.";
+  "- CÔNG CỤ CHUYÊN (làm theo mô tả của công cụ): soát trước khi ký, rà lỗi → word_check_consistency; đầu/chân trang, bookmark, trường, ô điền mẫu, hộp văn bản → word_read_parts; soạn văn bản hành chính → MỘT lần word_create_admin_document; lề, khổ giấy → word_check_page_format, word_set_page_format; so với tệp .docx đính kèm → word_compare_versions; điền mẫu → word_list_form_fields rồi MỘT lần word_fill_form; chính tả, chuẩn hóa chữ, khoảng trắng, chuyển mã TCVN3/VNI, đổi hoa/thường, kiểu bỏ dấu, đọc số thành chữ, dòng địa danh ngày tháng → word_text_tools (mã làm, KHÔNG tự đọc dò hay gõ lại).";
 
 /** Chế độ Miễn phí: chỉ đường bằng TÊN NHÓM, không nêu tên công cụ có thể đang ẩn (soát mã Đợt 10, H2: model gọi tên công cụ
  *  không có trong danh sách gửi đi thì nhà cung cấp có thể từ chối cả yêu cầu) */
 export const WORD_SPECIAL_LINE_FREE =
-  "- CÔNG CỤ CHUYÊN (xem mục Nhóm công cụ chuyên): soát trước khi ký, rà lỗi, so với tệp .docx đính kèm, đầu/chân trang, bookmark, trường, hộp văn bản → nhóm soat; soạn văn bản hành chính (một lần gọi), lề, khổ giấy → nhóm hanh_chinh; điền mẫu → nhóm dien_mau; nhận xét, sửa đổi được theo dõi → nhóm nhan_xet_sua_doi; bảng → nhóm bang; ứng dụng Office khác → nhóm ngoai.";
+  "- CÔNG CỤ CHUYÊN (xem mục Nhóm công cụ chuyên): soát trước khi ký, rà lỗi, so với tệp .docx đính kèm, đầu/chân trang, bookmark, trường, hộp văn bản → nhóm soat; soạn văn bản hành chính (một lần gọi), lề, khổ giấy → nhóm hanh_chinh; điền mẫu → nhóm dien_mau; chính tả, chuẩn hóa chữ, chuyển mã TCVN3/VNI, hoa/thường, số thành chữ, dòng ngày tháng → nhóm chu_viet (mã làm, không tự dò hay gõ lại); nhận xét, sửa đổi được theo dõi → nhóm nhan_xet_sua_doi; bảng → nhóm bang; ứng dụng Office khác → nhóm ngoai.";
 
 /** Dòng chỉ đường tới công cụ chuyên trong lời nhắc Excel (Đợt 11, chế độ Trả phí) */
 export const EXCEL_SPECIAL_LINE =
-  "- CÔNG CỤ CHUYÊN (làm theo mô tả của công cụ): lọc → excel_filter; tô màu theo điều kiện → excel_conditional_format; danh sách chọn → excel_data_validation; PivotTable → excel_create_pivot; sửa biểu đồ, PivotTable CÓ SẴN → excel_list_objects rồi excel_edit_chart, excel_edit_pivot (không tạo mới); in → MỘT lần excel_page_setup; soát mô hình tài chính → excel_audit_model (đọc ô được chỉ rồi mới kết luận); tên ô giả định → excel_named_range; giải ngược, bảng độ nhạy → excel_what_if (sổ tính không đổi; muốn ghi kết quả thì hỏi người dùng rồi mới ghi); xóa dòng trùng, thay hàng loạt, điền chuỗi → excel_clean_data; khóa ô công thức → excel_protect (không đặt mật khẩu).";
+  "- CÔNG CỤ CHUYÊN (làm theo mô tả của công cụ): lọc → excel_filter; tô màu theo điều kiện → excel_conditional_format; danh sách chọn → excel_data_validation; PivotTable → excel_create_pivot; sửa biểu đồ, PivotTable CÓ SẴN → excel_list_objects rồi excel_edit_chart, excel_edit_pivot (không tạo mới); in → MỘT lần excel_page_setup; soát mô hình tài chính → excel_audit_model (đọc ô được chỉ rồi mới kết luận); tên ô giả định → excel_named_range; giải ngược, bảng độ nhạy → excel_what_if (sổ tính không đổi; muốn ghi kết quả thì hỏi người dùng rồi mới ghi); xóa dòng trùng, thay hàng loạt, điền chuỗi → excel_clean_data; khóa ô công thức → excel_protect (không đặt mật khẩu); chữ trong ô (chuẩn hóa, hoa/thường, TCVN3/VNI, tách ghép họ tên, số thành chữ, chữ thành ngày) → excel_text_tools (mã làm, không tự ghi từng ô).";
 
 export const EXCEL_SPECIAL_LINE_FREE =
-  "- CÔNG CỤ CHUYÊN (xem mục Nhóm công cụ chuyên): biểu đồ → nhóm bieu_do; PivotTable → nhóm pivot; lọc, tô màu theo điều kiện, danh sách chọn → nhóm loc_dinh_dang; in → nhóm in_an; soát mô hình tài chính, tên ô giả định, giải ngược, bảng độ nhạy → nhóm mo_hinh; xóa dòng trùng, thay hàng loạt, điền chuỗi, khóa ô công thức → nhóm lam_sach_khoa; ứng dụng Office khác → nhóm ngoai. Sửa biểu đồ, PivotTable CÓ SẴN: excel_list_objects rồi công cụ của nhóm, không tạo mới.";
+  "- CÔNG CỤ CHUYÊN (xem mục Nhóm công cụ chuyên): biểu đồ → nhóm bieu_do; PivotTable → nhóm pivot; lọc, tô màu theo điều kiện, danh sách chọn → nhóm loc_dinh_dang; in → nhóm in_an; soát mô hình tài chính, tên ô giả định, giải ngược, bảng độ nhạy → nhóm mo_hinh; xóa dòng trùng, thay hàng loạt, điền chuỗi, khóa ô công thức → nhóm lam_sach_khoa; chữ trong ô (chuẩn hóa, hoa/thường, TCVN3/VNI, tách ghép họ tên, số thành chữ, chữ thành ngày) → nhóm chu_o; ứng dụng Office khác → nhóm ngoai. Sửa biểu đồ, PivotTable CÓ SẴN: excel_list_objects rồi công cụ của nhóm, không tạo mới.";
 
 /** Dòng chỉ đường tới công cụ chuyên trong lời nhắc PowerPoint (Đợt 11, chế độ Trả phí) */
 export const PPT_SPECIAL_LINE =

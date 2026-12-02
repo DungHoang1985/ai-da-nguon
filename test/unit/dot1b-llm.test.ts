@@ -514,8 +514,9 @@ describe("Đợt 1B – tệp đính kèm và công cụ Word mới", () => {
     }
     // 29 công cụ tới 4.7; Đợt 8 thêm word_list_form_fields, word_fill_form
     // 4.13.0 thêm word_explain_edits (soát lập luận)
-    assert.strictEqual(WORD_SPECS.length, 32);
-    assert.strictEqual(new Set(WORD_SPECS.map((x) => x.name)).size, 32);
+    // 2/12/2026 thêm word_text_tools (tiện ích chữ chạy bằng mã)
+    assert.strictEqual(WORD_SPECS.length, 33);
+    assert.strictEqual(new Set(WORD_SPECS.map((x) => x.name)).size, 33);
   });
   it("Công cụ ghi chữ vào điều khoản được đánh dấu để soát lập luận; công cụ khác thì không", () => {
     const reviewable = WORD_SPECS.filter((x) => x.reviewable).map((x) => x.name).sort();

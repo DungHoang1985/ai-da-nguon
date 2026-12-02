@@ -1552,6 +1552,71 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
     return `Người soát nhận đoạn [¶${i}] và chỉ dẫn riêng; ${res.brief}; không có người soát → báo lỗi, không tự cho là đúng`;
   });
 
+  await step("2/12/2026 · Tiện ích chữ bằng mã (word_text_tools): chuẩn hóa vùng chọn có theo dõi; soát chính tả; đọc số; dòng ngày tháng NĐ30; bỏ qua đoạn đang có sửa đổi chờ duyệt; hoàn tác về y cũ", async () => {
+    const tag = `${code}-TI`;
+    const raw = `Giá  thuê ${tag} là 1.500.000 đồng ,thanh toán "hàng tháng" và phải xử dụng đúng mục đích.`;
+    const dateTag = `NGAYTHU ${code}`;
+    await addTemp([raw, dateTag]);
+    const before = await countAll();
+    const mark = log.length;
+    /** Chọn cả đoạn chứa `part`, hoặc chỉ cụm `inner` trong đoạn đó */
+    const select = (part: string, inner?: string) =>
+      Word.run(async (ctx) => {
+        const ps = ctx.document.body.paragraphs;
+        ps.load("items/text");
+        await ctx.sync();
+        const p = ps.items.find((x) => x.text.includes(part));
+        expect(!!p, `Không thấy đoạn thử “${part}”`);
+        if (!inner) (p as Word.Paragraph).select();
+        else {
+          const hits = (p as Word.Paragraph).search(inner, { matchCase: true });
+          hits.load("items");
+          await ctx.sync();
+          expect(hits.items.length > 0, `Không thấy “${inner}” trong đoạn thử`);
+          hits.items[0].select();
+        }
+        await ctx.sync();
+      });
+    try {
+      const i = await need(tag);
+      await select(tag);
+      const pv = await run("word_text_tools", { action: "normalize", scope: "selection", preview: true });
+      expect(pv.would_change === 1 && (await inspect(i)).current === raw, `Xem trước phải báo 1 đoạn và không ghi: ${JSON.stringify(pv).slice(0, 200)}`);
+      const r = await run("word_text_tools", { action: "normalize", scope: "selection" });
+      const info = await inspect(i);
+      expect(r.changed === 1, `Chuẩn hóa: ${JSON.stringify(r).slice(0, 200)}`);
+      expect(!info.current.includes("  ") && !info.current.includes(" ,") && info.current.includes("“hàng tháng”"), `Chữ sau chuẩn hóa: ${info.current}`);
+      expect(info.original === raw && info.changes.length > 0, `Phải ghi bằng Theo dõi thay đổi (bản gốc: ${info.original}; sửa đổi: ${info.changes.join(" · ")})`);
+      await select(tag);
+      const sp = await run("word_text_tools", { action: "spell_check", scope: "selection" });
+      expect((sp.issues || []).some((x: any) => x.word === "xử dụng" && x.suggest === "sử dụng" && x.index === i), `Soát chính tả không bắt “xử dụng”: ${JSON.stringify(sp).slice(0, 240)}`);
+      // Đoạn vừa chuẩn hóa đang có sửa đổi chờ duyệt: sửa chính tả hàng loạt phải bỏ qua, không chồng sửa đổi
+      await select(tag);
+      const fix = await run("word_text_tools", { action: "spell_fix", scope: "selection" });
+      expect(fix.skipped === 1 && (await inspect(i)).current === info.current, `Đoạn có sửa đổi chờ duyệt bị sửa tiếp: ${JSON.stringify(fix).slice(0, 200)}`);
+      const nw = await run("word_text_tools", { action: "number_to_words", number: "1.500.000" });
+      expect(/^một triệu năm trăm nghìn đồng$/i.test(String(nw.words)), `Đọc số: ${nw.words}`);
+      await select(tag, "1.500.000");
+      const ins = await run("word_text_tools", { action: "number_to_words", insert: true });
+      expect((await inspect(i)).current.includes("1.500.000 (Bằng chữ: "), `Chèn bằng chữ: ${JSON.stringify(ins)}`);
+      await select(dateTag, dateTag);
+      const ask = await riskOf("word_text_tools", { action: "insert_date_line", place: "Hà Nội", date: "02/12/2026" });
+      expect(ask && ask.includes(dateTag), `Dòng ngày tháng thay chữ đang chọn mà không hỏi: ${ask}`);
+      await run("word_text_tools", { action: "insert_date_line", place: "Hà Nội", date: "02/12/2026" });
+      expect((await at("Hà Nội, ngày 02 tháng 12 năm 2026")) >= 0, "Không thấy dòng “Hà Nội, ngày 02 tháng 12 năm 2026”");
+      const entries = log.slice(mark);
+      for (const u of entries.reverse()) await u.undo();
+      log.length = mark;
+      const back = await inspect(await need(tag));
+      const after = await countAll();
+      expect(back.current === raw && after.changes === before.changes, `Hoàn tác: chữ ${back.current === raw ? "đúng" : back.current}; sửa đổi ${after.changes} (trước ${before.changes})`);
+      return `Chuẩn hóa 1 đoạn có theo dõi; bắt “xử dụng” → “sử dụng”; đoạn chờ duyệt được bỏ qua; 1.500.000 → “${nw.words}”; dòng ngày đúng NĐ30; hoàn tác ${entries.length} bước về y cũ`;
+    } finally {
+      log.length = Math.min(log.length, mark);
+      await removeTemp([tag, dateTag, "Hà Nội, ngày 02 tháng 12 năm 2026"]);
+    }
+  });
+
   await step("Chuyển tới đoạn", async () => (await run("word_go_to", { paragraph_index: await need(T.art1) })).message);
 
   await step("Dọn vùng thử; phần văn bản ngoài vùng thử không đổi", async () => {

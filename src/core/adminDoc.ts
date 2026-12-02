@@ -24,6 +24,12 @@ export const TYPE_TITLE: Record<DocType, string> = {
   khac: "",
 };
 
+/** "ngày 02 tháng 12 năm 2026" theo NĐ30: ngày dưới 10 và tháng 1, 2 thêm số 0 ở trước (dùng chung với nút "Chèn địa danh, ngày tháng") */
+export function ndDate(day: string | number, month: string | number, year: string | number): string {
+  const m = String(month);
+  return `ngày ${String(day).padStart(2, "0")} tháng ${Number(m) <= 2 ? m.padStart(2, "0") : String(Number(m))} năm ${year}`;
+}
+
 /** Lề chuẩn (mm) và khổ giấy khi công cụ đặt thể thức trang */
 export const ADMIN_PAGE = { paper: "A4", topMm: 20, bottomMm: 20, leftMm: 30, rightMm: 20 } as const;
 /** Bề rộng vùng trình bày với lề chuẩn (mm) */
@@ -670,7 +676,7 @@ export function planAdminDocument(input: AdminDocInput): AdminDocPlan {
     const iso = date.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
     const m = iso ? [iso[0], iso[3], iso[2], iso[1]] : date.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
     if (!m && /^\d{1,2}\s+tháng/i.test(date)) date = "ngày " + date;
-    if (m) date = `ngày ${m[1].padStart(2, "0")} tháng ${Number(m[2]) <= 2 ? m[2].padStart(2, "0") : String(Number(m[2]))} năm ${m[3]}`;
+    if (m) date = ndDate(m[1], m[2], m[3]);
   }
   if (!date) {
     date = `ngày      tháng      năm ${a.year || BLANK}`;

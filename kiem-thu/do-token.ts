@@ -3,7 +3,7 @@
  *  --free: chế độ Miễn phí (Đợt 10 Word, Đợt 11 Excel, PowerPoint) — chỉ nhóm lõi + load_tools + dòng nhóm công cụ trong lời nhắc.
  *  Số token là ƯỚC LƯỢNG (ký tự / 3,2 cho chữ Việt lẫn Anh); số thật lấy từ usage của nhà cung cấp khi Chạy thật. */
 (globalThis as any).Office = (globalThis as any).Office || { context: { requirements: { isSetSupported: () => true } } };
-import { getHostTools } from "../src/office/tools";
+import { loadHostTools } from "../src/office/tools";
 import { createCommonTools } from "../src/office/common";
 import { buildSystemPrompt } from "../src/core/agent/prompt";
 import { CORE_GUIDES, BUILTIN_SKILLS } from "../src/core/skillpack";
@@ -16,7 +16,9 @@ const groups = process.argv.includes("--free") ? toolGroupsFor("free", host) : u
 const free = !!groups;
 const tok = (s: string) => Math.round(s.length / 3.2);
 
-const tools = getHostTools(host, () => ({}))!;
+// 4.18.0: bộ công cụ nạp bằng import() — chờ trong hàm async
+(async () => {
+const tools = (await loadHostTools(host, () => ({})))!;
 const skills = (BUILTIN_SKILLS as any[]).filter((s) => !s.hosts || s.hosts.includes(host));
 const common = createCommonTools({ host, skills, shareContext: true });
 const extra = groups ? withLoadTools(common, groups) : common;
@@ -62,3 +64,4 @@ else {
   console.log("Lời nhắc:", out.system_parts_chars);
   for (const t of perTool) console.log(`  ${t.name.padEnd(30)} ${String(t.chars).padStart(6)}  (mô tả ${t.desc})`);
 }
+})();

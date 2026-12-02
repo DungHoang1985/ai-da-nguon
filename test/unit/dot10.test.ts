@@ -101,7 +101,7 @@ describe("Đợt 10 — nhóm công cụ Word", () => {
       { role: "assistant", content: "", toolCalls: [{ id: "3", name: "use_skill", args: { name: "soan-thao-van-ban-hanh-chinh" } }] },
       { role: "assistant", content: "", toolCalls: [{ id: "4", name: LOAD_TOOLS, args: { group: "khong_co" } }] },
     ] as any;
-    assert.deepStrictEqual(ids(usedGroups(G, h)), ["bang", "dien_mau", "hanh_chinh", "soat"]);
+    assert.deepStrictEqual(ids(usedGroups(G, h)), ["bang", "chu_viet", "dien_mau", "hanh_chinh", "soat"]);
   });
   it("load_tools: enum là chuỗi (Gemini chỉ nhận enum chuỗi); nhóm sai báo lỗi kèm danh sách; công cụ dùng chung vẫn chạy qua lớp bọc", async () => {
     const spec = loadToolsSpec(G);
@@ -237,14 +237,15 @@ describe("Đợt 10 — chặn phình lại (số ký tự phần cố định c
   // Bản 4.11.8 (23/11/2026): +500 cho loại hop_dong của word_create_admin_document và kỹ năng soan-hop-dong (một dòng danh mục)
   // 25/11/2026: +1.000 Trả phí, +50 Miễn phí cho quy tắc đọc lại sau khi ghi, báo cáo đúng việc đã làm và hai dòng chuẩn Word (sửa hẹp, đánh số lại)
   // 4.13.0 (25/11/2026): +1.350 Trả phí (công cụ word_explain_edits, chủ yếu lược đồ tham số), +350 Miễn phí (một dòng chuẩn Word; công cụ nằm nhóm soat)
-  it("Trả phí: ≤ 33.950 ký tự (mốc 4.9.0: 40.922; giảm ≥ 17%)", () => {
+  // 2/12/2026: +2.050 Trả phí (công cụ word_text_tools ≈1.850 + dòng chỉ đường), +300 Miễn phí (dòng chỉ đường + nhãn nhóm chu_viet; công cụ nằm trong nhóm) — anh Dũng yêu cầu AI phải dùng tiện ích bằng mã
+  it("Trả phí: ≤ 36.000 ký tự (mốc 4.9.0: 40.922)", () => {
     const n = sizeOf(buildSystemPrompt(baseParts), [...WORD_SPECS, ...common.specs]);
-    assert.ok(n <= 33950, `đang ${n}`);
+    assert.ok(n <= 36000, `đang ${n}`);
   });
-  it("Miễn phí, nhóm lõi: ≤ 20.800 ký tự (giảm ≥ 49%)", () => {
+  it("Miễn phí, nhóm lõi: ≤ 21.100 ký tự", () => {
     const ex = withLoadTools(common, G);
     const n = sizeOf(buildSystemPrompt({ ...baseParts, toolGroups: groupsNote(G) }), visibleSpecs([...WORD_SPECS, ...ex.specs], G, new Set()));
-    assert.ok(n <= 20800, `đang ${n}`);
+    assert.ok(n <= 21100, `đang ${n}`);
   });
   it("Danh mục kỹ năng: kỹ năng Word dựng sẵn đều có mô tả ngắn ≤ 200 ký tự", () => {
     for (const s of skills) assert.ok(s.brief && s.brief.length <= 200, s.name);

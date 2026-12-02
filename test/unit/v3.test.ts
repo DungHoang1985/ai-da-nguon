@@ -25,6 +25,7 @@ import { docxXmlToText, withAttachments } from "../../src/core/attachments";
 import { EXCEL_SPECS } from "../../src/office/excelTools";
 import { EXCEL_MODEL_SPECS } from "../../src/office/excelModel";
 import { EXCEL_ADV_SPECS } from "../../src/office/excelAdvanced";
+import { EXCEL_TEXT_SPECS } from "../../src/office/excelText";
 import { WORD_SPECS } from "../../src/office/wordTools";
 import { PPT_SPECS } from "../../src/office/pptTools";
 import { PPT_ADV_SPECS, buildChartPptx } from "../../src/office/pptAdvanced";
@@ -51,7 +52,7 @@ class MemStorage {
   }
 }
 
-const ALL_SPECS: ToolSpec[] = [...EXCEL_SPECS, ...EXCEL_ADV_SPECS, ...EXCEL_MODEL_SPECS, ...WORD_SPECS, ...PPT_SPECS, ...PPT_ADV_SPECS, ...PPT_DESIGN_SPECS];
+const ALL_SPECS: ToolSpec[] = [...EXCEL_SPECS, ...EXCEL_ADV_SPECS, ...EXCEL_MODEL_SPECS, ...EXCEL_TEXT_SPECS, ...WORD_SPECS, ...PPT_SPECS, ...PPT_ADV_SPECS, ...PPT_DESIGN_SPECS];
 
 describe("v3 · Ảnh và tìm kiếm web trong yêu cầu gửi nhà cung cấp", () => {
   const msgs: AgentMessage[] = [{ role: "user", content: "Ảnh này là gì?", images: [{ mime: "image/png", data: "QUJD" }] }];

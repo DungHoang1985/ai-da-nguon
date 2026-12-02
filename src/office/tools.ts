@@ -24,6 +24,25 @@ export async function loadHostTools(host: HostName, settings: () => unknown): Pr
   }
   return null;
 }
+/** Một bộ công cụ DÙNG CHUNG cho khung chat và trang Tiện ích (2/12/2026, phản biện kế hoạch tiện ích #2): Word giữ hàng đợi ghi,
+ *  bản chụp Hoàn tác và chữ các đoạn sau lượt (`afterTurn`) trong chính bộ công cụ — hai bộ riêng sẽ ghi chen nhau.
+ *  Nạp hỏng (null / lỗi) thì tự bỏ khỏi bộ dùng chung, lần gọi sau nạp lại; KHÔNG có cách ép nạp lại khi đã có bộ tốt (soát mã #11:
+ *  ép nạp lại sẽ tạo bộ thứ hai). Tự kiểm tra vẫn dùng bộ riêng. */
+const shared: Record<string, Promise<HostToolSet | null> | undefined> = {};
+export function sharedHostTools(host: HostName, settings: () => unknown): Promise<HostToolSet | null> {
+  let p = shared[host];
+  if (!p) {
+    p = loadHostTools(host, settings);
+    shared[host] = p;
+    const mine = p;
+    const drop = () => {
+      if (shared[host] === mine) shared[host] = undefined;
+    };
+    p.then((t) => !t && drop(), drop);
+  }
+  return p;
+}
+
 /** B6 (rà soát kiến trúc 20/11/2026): công cụ GHI của Excel, PowerPoint chạy lần lượt như Word (wordTools.ts tự có hàng đợi).
  *  Công cụ bị hết hạn chờ vẫn chạy ngầm trong Office; lệnh ghi kế không được chen vào giữa (bản chụp Hoàn tác, nhật ký sẽ lẫn nhau).
  *  Hàng đợi theo ứng dụng, ở cấp mô-đun: khung chat và nút Tự kiểm tra dùng chung. Công cụ chỉ đọc không xếp hàng. */
@@ -218,6 +237,26 @@ function describeBase(call: ToolCall): string {
       return `Chuyển tới [¶${a.paragraph_index}]`;
     case "word_check_consistency":
       return "Soát nhất quán: đánh số, dẫn chiếu, thuật ngữ, tên các bên, chỗ trống, số và chữ";
+    case "word_text_tools":
+    case "excel_text_tools": {
+      // 2/12/2026: tiện ích chữ chạy bằng mã (wordText.ts, excelText.ts)
+      const act: Record<string, string> = {
+        normalize: "Chuẩn hóa chữ",
+        change_case: "Đổi kiểu chữ",
+        convert_legacy: "Chuyển mã TCVN3/VNI sang Unicode",
+        retone: "Đổi kiểu bỏ dấu",
+        spell_check: "Soát chính tả (bằng mã)",
+        spell_fix: "Sửa chính tả",
+        number_to_words: "Đọc số thành chữ",
+        insert_date_line: "Chèn dòng địa danh, ngày tháng",
+        text_to_date: "Đổi chữ thành ngày",
+        split_name: "Tách họ tên",
+        join_name: "Ghép họ tên",
+      };
+      const head = act[a.action] || "Tiện ích chữ";
+      const at = call.name === "excel_text_tools" ? (where(a) ? ` ở ${where(a)}` : "") : a.scope === "document" ? " (cả văn bản)" : a.scope === "selection" ? " (vùng chọn)" : "";
+      return `${head}${at}${a.preview ? " — xem trước" : ""}`;
+    }
     case "word_explain_edits": {
       const n = Array.isArray(a.edits) ? a.edits.reduce((k: number, e: any) => k + (Array.isArray(e?.claims) ? e.claims.length : 0), 0) : 0;
       return `Soát lập luận trước khi sửa: ${Array.isArray(a.edits) ? a.edits.length : 0} sửa đổi, ${n} căn cứ (người soát riêng đối chiếu)`;

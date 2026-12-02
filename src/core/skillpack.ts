@@ -166,6 +166,7 @@ Với mỗi rủi ro nêu: mô tả, căn cứ (điều khoản/tài liệu nào
 
 1. excel_get_overview, excel_read_range toàn vùng; xác định dòng tiêu đề, cột số, cột ngày, cột chữ.
 2. Báo vấn đề trước khi sửa: ô trống bất thường, số lưu dạng chữ, ngày sai kiểu, khoảng trắng thừa, dòng trùng (excel_find giúp dò).
+   Sửa chữ trong ô (khoảng trắng, hoa/thường, chữ TCVN3/VNI, ngày dạng chữ, tách ghép họ tên, số thành chữ): excel_text_tools theo từng cột — mã làm, không tự ghi lại từng ô.
 3. Người dùng nêu tên sheet cần làm sạch ("làm sạch sheet X") thì sửa ngay trên sheet đó (có Hoàn tác) và xóa phần thừa của bảng cũ; chỉ ghi bản sạch sang sheet mới "<tên>_chuan" khi người dùng không nói rõ chỗ hoặc muốn giữ bản gốc.
 4. Định dạng: tiêu đề đậm + tô nền nhạt + viền, số "#,##0", ngày "dd/mm/yyyy", tự giãn cột; tạo Table; cố định dòng tiêu đề (excel_sheet action freeze_rows).
 5. Thêm ô kiểm tra (tổng, đếm) bằng công thức để đối chiếu với bảng gốc.
@@ -315,7 +316,8 @@ Với mỗi rủi ro nêu: mô tả, căn cứ (điều khoản/tài liệu nào
    - Người ký có thẩm quyền: là người đại diện theo pháp luật, hoặc có văn bản ủy quyền được dẫn chiếu (số, ngày).
    - Phụ lục, biểu mẫu, bản vẽ được nhắc tới đều có trong văn bản hoặc ghi rõ là kèm theo; số thứ tự phụ lục liên tục.
    - Ngày tháng: ngày ký để trống hoặc đúng; thời hạn và mốc tiến độ không mâu thuẫn.
-   - Số tiền: bằng số khớp bằng chữ; đơn vị tiền tệ; đã gồm hay chưa gồm thuế ghi nhất quán.
+   - Số tiền: bằng số khớp bằng chữ (đọc số bằng word_text_tools action=number_to_words, number=<số>, không tự đọc); đơn vị tiền tệ; đã gồm hay chưa gồm thuế ghi nhất quán.
+   - Chính tả: word_text_tools action=spell_check (mã dò; chỉ báo, không tự sửa).
    - Đánh số điều, khoản; tham chiếu chéo trỏ đúng; thuật ngữ định nghĩa dùng nhất quán.
    - Số bản, ngôn ngữ ưu tiên, hiệu lực; ký nháy từng trang nếu áp dụng.
    - Chữ mẫu còn sót: "…", "[ ]", "xxx", "[cần bổ sung]", chỗ tô vàng.
@@ -414,7 +416,7 @@ Với mỗi rủi ro nêu: mô tả, căn cứ (điều khoản/tài liệu nào
 7. Sau khi dựng: kết quả có check_now thì sửa ngay từng mục; gọi word_check_page_format để xác nhận lề, khổ giấy, phông, cỡ chữ; còn chỗ trống thì không nói "sẵn sàng ký"; báo người dùng danh sách chỗ còn trống (trường blanks của công cụ) cần điền trước khi ký. Sửa câu chữ sau đó thì dùng word_set_paragraph_text trên đúng đoạn, không dựng lại cả văn bản.
 
 ## B. Soát và sửa văn bản có sẵn
-1. Gọi word_check_consistency TRƯỚC (mã bắt thứ lệch ngày, luật hết hiệu lực, sai dấu; tin kết quả, không tự tính thứ), rồi đọc văn bản, kiểm trang (word_check_page_format). Căn cứ hết hiệu lực: thay bằng tên và năm, không tự viết số hiệu.
+1. Gọi word_check_consistency TRƯỚC (mã bắt thứ lệch ngày, luật hết hiệu lực, sai dấu; tin kết quả, không tự tính thứ), rồi đọc văn bản, kiểm trang (word_check_page_format). Căn cứ hết hiệu lực: thay bằng tên và năm, không tự viết số hiệu. Chính tả, khoảng trắng, mã TCVN3/VNI: word_text_tools (mã dò, không tự dò).
 2. Đối chiếu với chuẩn dưới đây, lập bảng: Thành phần | Chuẩn | Hiện trạng | Xử lý.
 3. Người dùng chỉ nhờ KIỂM thì chỉ báo kết quả theo bảng, không sửa. Khi được nhờ sửa thể thức: phông, cỡ, kiểu chữ, canh lề, thụt đầu dòng, cách đoạn, giãn dòng (word_format_text với font_name, font_size, bold, italic, alignment, first_line_indent_mm, space_after_pt, line_spacing), viết hoa chỗ rõ ràng, dấu câu của Kính gửi và Nơi nhận; lề và khổ giấy thì nêu số đo hiện tại và số đo sẽ đặt rồi mới gọi word_set_page_format (thay đổi này áp cho cả văn bản). Hợp đồng và văn bản không phải văn bản hành chính: không áp chuẩn này trừ khi người dùng yêu cầu.
 4. KHÔNG tự sửa nội dung: câu chữ, số liệu, ngày tháng, số hiệu văn bản viện dẫn, người ký. Thấy sai thì ghi nhận xét (word_add_comment) để người dùng quyết.

@@ -32,6 +32,7 @@ import { createWordEditTools } from "./wordEdit";
 import { createWordCommentTools } from "./wordComments";
 import { WORD_ADMIN_SPECS, createWordAdminTools } from "./wordAdmin";
 import { WORD_FORM_SPECS, createWordFormTools } from "./wordForm";
+import { WORD_TEXT_SPECS, createWordTextTools } from "./wordText";
 import { WORD_SPECIAL_LINE } from "../core/toolgroups";
 import { newTextCheck } from "../core/textcheck";
 /** Lệnh ghi chữ mới mà kết quả cần kiểm từ lạ (tham số text) */
@@ -421,6 +422,8 @@ export const WORD_SPECS: ToolSpec[] = [
   ...WORD_ADMIN_SPECS,
   // Đợt 8: điền mẫu — liệt kê chỗ cần điền, điền hết trong một lệnh (wordForm.ts)
   ...WORD_FORM_SPECS,
+  // 2/12/2026: tiện ích chữ tiếng Việt chạy bằng mã (chuẩn hóa, đổi kiểu chữ, chuyển mã, chính tả, đọc số, dòng ngày tháng) — wordText.ts
+  ...WORD_TEXT_SPECS,
 ];
 
 for (const sp of WORD_SPECS) {
@@ -513,6 +516,7 @@ export function createWordTools(getSettings: () => WordSettings): HostToolSet {
   const read = createWordReadTools({ overview });
   const edit = createWordEditTools({ overview });
   const comments = createWordCommentTools({ overview });
+  const text = createWordTextTools();
 
   async function run(name: string, a: any, u: Undo): Promise<any> {
     if (review.has(name)) return review.run(name, a);
@@ -521,6 +525,7 @@ export function createWordTools(getSettings: () => WordSettings): HostToolSet {
     if (read.has(name)) return read.run(name, a, u);
     if (edit.has(name)) return edit.run(name, a, u);
     if (comments.has(name)) return comments.run(name, a, u);
+    if (text.has(name)) return text.run(name, a, u);
     throw new Error(`Không có công cụ ${name}`);
   }
 
@@ -715,6 +720,7 @@ export function createWordTools(getSettings: () => WordSettings): HostToolSet {
   const RISK: Record<string, (a: any) => string | null | Promise<string | null>> = {
     ...admin.risk,
     ...form.risk,
+    ...text.risk,
     // Xóa đoạn: hộp xác nhận hiện trích nội dung sắp xóa
     word_delete_paragraphs: (a) =>
       Word.run(async (ctx) => {

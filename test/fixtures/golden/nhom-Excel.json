@@ -169,6 +169,52 @@
    ]
   },
   {
+   "id": "chu_o",
+   "label": "chữ trong ô: chuẩn hóa, hoa/thường, TCVN3/VNI, tách ghép họ tên, số thành chữ, chữ thành ngày",
+   "tools": [
+    "excel_text_tools"
+   ],
+   "keywords": [
+    "chuan hoa",
+    "khoang trang",
+    "dau cach",
+    "tcvn3",
+    "tcvn",
+    "vni",
+    "vntime",
+    "chuyen ma",
+    "loi font",
+    "font loi",
+    "loi phong",
+    "unicode",
+    "in hoa",
+    "viet hoa",
+    "chu hoa",
+    "chu thuong",
+    "hoa dau",
+    "bo dau",
+    "kieu bo dau",
+    "ho ten",
+    "ho va ten",
+    "tach ten",
+    "tach ho",
+    "ghep ten",
+    "ghep ho",
+    "ghep cot",
+    "bang chu",
+    "doc so",
+    "so thanh chu",
+    "ngay dang chu",
+    "chu thanh ngay",
+    "doi sang ngay",
+    "ngay bi loi",
+    "lam sach"
+   ],
+   "skills": [
+    "chuan-hoa-bang-tinh"
+   ]
+  },
+  {
    "id": "ngoai",
    "label": "ứng dụng Office khác",
    "tools": [
@@ -352,6 +398,25 @@
    "excel_clean_data",
    "excel_protect"
   ],
+  "chu_o": [
+   "excel_get_overview",
+   "excel_read_range",
+   "excel_write_range",
+   "excel_format_range",
+   "excel_add_sheet",
+   "excel_create_table",
+   "excel_sort_range",
+   "excel_clear_range",
+   "excel_select_range",
+   "excel_find",
+   "excel_find_errors",
+   "excel_trace",
+   "excel_add_comment",
+   "excel_insert_delete",
+   "excel_sheet",
+   "excel_list_objects",
+   "excel_text_tools"
+  ],
   "ngoai": [
    "excel_get_overview",
    "excel_read_range",
@@ -418,6 +483,7 @@
   "excel_audit_model",
   "excel_what_if",
   "excel_clean_data",
-  "excel_protect"
+  "excel_protect",
+  "excel_text_tools"
  ]
 }

@@ -68,6 +68,7 @@ describe("Mỗi công cụ Word có đúng một nơi xử lý", () => {
       read: require("../../src/office/wordRead").createWordReadTools(ov),
       edit: require("../../src/office/wordEdit").createWordEditTools(ov),
       comments: require("../../src/office/wordComments").createWordCommentTools(ov),
+      text: require("../../src/office/wordText").createWordTextTools(),
     } as Record<string, { has: (n: string) => boolean }>;
     const bad: string[] = [];
     for (const sp of WORD_SPECS as { name: string }[]) {
