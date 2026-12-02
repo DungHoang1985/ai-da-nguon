@@ -1556,7 +1556,8 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
     const tag = `${code}-TI`;
     const raw = `Giá  thuê ${tag} là 1.500.000 đồng ,thanh toán "hàng tháng" và phải xử dụng đúng mục đích.`;
     const dateTag = `NGAYTHU ${code}`;
-    await addTemp([raw, dateTag]);
+    const leadTag = `${code}-DD`;
+    await addTemp([raw, dateTag, `bên thuê ${leadTag} phải xử dụng mặt bằng đúng mục đích.`]);
     const before = await countAll();
     const mark = log.length;
     /** Chọn cả đoạn chứa `part`, hoặc chỉ cụm `inner` trong đoạn đó */
@@ -1565,7 +1566,7 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
         const ps = ctx.document.body.paragraphs;
         ps.load("items/text");
         await ctx.sync();
-        const p = ps.items.find((x) => x.text.includes(part));
+        const p = ps.items.find((x) => x.text.toLowerCase().includes(part.toLowerCase())); // “Hoa đầu câu” hạ cả mã đánh dấu đoạn
         expect(!!p, `Không thấy đoạn thử “${part}”`);
         if (!inner) (p as Word.Paragraph).select();
         else {
@@ -1594,6 +1595,15 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
       await select(tag);
       const fix = await run("word_text_tools", { action: "spell_fix", scope: "selection" });
       expect(fix.skipped === 1 && (await inspect(i)).current === info.current, `Đoạn có sửa đổi chờ duyệt bị sửa tiếp: ${JSON.stringify(fix).slice(0, 200)}`);
+      // Chỗ xóa có theo dõi nằm NGAY ĐẦU đoạn (“bên” → “Bên”): getReviewedText("Current") của Range vẫn lẫn chữ đã xóa ở đó
+      // (đo 2/12/2026). Chọn cả đoạn rồi soát: phải soát được, không rơi vào not_checked
+      const j = await need(leadTag);
+      await select(leadTag);
+      const sc = await run("word_text_tools", { action: "change_case", case: "sentence", scope: "selection" });
+      expect(sc.changed === 1 && (await inspect(j)).current.startsWith("Bên "), `Hoa đầu câu: ${JSON.stringify(sc).slice(0, 200)}`);
+      await select(leadTag);
+      const sp2 = await run("word_text_tools", { action: "spell_check", scope: "selection" });
+      expect(!sp2.not_checked && (sp2.issues || []).some((x: any) => x.word === "xử dụng" && x.index === j), `Đoạn có chỗ xóa ở đầu đoạn không được soát: ${JSON.stringify(sp2).slice(0, 240)}`);
       const nw = await run("word_text_tools", { action: "number_to_words", number: "1.500.000" });
       expect(/^một triệu năm trăm nghìn đồng$/i.test(String(nw.words)), `Đọc số: ${nw.words}`);
       await select(tag, "1.500.000");
@@ -1610,10 +1620,10 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
       const back = await inspect(await need(tag));
       const after = await countAll();
       expect(back.current === raw && after.changes === before.changes, `Hoàn tác: chữ ${back.current === raw ? "đúng" : back.current}; sửa đổi ${after.changes} (trước ${before.changes})`);
-      return `Chuẩn hóa 1 đoạn có theo dõi; bắt “xử dụng” → “sử dụng”; đoạn chờ duyệt được bỏ qua; 1.500.000 → “${nw.words}”; dòng ngày đúng NĐ30; hoàn tác ${entries.length} bước về y cũ`;
+      return `Chuẩn hóa 1 đoạn có theo dõi; bắt “xử dụng” → “sử dụng”; đoạn chờ duyệt được bỏ qua; đoạn có chỗ xóa ở đầu đoạn vẫn soát được; 1.500.000 → “${nw.words}”; dòng ngày đúng NĐ30; hoàn tác ${entries.length} bước về y cũ`;
     } finally {
       log.length = Math.min(log.length, mark);
-      await removeTemp([tag, dateTag, "Hà Nội, ngày 02 tháng 12 năm 2026"]);
+      await removeTemp([tag, dateTag, leadTag, "Hà Nội, ngày 02 tháng 12 năm 2026"]);
     }
   });
 

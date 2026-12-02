@@ -23,6 +23,8 @@ type Action = (typeof ACTIONS)[number];
 const BULK = new Set<Action>(["normalize", "change_case", "convert_legacy", "retone", "spell_fix"]);
 /** Nhiều hơn chừng này đoạn sẽ đổi thì hỏi trước (lệnh của AI khi bật hỏi rủi ro; nút bấm luôn hỏi) */
 const MANY_PARAS = 20;
+/** compareLocationWith: phần chữ của đoạn nằm trọn trong vùng chọn */
+const INSIDE = new Set(["Equal", "Inside", "InsideStart", "InsideEnd"]);
 const MAX_ISSUES = 200;
 
 export const WORD_TEXT_SPECS: ToolSpec[] = [
@@ -96,6 +98,9 @@ async function collect(ctx: Word.RequestContext, scope: "selection" | "document"
     x.load("text");
     return x;
   });
+  // Đoạn nằm trọn trong vùng chọn = lấy cả đoạn, không cần so chữ. getReviewedText("Current") của Range vẫn lẫn chữ đã xóa
+  // khi chỗ xóa nằm ngay đầu đoạn (đo trong Word 2/12/2026), Range không có getText() → so chữ sẽ trượt
+  const where = ps.items.map((p) => p.getRange("Content").compareLocationWith(sel));
   await ctx.sync();
   // Range.text lẫn chữ đã xóa có theo dõi (như paragraph.text): văn bản có sửa đổi thì lấy bản hiện tại để so với row.text
   // (soát mã 2/12/2026 #5 — không thì đoạn chờ duyệt rơi vào "không định vị được" và soát chính tả bỏ sót im lặng)
@@ -110,6 +115,10 @@ async function collect(ctx: Word.RequestContext, scope: "selection" | "document"
     // Phần giao rỗng (bôi đen từ cuối dòng trước sang: chỉ có dấu xuống dòng) = đoạn KHÔNG được chọn (soát mã #4)
     if (parts[k].isNullObject) return;
     const C = row.text;
+    if (INSIDE.has(String(where[k].value))) {
+      out.push({ row, p: paras.items[idx], from: 0, to: C.length, font: String(paras.items[idx].font.name || "") });
+      return;
+    }
     const t = String((current?.[k]?.value ?? parts[k].text) || "").replace(/[\r\n\u0007]+$/, "");
     if (!t) return;
     let from = -1;

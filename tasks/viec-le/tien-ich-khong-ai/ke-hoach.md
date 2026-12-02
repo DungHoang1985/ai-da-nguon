@@ -94,3 +94,19 @@ Tiêu chí bổ sung:
 | 18 | Nhật ký Excel thiếu trước/sau từng ô | Trả `__trail` (`bulkTrail`) như các lệnh hàng loạt khác |
 
 Soát chính tả trên toàn bộ từ điển `Vietnam.txt` (chỉ trên máy, 72.575 mục, 165.396 âm tiết) sau sửa: 382 âm tiết bị coi là không hợp lệ (0,23%, chủ yếu từ mượn viết liền, không kèm gợi ý sửa); chỉ 5 gợi ý tự sửa, cả 5 đúng. Tên riêng viết hoa giữa câu (Bắc Kạn, Kon Tum) và âm tiết nối gạch (cen-ti-mét) không bị báo.
+
+## Kết quả kiểm (2/12/2026, bản cục bộ `npm run build` qua `cdp.mjs serve`, Office trên desktop ẩn)
+
+| # | Tiêu chí | Kết quả | Bằng chứng |
+|---|---|---|---|
+| 1 | Lõi `src/core/vn` | Đạt | Kiểm thử máy 1.211/1.211. Báo nhầm đo trên `Vietnam.txt` (chỉ trên máy), không phải văn bản pháp lý thật trong `test/fixtures` |
+| 2 | Word/Excel ghi giữ định dạng, Track Changes, Hoàn tác | Đạt | Tự kiểm tra Word 44/44, Excel 45/45 (bước "2/12/2026 · Tiện ích chữ…") |
+| 3 | Nút trang Tiện ích không gọi model | Đạt (2 ứng dụng) | Bấm thật qua cổng gỡ lỗi: Word (Chuẩn hóa xem trước → Áp dụng, Soát, Sửa, Hoàn tác ×2) và PowerPoint (Kiểm bài): 0 yêu cầu mạng; Word về y chữ cũ, 0 sửa đổi. Excel: nút chưa bấm qua trang (công cụ đã qua Tự kiểm tra) |
+| 4 | Trần lời nhắc | Đạt, trần nâng | Trả phí 36.000, Miễn phí lõi 21.100 (mức tăng đo được ghi ở chú thích `dot10.test.ts`) — cao hơn trần dự kiến 33.950 / 20.800 |
+| 5 | test, tsc, lint; Tự kiểm tra đủ bước cũ | Đạt | 1.211 đạt; tsc sạch; lint 0 lỗi; PowerPoint 27/27 |
+| 6 | AI dùng công cụ mới | Đạt (Word) | Chạy thật Miễn phí, OpenRouter Nemotron 3 Ultra (free): "đổi đoạn đang chọn sang in hoa" → `word_text_tools` change_case (2 lần gọi AI); "chuyển đoạn TCVN3 sang Unicode" → convert_legacy, phông về Times New Roman (3 lần gọi AI). Excel chưa Chạy thật |
+| 7 | Hỏi trước khi ghi đè; ô công thức giữ nguyên | Đạt | Tự kiểm tra Excel (tách họ tên hỏi "ghi đè"; công thức nguyên) |
+| 8 | Đoạn chờ duyệt bỏ qua; Hoàn tác về chữ cũ | Đạt | Tự kiểm tra Word |
+| 9 | Chạy thật không gọi công cụ thì ghi "Chưa kiểm được" | Không áp dụng | Cả hai ca đều gọi công cụ |
+
+Lỗi tìm thêm khi Chạy thật: chỗ xóa có theo dõi ngay đầu đoạn làm `Range.getReviewedText("Current")` lẫn chữ đã xóa → đoạn được chọn trọn bị xếp "chưa soát". Sửa: đoạn nằm trọn trong vùng chọn thì lấy theo vị trí (`compareLocationWith`). Bước Tự kiểm tra Word thêm ca này; ca cố ý sai (tắt phần so vị trí) trượt với `not_checked:[121]`, bật lại thì đạt 44/44.
