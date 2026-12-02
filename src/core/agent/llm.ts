@@ -5,7 +5,7 @@ import { ApiError, ensureOk, explainApiError, fetchDiagnosed, isRetryable, maskS
 import { createSSEParser } from "../sse";
 import { AgentMessage, RawAssistant, StepResult, ToolCall, ToolSpec, Usage } from "./types";
 import { prepareHistory } from "./history";
-import { dialectThinkingParams, geminiThinkingConfig, isThinkingParamError } from "./thinking";
+import { dialectThinkingParams, geminiThinkingConfig, isImageUnsupportedError, isThinkingParamError } from "./thinking";
 
 const ID_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 /** id 9 ký tự chữ-số: hợp lệ với mọi nhà cung cấp (Mistral bắt buộc đúng 9 ký tự) */
@@ -596,7 +596,7 @@ export interface CallModelOptions {
   /** Công tắc "Suy nghĩ kỹ" */
   think?: boolean;
   /** Trạng thái dùng chung của một lượt: nhà cung cấp đã từ chối tham số suy nghĩ thì các bước sau gửi thẳng không kèm */
-  state?: { plain?: boolean };
+  state?: { plain?: boolean; noImages?: boolean };
   /** Model bắt đầu suy nghĩ (chưa có chữ trả lời) */
   onThinking?: () => void;
   /** Nhà cung cấp từ chối tham số suy nghĩ hoặc khối suy nghĩ gửi lại: đã gửi lại không kèm các phần đó */
@@ -611,6 +611,9 @@ export interface CallModelOptions {
   /** Gemini: lệnh gọi công cụ của nguồn khác gửi thành chữ (xoay vòng, Đợt 9) */
   foreignToolsAsText?: boolean;
 }
+
+/** Hội thoại có ảnh gửi kèm (ảnh người dùng đính kèm hoặc ảnh công cụ chụp) */
+const hasImages = (ms: AgentMessage[]) => ms.some((m) => m.role === "user" && !!(m as any).images?.length);
 
 /** Gọi model một bước; tự thử lại khi nhà cung cấp quá tải hoặc hết hạn mức tạm thời (429, 5xx, 529),
  *  miễn là chưa có chữ nào hiện ra cho người dùng (tránh lặp chữ) và người dùng chưa bấm Dừng. */
@@ -638,6 +641,12 @@ export async function callModelStep(input: CallModelOptions): Promise<StepResult
         attempt--;
         continue;
       }
+      // Model không nhận ảnh (danh mục không biết trước): gửi lại bước này không kèm ảnh, và giữ cho các bước sau của lượt
+      if (!opts.signal?.aborted && !emitted && opts.state && !opts.state.noImages && opts.vision !== false && hasImages(opts.messages) && isImageUnsupportedError(e)) {
+        opts.state.noImages = true;
+        attempt--;
+        continue;
+      }
       if (opts.signal?.aborted || emitted || !isRetryable(e) || attempt >= delays.length) throw e;
       const ra: number | undefined = e.retryAfter;
       if (ra !== undefined && ra > MAX_RETRY_AFTER_S) throw e;
@@ -661,7 +670,7 @@ export async function callModelStep(input: CallModelOptions): Promise<StepResult
 async function callModelOnce(opts: CallModelOptions): Promise<StepResult> {
   const { url, init } = buildStepRequest(opts.provider, opts.key, opts.model, opts.messages, opts.tools, {
     webSearch: opts.webSearch,
-    vision: opts.vision,
+    vision: opts.state?.noImages ? false : opts.vision,
     maxOutput: opts.maxOutput,
     think: opts.think,
     plain: opts.state?.plain,

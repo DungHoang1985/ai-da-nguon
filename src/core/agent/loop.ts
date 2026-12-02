@@ -221,7 +221,7 @@ export async function runAgent(o: RunAgentOptions): Promise<AgentMessage[]> {
     }
   }
   /** Dùng chung cho mọi bước của lượt: nhà cung cấp đã từ chối tham số suy nghĩ thì các bước sau không gửi nữa */
-  const callState: { plain?: boolean } = {};
+  const callState: { plain?: boolean; noImages?: boolean } = {};
   /** Số lệnh ghi đã chạy thành công trong lượt (để thẻ "Làm tiếp?" nêu rõ đã làm gì) */
   let writes = 0;
   /** Lỗi công cụ của bước trước: "tên|lỗi" → { số bước liên tiếp, số bước liên tiếp y nguyên tham số, tham số lần cuối } */

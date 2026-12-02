@@ -107,6 +107,19 @@ export function isThinkingParamError(e: any): boolean {
   return /thinking|signature|block_binding|reasoning|effort|output_config|thought|anthropic-beta|beta header|unexpected value\(s\).*beta/i.test(String(e?.message || ""));
 }
 
+/** Lỗi 400 do model không nhận ảnh trong yêu cầu (đã gặp: Cerebras "Content type 'image_url' is not supported" 17/11/2026;
+ *  Cohere "image content is not supported for this model" 27/11/2026 khi vòng xoay Miễn phí đổi nguồn giữa lượt có ảnh slide).
+ *  Gửi lại bước đó không kèm ảnh (thay bằng dòng ghi chú), giữ cách gửi cho các bước sau. */
+export function isImageUnsupportedError(e: any): boolean {
+  const status = e?.status;
+  if (status !== 400 && status !== 415 && status !== 422) return false;
+  const m = String(e?.message || "");
+  return (
+    /(image|image_url|vision|multimodal|multi-modal)[^.\n]{0,60}(not supported|unsupported|not allowed|does not support|is not available)/i.test(m) ||
+    /(does not support|doesn't support|cannot (process|accept))[^.\n]{0,40}(image|vision)/i.test(m)
+  );
+}
+
 /** Nguồn nhận nguyên tệp PDF để model tự đọc (PDF quét không có lớp chữ) */
 export function pdfCapable(provider: Provider): boolean {
   if (provider.kind === "anthropic") return !provider.dialect || provider.dialect.pdf === true;
