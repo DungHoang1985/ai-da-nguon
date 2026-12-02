@@ -3,6 +3,7 @@
  *  Phần Office.js (wordAdmin.ts) chỉ việc dựng theo bản vẽ, nên thể thức đúng dù model mạnh hay yếu.
  *  Số đo theo chuẩn trình bày văn bản hành chính đang áp dụng: A4, Times New Roman, cỡ chữ 13–14. */
 import { legalThresholds } from "./legalcheck";
+import { spellCheck } from "./vn/vnspell";
 import { expiredLaws, isVietSyllable, issueAfterEvent, strangeWords, stripModelMarkup, weekdayIssues } from "./textcheck";
 
 export const DOC_TYPES = ["cong_van", "to_trinh", "bao_cao", "quyet_dinh", "nghi_quyet", "thong_bao", "giay_moi", "bien_ban", "ke_hoach", "giay_uy_quyen", "hop_dong", "khac"] as const;
@@ -335,7 +336,10 @@ export function stripHeaderEcho(
     (!!o.contract && k.length <= 70 && /^(dai dien )?ben (a|b|chuyen nhuong|nhan chuyen nhuong|ban|mua|cho thue|thue|giao thau|nhan thau|giao|nhan)\b/.test(k) && !/\b(co|phai|se|duoc|chiu|cam ket)\b/.test(k));
   let s = 0;
   let e = lines.length;
-  while (s < e && s < 10 && isHead(lines[s])) s++;
+  // Dòng trùng tên cơ quan mà ngay sau là "Căn cứ …" / "Theo đề nghị …" là dòng THẨM QUYỀN BAN HÀNH của quyết định, nghị quyết
+  // ("ỦY BAN NHÂN DÂN TỈNH PHÚ THỌ"), không phải phần đầu chép lại — giữ (Chạy thật 2/12/2026: công cụ tự xóa mất dòng này)
+  const isAuthority = (i: number) => !!o.org && key(lines[i]) === key(o.org) && /^(căn cứ|theo đề nghị)(?=\s|$)/iu.test(plain(lines[i + 1] || ""));
+  while (s < e && s < 10 && isHead(lines[s]) && !isAuthority(s)) s++;
   // Hợp đồng dán từ khung chat (thử 23/11/2026, Cohere): sau phần ký tự viết còn đoạn "Lưu ý: cần đính kèm …" — lời dặn người dùng,
   // không phải điều khoản. Có dòng ký đứng trước thì bỏ cả khối "Lưu ý" cuối để phần ký tự viết được bỏ theo quy tắc dưới.
   if (o.contract) {
@@ -598,6 +602,11 @@ export function partyIsPerson(lines: string[], side: "A" | "B"): boolean {
   return false;
 }
 
+/** Tên cơ quan ban hành viết tắt "UBND …", "HĐND …" → viết đủ (NĐ30: chỉ tên cơ quan chủ quản được viết tắt) */
+export function expandOrgAbbr(org: string): string {
+  return org.replace(/^UBND(?=\s|$)/iu, "Ủy ban nhân dân").replace(/^HĐND(?=\s|$)/iu, "Hội đồng nhân dân");
+}
+
 export function planAdminDocument(input: AdminDocInput): AdminDocPlan {
   const a = input || {};
   // "Tờ trình", "công văn", "to-trinh" đều nhận
@@ -622,11 +631,20 @@ export function planAdminDocument(input: AdminDocInput): AdminDocPlan {
   const notes: string[] = [];
   const blocks: Block[] = [];
 
-  const org = clean(a.org);
+  let org = clean(a.org);
   if (!org) throw new Error("Thiếu tên cơ quan, tổ chức ban hành (org). Chưa biết thì hỏi người dùng, không tự đặt.");
+  // NĐ30: chỉ tên cơ quan CHỦ QUẢN được viết tắt "UBND", "HĐND"; tên cơ quan ban hành viết đủ
+  // (Chạy thật 2/12/2026: model đưa org "UBND tỉnh Phú Thọ" cho Quyết định của chính UBND tỉnh)
+  const orgFull = expandOrgAbbr(org);
+  if (orgFull !== org) {
+    notes.push(`tên cơ quan ban hành viết đủ: “${orgFull}” (chỉ tên cơ quan chủ quản được viết tắt)`);
+    org = orgFull;
+  }
   const parent = clean(a.parent_org);
   const bodyLines = bodyLinesOf(a.body);
   let subject = clean(a.subject).replace(/^v\/v:?\s*/i, "");
+  // Trích yếu đứng riêng một dòng dưới tên loại: viết hoa chữ đầu (công văn đi sau "V/v" thì giữ chữ thường)
+  if (type !== "cong_van" && /^\p{Ll}/u.test(subject)) subject = subject.charAt(0).toLocaleUpperCase("vi-VN") + subject.slice(1);
   let title = upper(clean(a.title)) || TYPE_TITLE[type];
   // Tên loại kèm trích yếu trong title ("NGHỊ QUYẾT VỀ VIỆC PHÊ DUYỆT …"): tên loại một dòng, phần sau thành trích yếu nếu chưa có
   const base = TYPE_TITLE[type];
@@ -647,6 +665,12 @@ export function planAdminDocument(input: AdminDocInput): AdminDocPlan {
   if (type !== "cong_van" && !title) throw new Error(`Không nhận ra loại văn bản “${clean(a.doc_type)}”. Dùng một trong: ${DOC_TYPES.filter((t) => t !== "khac").join(", ")}; hoặc doc_type "khac" kèm title (tên loại).`);
   if (!subject) blanks.push("trích yếu nội dung");
   const checks: string[] = [];
+  // Quyết định: dòng thẩm quyền ban hành (in hoa, đậm) đứng ngay trên các dòng "Căn cứ" (Chạy thật 2/12/2026: model bỏ mất dòng
+  // "ỦY BAN NHÂN DÂN TỈNH …" khi dựng lại văn bản cũ)
+  if (type === "quyet_dinh" && /^căn cứ(?=\s|$)/iu.test(plain(bodyLines[0] || "")))
+    checks.push(
+      "Quyết định thiếu dòng thẩm quyền ban hành ngay trên các dòng “Căn cứ” (ví dụ “ỦY BAN NHÂN DÂN TỈNH …”, “CHỦ TỊCH ỦY BAN NHÂN DÂN …”, “GIÁM ĐỐC …”): văn bản cũ có dòng này thì dựng lại với dòng đầu body “# <dòng đó>”"
+    );
   // Nghị quyết kết phần căn cứ bằng "QUYẾT NGHỊ:", không phải "QUYẾT ĐỊNH:" (thử 23/11/2026: Nemotron 3.5 Super)
   if (type === "nghi_quyet") {
     const k = bodyLines.findIndex((l) => /^#?\s*\**QUYẾT ĐỊNH\s*:\**$/u.test(l.trim()));
@@ -665,7 +689,7 @@ export function planAdminDocument(input: AdminDocInput): AdminDocPlan {
   const fullNo = /^\d+\/\d{4}\/\S+$/.test(rawNo) ? rawNo : "";
   const number = fullNo ? "" : rawNo.split("/")[0].trim();
   const symbol = fullNo ? "" : (clean(a.symbol) || (rawNo.includes("/") ? rawNo.slice(rawNo.indexOf("/") + 1) : "")).replace(/^\/+/, "");
-  if (!fullNo && !number) blanks.push("số văn bản (để văn thư cấp)");
+  if (!fullNo && !number) blanks.push("số văn bản (để văn thư cấp; trình bày lại văn bản đã có số thì dựng lại với number = số cũ)");
   if (!fullNo && !symbol) blanks.push("ký hiệu văn bản");
   const soKyHieu = fullNo ? `Số: ${fullNo}` : `Số: ${number || "     "}/${symbol || BLANK}`;
   const pd = !clean(a.place) && !clean(a.date) ? splitPlaceDate(echo.found.placeDate) : { place: "", date: "" };
@@ -753,6 +777,17 @@ export function planAdminDocument(input: AdminDocInput): AdminDocPlan {
   const sTitle = sig.title;
   notes.push(...sig.notes);
   checks.push(...sig.checks);
+  // Ủy ban nhân dân, Hội đồng nhân dân làm việc theo chế độ tập thể: văn bản của tập thể ký "TM. ỦY BAN NHÂN DÂN" (kèm "KT. CHỦ TỊCH"
+  // nếu cấp phó ký). Văn bản do Chủ tịch ban hành theo thẩm quyền riêng thì không — nên chỉ báo, không tự thêm
+  // (Chạy thật 2/12/2026: model bỏ mất dòng "TM. ỦY BAN NHÂN DÂN" khi dựng lại Quyết định)
+  const collective = upper(org).replace(/^UỶ/u, "ỦY").match(/^ỦY BAN NHÂN DÂN|^HỘI ĐỒNG NHÂN DÂN/u)?.[0];
+  const byChairman = bodyLines.some((l) => /^CHỦ TỊCH (?:ỦY|UỶ) BAN NHÂN DÂN/u.test(upper(plain(l))));
+  if (collective && !byChairman && !/^TM\. /u.test(authority) && (authority || /CHỦ TỊCH/u.test(sTitle))) {
+    const want = `TM. ${collective}${authority ? ` ${authority}` : ""}`;
+    checks.push(
+      `${collective.charAt(0) + collective.slice(1).toLocaleLowerCase("vi-VN")} làm việc theo chế độ tập thể: văn bản của tập thể ký “TM. ${collective}” ở trên “${authority || sTitle}”. Nếu đúng vậy thì dựng lại với signer_authority “${want}”; văn bản do Chủ tịch ban hành theo thẩm quyền riêng thì bỏ qua`
+    );
+  }
   if (type === "nghi_quyet" && !/^TM\. /u.test(authority))
     checks.push("Nghị quyết là của tập thể: dòng quyền hạn ký phải là “TM. <tên tập thể>” (ví dụ “TM. HỘI ĐỒNG QUẢN TRỊ”), chức vụ bên dưới là “CHỦ TỊCH”; sửa đoạn phần ký bằng word_set_paragraph_text hoặc báo người dùng");
   if (type === "to_trinh" && /^TM\. /u.test(authority) && to.some((t) => key(t).includes(key(authority.slice(4)))))
@@ -775,12 +810,13 @@ export function planAdminDocument(input: AdminDocInput): AdminDocPlan {
   }
   recipients = [...recipients.filter((r) => !isLuu(r)), ...recipients.filter(isLuu).slice(0, 1)];
   const right: Para[] = [];
-  if (authority) right.push({ text: authority, size, bold: true, align: "Centered" });
+  const authLines = authority ? authority.split("\n") : [];
+  authLines.forEach((t) => right.push({ text: t, size, bold: true, align: "Centered" }));
   right.push({ text: sTitle || (authority ? "" : BLANK), size, bold: true, align: "Centered" });
   const gap = 4;
   for (let i = 0; i < gap; i++) right.push(empty(size));
   right.push({ text: sName || BLANK, size, bold: true, align: "Centered" });
-  const rightClean = right.filter((p, i) => !(i === 1 && authority && !p.text));
+  const rightClean = right.filter((p, i) => !(i === authLines.length && authLines.length && !p.text));
   const left: Para[] = [];
   if (lTitle) {
     left.push({ text: lTitle, size, bold: true, align: "Centered" });
@@ -798,6 +834,11 @@ export function planAdminDocument(input: AdminDocInput): AdminDocPlan {
   }
   const foreign = foreignRuns(bodyLines);
   checks.push(...contentChecks([...bodyLines, title, subject, authority, sTitle, lTitle], [org, sName, lName]));
+  // Lỗi chính tả hay gặp có gợi ý chắc chắn (soát bằng mã, không gọi AI): chỉ báo, AI sửa bằng tiện ích
+  // (Chạy thật 2/12/2026: dựng lại Quyết định còn nguyên “sản suất” vì model không soát)
+  const typos = spellCheck([subject, ...bodyLines.map(plain)].join("\n")).filter((x) => x.suggest);
+  if (typos.length)
+    checks.push(`Chính tả: ${typos.slice(0, 6).map((x) => `“${x.word}” → “${x.suggest}”`).join(", ")}${typos.length > 6 ? ` và ${typos.length - 6} chỗ nữa` : ""} — sửa bằng word_text_tools action spell_fix (scope document)`);
   if (type === "giay_moi") {
     const late = issueAfterEvent(date, bodyLines);
     if (late) checks.push(late);
@@ -824,6 +865,15 @@ export function normalizeSigner(rawAuth: unknown, rawTitle: unknown): { authorit
   ];
   for (const [re, abbr] of full) if (re.test(auth)) auth = auth.replace(re, abbr);
   auth = auth.replace(/^(TM|KT|TL|TUQ|Q)\s*\.?\s+/u, "$1. ");
+  // Hai cấp: "TM. ỦY BAN NHÂN DÂN KT. CHỦ TỊCH" (tập thể, cấp phó ký thay người đứng đầu) → hai dòng
+  let tm = "";
+  const two = auth.match(/^TM\. (.+?)[\s,;/]+((?:KT\.?|KÝ THAY|TL\.?|THỪA LỆNH|TUQ\.?|THỪA (?:ỦY|UỶ) QUYỀN)\s.+)$/u);
+  if (two) {
+    tm = `TM. ${two[1].trim()}`;
+    auth = two[2].trim();
+    for (const [re, abbr] of full) if (re.test(auth)) auth = auth.replace(re, abbr);
+    auth = auth.replace(/^(KT|TL|TUQ)\s*\.?\s+/u, "$1. ");
+  }
   const valid = /^(TM|KT|TL|TUQ|Q)\. \S/u.test(auth);
   if (auth && !valid) {
     // "TM." trơn, chữ viết tắt chức vụ, trùng chức vụ, hay nhãn tự đặt: không phải quyền hạn ký
@@ -840,7 +890,8 @@ export function normalizeSigner(rawAuth: unknown, rawTitle: unknown): { authorit
   // (\b của JavaScript không nhận chữ có dấu: "PHÓ" phải so bằng khoảng trắng phía sau)
   if (/^KT\. /u.test(auth) && /^PHÓ\s/u.test(auth.slice(4)))
     checks.push(`Quyền hạn ký “${auth}” sai: sau KT. là chức vụ người đứng đầu (ví dụ “KT. TỔNG GIÁM ĐỐC”), dòng chức vụ bên dưới mới là cấp phó`);
-  return { authority: auth, title, notes, checks };
+  // Hai cấp trả về hai dòng nối bằng "\n" (phần ký in mỗi dòng một đoạn)
+  return { authority: tm ? [tm, auth].filter(Boolean).join("\n") : auth, title, notes, checks };
 }
 
 /** Một dòng tóm tắt hiện trên khung */

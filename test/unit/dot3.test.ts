@@ -61,7 +61,7 @@ describe("Đợt 3 · A1 · Bản vẽ văn bản hành chính", () => {
     // Chừa ít nhất bốn dòng cho chữ ký
     const right = sign.rows[0][1].map((c) => c.text);
     assert.ok(right.indexOf("Nguyễn Văn A") - right.indexOf("GIÁM ĐỐC") >= 5);
-    assert.deepStrictEqual(p.blanks, ["số văn bản (để văn thư cấp)", "ngày tháng ban hành", "đơn vị soạn thảo ở dòng Lưu"]);
+    assert.deepStrictEqual(p.blanks, ["số văn bản (để văn thư cấp; trình bày lại văn bản đã có số thì dựng lại với number = số cũ)", "ngày tháng ban hành", "đơn vị soạn thảo ở dòng Lưu"]);
     assert.match(adminDocBrief(p), /công văn.*3 chỗ cần điền/);
   });
 

@@ -1,0 +1,3 @@
+// Lời giao việc cho bài bảng Excel lộn xộn (ghép trước tien-ich-giao-viec.js). Viết như người dùng, không nêu tên công cụ.
+var YEU_CAU =
+  "Bảng danh sách ở sheet DS_BT nhập lộn xộn: họ tên chỗ hoa chỗ thường, thừa dấu cách, có dòng gõ bằng mã TCVN3 (phông .VnTime) nên hiện chữ lỗi, ngày sinh và số tiền đang là chữ nên dòng tổng cộng ra 0, có một hộ bị nhập trùng. Hãy chuẩn hóa lại bảng để in trình ký: họ tên viết hoa chữ cái đầu mỗi từ, ngày sinh thành ngày thật dạng dd/mm/yyyy, số tiền thành số có dấu chấm phân cách hàng nghìn để dòng tổng cộng tính đúng, thêm cột số tiền bằng chữ, xóa dòng trùng, tiêu đề in hoa, thiết lập trang in A4. Giữ nguyên số CCCD.";

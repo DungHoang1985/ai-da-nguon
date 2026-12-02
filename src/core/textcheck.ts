@@ -138,6 +138,10 @@ const EXPIRED: [RegExp, string][] = [
   [/Luật Doanh nghiệp(?: số 68\/2014\/QH13| năm 2014| 2014)|68\/2014\/QH13/iu, "Luật Doanh nghiệp 2014 (thay bằng Luật Doanh nghiệp năm 2020)"],
   [/99\/2015\/NĐ-CP|Nghị định(?: số)? 99\/2015/iu, "Nghị định 99/2015/NĐ-CP hướng dẫn Luật Nhà ở 2014"],
   [/02\/2022\/NĐ-CP|Nghị định(?: số)? 02\/2022/iu, "Nghị định 02/2022/NĐ-CP hướng dẫn Luật Kinh doanh bất động sản 2014"],
+  // Chạy thật 2/12/2026 (Nemotron 3 Ultra): dựng lại Quyết định UBND tỉnh, tự thêm "năm 2015". Luật 72/2025/QH15 (hiệu lực 16/6/2025)
+  // thay Luật 65/2025/QH15 (hiệu lực 1/3/2025), luật này thay Luật 77/2015/QH13 — đối chiếu datafiles.chinhphu.vn
+  [/Luật Tổ chức chính quyền địa phương(?: số 77\/2015\/QH13| năm 2015| 2015)|77\/2015\/QH13/iu, "Luật Tổ chức chính quyền địa phương 2015 (thay bằng Luật Tổ chức chính quyền địa phương năm 2025)"],
+  [/65\/2025\/QH15/iu, "Luật Tổ chức chính quyền địa phương số 65/2025/QH15 (thay bằng Luật số 72/2025/QH15)"],
 ];
 export function expiredLaws(lines: string[]): string[] {
   const text = lines.join("\n").normalize("NFC");

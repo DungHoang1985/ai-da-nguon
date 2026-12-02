@@ -194,7 +194,8 @@ describe("4.11.10 · Vòng lọc OpenRouter (24/11/2026)", () => {
     });
     const c = (p.checks || []).join(" ");
     assert.ok(c.includes("Cổ phẫn Đầu tư Anh Quân") && c.includes("Hội đòng quản trị"), c);
-    const ok = planAdminDocument({ doc_type: "quyet_dinh", org: ORG, body: "_Căn cứ Điều lệ Công ty Cổ phần Đầu tư Anh Quân;_\n## Điều 1. Hội đồng quản trị bổ nhiệm ông Bình.", signer_authority: "TM. HỘI ĐỒNG QUẢN TRỊ", signer_title: "CHỦ TỊCH" });
+    // Quyết định đủ thể thức có dòng thẩm quyền ban hành trên các dòng căn cứ (2/12/2026: thiếu thì báo)
+    const ok = planAdminDocument({ doc_type: "quyet_dinh", org: ORG, body: "# HỘI ĐỒNG QUẢN TRỊ CÔNG TY CỔ PHẦN ĐẦU TƯ ANH QUÂN\n_Căn cứ Điều lệ Công ty Cổ phần Đầu tư Anh Quân;_\n## Điều 1. Hội đồng quản trị bổ nhiệm ông Bình.", signer_authority: "TM. HỘI ĐỒNG QUẢN TRỊ", signer_title: "CHỦ TỊCH" });
     assert.strictEqual(ok.checks, undefined, String(ok.checks));
   });
 });

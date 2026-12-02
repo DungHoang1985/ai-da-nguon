@@ -461,8 +461,14 @@ export function createWordReviewTools(deps: ReviewDeps) {
       } else marginNote = "Word trên máy này không cho add-in đọc lề và khổ giấy (cần WordApiDesktop 1.3): chỉ kiểm được phông và cỡ chữ.";
       const ps = ctx.document.body.paragraphs;
       ps.load("items/text,items/font/name,items/font/size");
+      const tc = supports("1.6") ? ctx.document.body.getTrackedChanges() : null;
+      tc?.load("items");
       await ctx.sync();
-      const fonts: ParaFont[] = ps.items.map((p, i) => ({ i, name: String(p.font.name || ""), size: typeof p.font.size === "number" && p.font.size > 0 ? p.font.size : null, chars: noteText(p.text).length }));
+      // Đoạn đã xóa còn chờ duyệt không tính phông, cỡ chữ (Chạy thật 2/12/2026: AI dựng lại văn bản, kiểm thể thức vẫn báo
+      // "Calibri 18 đoạn" của các đoạn cũ đã xóa, AI loay hoay sửa phông rồi dừng). Đếm ký tự theo bản hiện tại.
+      const cur = tc && tc.items.length && supports("1.4") ? ps.items.map((p) => (supports("1.7") ? p.getText() : p.getReviewedText("Current"))) : null;
+      if (cur) await ctx.sync();
+      const fonts: ParaFont[] = ps.items.map((p, i) => ({ i, name: String(p.font.name || ""), size: typeof p.font.size === "number" && p.font.size > 0 ? p.font.size : null, chars: noteText(cur ? String(cur[i].value || "") : p.text).trim().length }));
       const rep = checkPageFormat(sections, fonts, std);
       const line = (x: (typeof rep.issues)[number]) => `${x.label}${x.section ? ` (phần ${x.section})` : ""}: ${x.actual} — chuẩn ${x.expected}${x.p !== undefined ? ` [¶${x.p}]` : ""}`;
       return {

@@ -1066,8 +1066,48 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
     const off = await run("word_check_page_format", { top_mm: s0.top_mm, bottom_mm: s0.bottom_mm, left_mm: s0.left_mm + 10, right_mm: s0.right_mm });
     const offSides = off.issues.filter((x: any) => ["top", "bottom", "left", "right"].includes(x.what) && (!x.section || x.section === 1)).map((x: any) => x.what);
     expect(offSides.join(",") === "left", `Chuẩn đòi lề trái ${s0.left_mm + 10} mm: công cụ báo lệch [${offSides.join(", ")}], đúng phải là [left]`);
+    // Đoạn đã xóa còn chờ duyệt không được tính phông (Chạy thật 2/12/2026: dựng lại văn bản xong, kiểm thể thức vẫn báo phông
+    // của các đoạn cũ đã xóa, AI loay hoay sửa phông)
+    const odd = `Đoạn phông lạ ${code} sẽ bị xóa có theo dõi, công cụ kiểm thể thức không được tính phông của nó nữa`;
+    const findOdd = async (ctx: Word.RequestContext) => {
+      const ps = ctx.document.body.paragraphs;
+      ps.load("items/text");
+      await ctx.sync();
+      const p = ps.items.find((x) => x.text.includes(odd));
+      expect(!!p, "Không thấy đoạn phông lạ");
+      return p as Word.Paragraph;
+    };
+    const hasOdd = (x: any) => (x.fonts || []).some((f: any) => f.name === "Courier New");
+    await addTemp([odd]);
+    let deletedSeen = "";
+    try {
+      await untracked(async (ctx) => {
+        (await findOdd(ctx)).font.name = "Courier New";
+        await ctx.sync();
+      });
+      expect(hasOdd(await run("word_check_page_format", {})), "Đoạn phông Courier New chưa xóa mà kiểm thể thức không thấy");
+      await Word.run(async (ctx) => {
+        ctx.document.load("changeTrackingMode");
+        await ctx.sync();
+        const mode = ctx.document.changeTrackingMode;
+        ctx.document.changeTrackingMode = "TrackAll" as any;
+        (await findOdd(ctx)).delete();
+        await ctx.sync();
+        ctx.document.changeTrackingMode = mode;
+        await ctx.sync();
+      });
+      const gone = await run("word_check_page_format", {});
+      expect(!hasOdd(gone), `Đoạn đã xóa (chờ duyệt) vẫn bị tính phông: ${JSON.stringify(gone.fonts)}`);
+      deletedSeen = "; đoạn đã xóa chờ duyệt không tính phông";
+    } finally {
+      await Word.run(async (ctx) => {
+        (await findOdd(ctx)).getRange("Whole").getTrackedChanges().rejectAll();
+        await ctx.sync();
+      }).catch(() => undefined);
+      await removeTemp([odd]);
+    }
     const lech = r.issues.filter((x: any) => ["top", "bottom", "left", "right", "paper", "orientation"].includes(x.what)).map((x: any) => `${x.label} ${x.actual} (chuẩn ${x.expected})`);
-    return `Giấy ${s0.paper} ${s0.orientation}; lề trên ${s0.top_mm}, dưới ${s0.bottom_mm}, trái ${s0.left_mm}, phải ${s0.right_mm} mm → ${lech.length ? "lệch chuẩn: " + lech.join("; ") : "bốn lề và khổ giấy đúng chuẩn"}; phông: ${r.fonts
+    return `Giấy ${s0.paper} ${s0.orientation}${deletedSeen}; lề trên ${s0.top_mm}, dưới ${s0.bottom_mm}, trái ${s0.left_mm}, phải ${s0.right_mm} mm → ${lech.length ? "lệch chuẩn: " + lech.join("; ") : "bốn lề và khổ giấy đúng chuẩn"}; phông: ${r.fonts
       .slice(0, 3)
       .map((f: any) => `${f.name} ${f.size ?? "?"} (${f.share})`)
       .join(", ")}`;
