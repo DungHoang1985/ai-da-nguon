@@ -7,7 +7,7 @@ Cập nhật 26/11/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa 
 
 ## 1. Trạng thái
 
-- **Đang chạy: v4.19.0** (phát hành 2/12/2026, `main@cf834b0` → `gh-pages@d4a4be0`; Tự kiểm tra trên bản phát hành: Word 45/45, Excel 45/45, PowerPoint 27/27; nút Trình bày lại + Hoàn tác trên bản phát hành đạt; kiểm thử máy 1.247/1.247). Trước đó: **v4.18.0** (`main@a4c3b94` → `gh-pages@b41cfe8`).
+- **Đang chạy: v4.19.1** (phát hành 2/12/2026, `main@cd336f5` → `gh-pages@dd759a0`; Tự kiểm tra trên bản phát hành: Word 45/45, Excel 45/45, PowerPoint 27/27; kiểm thử máy 1.251/1.251). Trước đó: **v4.19.0** (`main@cf834b0` → `gh-pages@d4a4be0`).
 - **4.19.0 (2/12/2026, gộp từ nhánh `claude/tien-ich-khong-ai`)** — tiện ích chữ không AI: công cụ `word_text_tools`, `excel_text_tools` (chuẩn hóa, soát chính tả, đổi hoa thường, TCVN3/VNI → Unicode, kiểu bỏ dấu, đọc số thành chữ, dòng ngày tháng NĐ30, tách/ghép họ tên, chữ → ngày) + trang **Tiện ích** (nút cờ lê ở đầu khung chat) dùng chung bộ công cụ với AI; nhóm `chu_viet` / `chu_o` và kỹ năng dựng sẵn trỏ AI sang công cụ này. Kiểm thử máy 1.211/1.211, `tsc`, lint 0 lỗi, `npm run build` đạt. Tự kiểm tra trên bản cục bộ (desktop ẩn): Word 44/44, Excel 45/45, PowerPoint 27/27; trang Tiện ích bấm nút thật trong Word và PowerPoint: 0 yêu cầu mạng, Hoàn tác về y cũ. Chạy thật Miễn phí (Nemotron 3 Ultra free): AI gọi đúng `word_text_tools` cho "in hoa" và "chuyển mã TCVN3". Chi tiết, phản biện, 18 điểm soát mã: `tasks/viec-le/tien-ich-khong-ai/ke-hoach.md`.
   - Chạy thật 2/12 trên Quyết định UBND tỉnh và bảng Excel lộn xộn (`tien-ich-khong-ai/chay-that-qd-ds.md`): Word hai lần khác xa nhau; Excel lần 4 đúng gần hết (model quên in hoa tiêu đề, ghi đè cột Ghi chú). Lỗi add-in tìm ra đã sửa.
   - **Trình bày lại văn bản hành chính có sẵn bằng mã** (`word_reformat_admin_document`, nút trên trang Tiện ích; `tien-ich-khong-ai/trinh-bay-lai.md`): phản biện 19 điểm đã xử lý; kiểm thử máy 1.247, Tự kiểm tra Word 45/45, PowerPoint 27/27; nút bấm: 0 yêu cầu mạng, Hoàn tác về y cũ, "Chấp nhận hết" rồi Hoàn tác thì giữ bản mới và báo. Chạy thật Miễn phí: AI gọi công cụ một lần, 10 lần gọi AI (trước 53), bản in đúng NĐ30.
@@ -76,6 +76,7 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 
 ### Chờ anh quyết hoặc làm
 
+- Nhánh cũ (soát 2/12): `claude/nhom-4-bao-mat` đã lấy phần mã vào 4.19.1; `claude/ab-dinh-dang-gon` cố ý không gộp (báo cáo A/B chỉ nằm ở nhánh này, đừng xóa); `claude/addin-template-research-f3c8df`, `claude/doc-project-changes-d63b0c` là bản sao `gh-pages`, không gộp, bỏ được.
 - Tối ưu theo mã add-in chính thức (25/11, báo cáo mục 7): mức 1, 2, 3 xong (mức 3 ở 4.17.0). Bản trích gốc lời nhắc chỉ ở `_luu-cuc-bo/rea-claude-office-2026-11-25/` (ngoài Git, không đưa lên kho công khai).
 
 - Rà soát kiến trúc 20/11, bảng "Phát hiện để lại" (`tasks/viec-le/ra-soat-kien-truc/ra-soat-kien-truc-2026-11-20.md`): nhóm 1 (B1, B2, B3, B4, B6, B23) xong ở 4.11.13. Nhóm 2 xong ở 4.15.0 (B8 không làm). Nhóm 3 xong (B10 phần 2 ở 4.18.0); nhóm 4 bảo mật nhỏ (B11, B12, B17, B19, B20, B21, B22; B5 xong ở 4.15.0). B14 giữ nguyên.
