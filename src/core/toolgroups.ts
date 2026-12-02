@@ -26,7 +26,7 @@ export const WORD_TOOL_GROUPS: ToolGroup[] = [
   {
     id: "hanh_chinh",
     label: "văn bản hành chính, thể thức trang",
-    tools: ["word_create_admin_document", "word_set_page_format", "word_check_page_format"],
+    tools: ["word_create_admin_document", "word_reformat_admin_document", "word_set_page_format", "word_check_page_format"],
     keywords: ["cong van", "to trinh", "bao cao", "quyet dinh", "nghi quyet", "bien ban hop", "dai hoi dong co dong", "thong bao", "giay moi", "bien ban", "ke hoach", "the thuc", "hanh chinh", "le trang", "can le", "kho giay", "kho a4", "so trang", "danh so trang", "phong chu", "lề", "cỡ chữ", "soan hop dong", "soan thao hop dong", "du thao hop dong", "soan mau hop dong", "lap hop dong", "viet hop dong", "quoc hieu", "tieu ngu"],
     skills: ["soan-thao-van-ban-hanh-chinh", "soan-phan-hoi-phap-ly", "soan-hop-dong"],
   },
@@ -201,7 +201,7 @@ export const PPT_TOOL_GROUPS: ToolGroup[] = [
 
 /** Dòng chỉ đường tới công cụ chuyên trong lời nhắc Word (chế độ Trả phí: đủ công cụ, gọi thẳng tên) */
 export const WORD_SPECIAL_LINE =
-  "- CÔNG CỤ CHUYÊN (làm theo mô tả của công cụ): soát trước khi ký, rà lỗi → word_check_consistency; đầu/chân trang, bookmark, trường, ô điền mẫu, hộp văn bản → word_read_parts; soạn văn bản hành chính → MỘT lần word_create_admin_document; lề, khổ giấy → word_check_page_format, word_set_page_format; so với tệp .docx đính kèm → word_compare_versions; điền mẫu → word_list_form_fields rồi MỘT lần word_fill_form; chính tả, chuẩn hóa chữ, khoảng trắng, chuyển mã TCVN3/VNI, đổi hoa/thường, kiểu bỏ dấu, đọc số thành chữ, dòng địa danh ngày tháng → word_text_tools (mã làm, KHÔNG tự đọc dò hay gõ lại).";
+  "- CÔNG CỤ CHUYÊN (làm theo mô tả của công cụ): soát trước khi ký, rà lỗi → word_check_consistency; đầu/chân trang, bookmark, trường, ô điền mẫu, hộp văn bản → word_read_parts; soạn văn bản hành chính → MỘT lần word_create_admin_document; văn bản có sẵn lộn xộn → MỘT lần word_reformat_admin_document; lề, khổ giấy → word_check_page_format, word_set_page_format; so với tệp .docx đính kèm → word_compare_versions; điền mẫu → word_list_form_fields rồi MỘT lần word_fill_form; chính tả, chuẩn hóa chữ, khoảng trắng, chuyển mã TCVN3/VNI, đổi hoa/thường, kiểu bỏ dấu, đọc số thành chữ, dòng địa danh ngày tháng → word_text_tools (mã làm, KHÔNG tự đọc dò hay gõ lại).";
 
 /** Chế độ Miễn phí: chỉ đường bằng TÊN NHÓM, không nêu tên công cụ có thể đang ẩn (soát mã Đợt 10, H2: model gọi tên công cụ
  *  không có trong danh sách gửi đi thì nhà cung cấp có thể từ chối cả yêu cầu) */

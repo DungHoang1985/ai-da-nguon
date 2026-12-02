@@ -356,6 +356,31 @@ const Utilities: React.FC<Props> = ({ storage, host, aiBusy, onBack }) => {
         </div>
       </div>
       <div className={s.card}>
+        <Text className={s.title}>Trình bày lại văn bản hành chính (NĐ30)</Text>
+        <Text className={s.muted}>Văn bản đang mở trình bày lộn xộn: mã tự nhận các phần, xếp lại, chuẩn hóa chữ, dựng lại đúng thể thức. Giữ nguyên lời văn; ghi có theo dõi.</Text>
+        <div className={s.row}>
+          <B
+            primary
+            label="Xem trước"
+            onClick={() =>
+              run("Xem trước — Trình bày lại văn bản", "word_reformat_admin_document", { preview: true }, (r) => {
+                if (!r?.preview) return;
+                const p = r.parts || {};
+                const samples = [
+                  `Loại: ${p.doc_type} · ${p.org} · Số: ${p.number}${p.symbol ? "/" + p.symbol : ""} · ${p.place_date}`,
+                  p.subject ? `Trích yếu: ${p.subject}` : "",
+                  p.signer ? `Ký: ${p.signer}` : "",
+                  ...(r.fixes || []),
+                  ...(r.unplaced || []).map((x: string) => `Chưa nhận ra, giữ ở nội dung: ${x}`),
+                  ...(r.blanks || []).map((x: string) => `Còn trống: ${x}`),
+                ].filter(Boolean);
+                setPreview({ label: "Trình bày lại văn bản hành chính", text: String(r.message), samples, apply: () => run("Trình bày lại văn bản hành chính", "word_reformat_admin_document", {}) });
+              })
+            }
+          />
+        </div>
+      </div>
+      <div className={s.card}>
         <Text className={s.title}>Thể thức trang theo mẫu</Text>
         <div className={s.row}>
           <Select

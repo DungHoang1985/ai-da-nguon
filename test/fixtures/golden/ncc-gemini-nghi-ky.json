@@ -18,7 +18,7 @@
   "systemInstruction": {
    "parts": [
     {
-     "text": "<10603 ký tự #680da8a3>"
+     "text": "<10666 ký tự #b508a701>"
     }
    ]
   },
@@ -1007,6 +1007,40 @@
         "page_number": {
          "type": "boolean",
          "description": "Page number at top centre, hidden on page 1. Default false."
+        }
+       }
+      }
+     },
+     {
+      "name": "word_reformat_admin_document",
+      "description": "<322 ký tự #e349e57b>",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "doc_type": {
+         "type": "string",
+         "description": "Only if no title line.",
+         "enum": [
+          "cong_van",
+          "to_trinh",
+          "bao_cao",
+          "quyet_dinh",
+          "nghi_quyet",
+          "thong_bao",
+          "giay_moi",
+          "bien_ban",
+          "ke_hoach",
+          "giay_uy_quyen",
+          "hop_dong",
+          "khac"
+         ]
+        },
+        "font_size": {
+         "type": "number",
+         "description": "Allowed values: 13, 14."
+        },
+        "preview": {
+         "type": "boolean"
         }
        }
       }

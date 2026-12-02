@@ -1667,6 +1667,34 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
     }
   });
 
+  // Công cụ thay CẢ văn bản nên ở đây chỉ kiểm phần không ghi (vùng thử luôn có một sửa đổi chờ duyệt “24” → “12”);
+  // dựng lại thật + Hoàn tác kiểm trên văn bản trống bằng kiem-thu/cdp-bai/trinh-bay-lai.js
+  await step("2/12/2026 · Trình bày lại văn bản hành chính (word_reformat_admin_document): xem trước không hỏi, ghi thì hỏi; văn bản đang có sửa đổi chờ duyệt thì từ chối và không ghi gì", async () => {
+    expect((await riskOf("word_reformat_admin_document", { preview: true })) === null, "Xem trước mà vẫn hỏi người dùng");
+    const ask = await riskOf("word_reformat_admin_document", {});
+    expect(!!ask && /CẢ văn bản/.test(ask), `Ghi đè cả văn bản mà không hỏi: ${ask}`);
+    const whole = () =>
+      Word.run(async (ctx) => {
+        const ps = ctx.document.body.paragraphs;
+        ps.load("items/text");
+        await ctx.sync();
+        return ps.items.map((p) => p.text).join("\n");
+      });
+    const before = await whole();
+    const cnt = await countAll();
+    expect(cnt.changes > 0, "Vùng thử phải có sẵn một sửa đổi chờ duyệt");
+    let refused = "";
+    try {
+      await run("word_reformat_admin_document", { preview: true });
+    } catch (e: any) {
+      refused = e.message;
+    }
+    expect(/sửa đổi chờ duyệt/.test(refused), `Văn bản có sửa đổi chờ duyệt mà không từ chối: ${refused || "chạy được"}`);
+    const after = await countAll();
+    expect((await whole()) === before && after.changes === cnt.changes, "Từ chối mà văn bản vẫn bị đổi");
+    return `Xem trước không hỏi, ghi thì hỏi; ${cnt.changes} sửa đổi chờ duyệt → từ chối: “${refused.slice(0, 90)}…”; văn bản không đổi`;
+  });
+
   await step("Chuyển tới đoạn", async () => (await run("word_go_to", { paragraph_index: await need(T.art1) })).message);
 
   await step("Dọn vùng thử; phần văn bản ngoài vùng thử không đổi", async () => {

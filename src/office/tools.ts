@@ -286,6 +286,8 @@ function describeBase(call: ToolCall): string {
       return `Dựng văn bản hành chính đúng thể thức${a.subject ? `: ${String(a.subject).slice(0, 50)}` : ""}`;
     case "word_set_page_format":
       return "Đặt khổ giấy và lề theo chuẩn";
+    case "word_reformat_admin_document":
+      return a.preview ? "Xem trước trình bày lại văn bản hành chính" : "Trình bày lại văn bản hành chính theo NĐ30 (mã làm, giữ lời văn)";
     case "word_compare_versions":
       return `So với phiên bản khác${a.file ? ` (${String(a.file).slice(0, 40)})` : ""}${a.open_redline ? ", mở bản so sánh của Word" : ""}`;
     // PowerPoint nâng cao

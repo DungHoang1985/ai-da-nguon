@@ -5,6 +5,7 @@
    "label": "văn bản hành chính, thể thức trang",
    "tools": [
     "word_create_admin_document",
+    "word_reformat_admin_document",
     "word_set_page_format",
     "word_check_page_format"
    ],
@@ -292,7 +293,8 @@
    "word_go_to",
    "word_check_page_format",
    "word_create_admin_document",
-   "word_set_page_format"
+   "word_set_page_format",
+   "word_reformat_admin_document"
   ],
   "dien_mau": [
    "word_get_overview",
@@ -460,6 +462,7 @@
   "word_compare_versions",
   "word_create_admin_document",
   "word_set_page_format",
+  "word_reformat_admin_document",
   "word_list_form_fields",
   "word_fill_form",
   "word_text_tools"

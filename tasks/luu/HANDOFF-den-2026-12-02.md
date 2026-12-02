@@ -22,3 +22,7 @@ Chuyển nguyên văn từ 	asks/HANDOFF.md để giữ tệp đó dưới 15 KB
 | 4.13.4 | 26/11 | Nhóm 2 bước 0: vá lệnh ghi chéo chen ngang; golden 75 ca giữ nguyên thứ gửi model | `tasks/viec-le/ra-soat-kien-truc/ke-hoach-nhom-2.md` |
 | 4.13.3 | 26/11 | Nhóm 3 rà soát kiến trúc: gói khung −148 KB (Tự kiểm tra tách riêng), bỏ babel, ghi nhớ khung chat, lint chạy được và vào CI | `tasks/viec-le/ra-soat-kien-truc/` |
 | 4.13.2 | 26/11 | Excel: lệnh định dạng trả chữ hiển thị và cảnh báo ô số bị "####" (ước theo số đo tự giãn cột). Kiểm thử máy 967/967, Tự kiểm tra Excel 44/44 | `docs/quy-tac/excel.md` |
+
+## Bài học chuyển từ HANDOFF (2/12/2026)
+
+- (25/11/2026) Gói `pivot.claude.ai/m-addin` (9,8 MB, một tệp) làm REA `analyze_javascript_application` chạm trần trạng thái bí danh; `recover_javascript_sources` cần Linux. Cách chạy được: phân tích cú pháp bằng `acorn` (không chạy mã) và trích chuỗi dài — lời nhắc hệ thống từng ứng dụng nằm nguyên văn trong gói. Script ở `_luu-cuc-bo/rea-claude-office-2026-11-25/strings.cjs`.

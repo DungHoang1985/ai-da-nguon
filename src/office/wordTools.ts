@@ -537,6 +537,8 @@ export function createWordTools(getSettings: () => WordSettings): HostToolSet {
     word_set_page_format: "Trả lại khổ giấy và lề cũ",
     // Gỡ thẳng các bảng và đoạn đã dựng theo định danh (không qua từ chối từng sửa đổi: phần chèn cạnh bảng để lại đoạn rỗng — đã đo)
     word_create_admin_document: "Gỡ văn bản hành chính vừa dựng",
+    // Gỡ bản dựng mới theo định danh, từ chối các chỗ xóa ở đoạn cũ, trả thể thức trang (wordAdmin.ts reformatDocument)
+    word_reformat_admin_document: "Trả lại văn bản trước khi trình bày lại",
   };
 
   /** Chạy công cụ và ghi cách hoàn tác: sửa đổi được theo dõi nào xuất hiện thêm sau công cụ này là của AI — hoàn tác = từ chối đúng

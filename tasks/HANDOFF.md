@@ -9,10 +9,8 @@ Cập nhật 26/11/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa 
 
 - **Đang chạy: v4.18.0** (phát hành 27/11/2026, `main@a4c3b94` → `gh-pages@b41cfe8`; Tự kiểm tra trên bản phát hành: Word 43/43, Excel 44/44, PowerPoint 27/27; kiểm thử máy 1.111/1.111). Trước đó: **v4.17.0** (`main@6be2cf9` → `gh-pages@3cee986`).
 - **Chưa phát hành, chưa gộp: nhánh `claude/tien-ich-khong-ai`** (2/12/2026) — tiện ích chữ không AI: công cụ `word_text_tools`, `excel_text_tools` (chuẩn hóa, soát chính tả, đổi hoa thường, TCVN3/VNI → Unicode, kiểu bỏ dấu, đọc số thành chữ, dòng ngày tháng NĐ30, tách/ghép họ tên, chữ → ngày) + trang **Tiện ích** (nút cờ lê ở đầu khung chat) dùng chung bộ công cụ với AI; nhóm `chu_viet` / `chu_o` và kỹ năng dựng sẵn trỏ AI sang công cụ này. Kiểm thử máy 1.211/1.211, `tsc`, lint 0 lỗi, `npm run build` đạt. Tự kiểm tra trên bản cục bộ (desktop ẩn): Word 44/44, Excel 45/45, PowerPoint 27/27; trang Tiện ích bấm nút thật trong Word và PowerPoint: 0 yêu cầu mạng, Hoàn tác về y cũ. Chạy thật Miễn phí (Nemotron 3 Ultra free): AI gọi đúng `word_text_tools` cho "in hoa" và "chuyển mã TCVN3". Chi tiết, phản biện, 18 điểm soát mã: `tasks/viec-le/tien-ich-khong-ai/ke-hoach.md`.
-  - Chạy thật 2/12 (Miễn phí, Nemotron 3 Ultra free) trên Quyết định UBND tỉnh và bảng Excel lộn xộn, AI có dùng tiện ích (`tasks/viec-le/tien-ich-khong-ai/chay-that-qd-ds.md`):
-    - Word: hai lần chạy cho kết quả khác xa nhau. Lần 1 dựng lại mất chữ; lần 2 giữ chữ nhưng trình bày chưa đạt.
-    - Excel lần 4 đúng gần hết: số, ngày, CCCD, tổng, A4. Lỗi do model còn lại: quên in hoa tiêu đề, ghi số bằng chữ đè cột Ghi chú.
-    - Lỗi add-in tìm ra đã sửa (danh sách trong tệp trên). Kiểm thử máy 1.223, Tự kiểm tra Word 44/44, Excel 45/45.
+  - Chạy thật 2/12 trên Quyết định UBND tỉnh và bảng Excel lộn xộn (`tien-ich-khong-ai/chay-that-qd-ds.md`): Word hai lần khác xa nhau; Excel lần 4 đúng gần hết (model quên in hoa tiêu đề, ghi đè cột Ghi chú). Lỗi add-in tìm ra đã sửa.
+  - **Trình bày lại văn bản hành chính có sẵn bằng mã** (`word_reformat_admin_document`, nút trên trang Tiện ích; `tien-ich-khong-ai/trinh-bay-lai.md`): phản biện 19 điểm đã xử lý; kiểm thử máy 1.247, Tự kiểm tra Word 45/45, PowerPoint 27/27; nút bấm: 0 yêu cầu mạng, Hoàn tác về y cũ, "Chấp nhận hết" rồi Hoàn tác thì giữ bản mới và báo. Chạy thật Miễn phí: AI gọi công cụ một lần, 10 lần gọi AI (trước 53), bản in đúng NĐ30.
 - Các bản 4.13.2 → 4.16.0 (nhóm 2–4 rà soát kiến trúc): `tasks/luu/HANDOFF-den-2026-12-02.md`.
 
 ## 2. Phiên bản gần đây
@@ -91,7 +89,7 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 0. Mức 3 xong (4.17.0). Để lại: chưa Chạy thật xem AI có ghi key_message và sửa theo style_warnings không; bỏ `sort` của biểu đồ. Bước tiếp theo cũ (rà soát kiến trúc, 4.13.x): `tasks/luu/HANDOFF-den-2026-12-02.md`. Từ 27/11 anh giao tự triển khai và tự quyết phát hành; chỉ hỏi khi đổi kiến trúc, đụng tiền, mật khẩu, lộ thông tin.
 1. Rà soát kiến trúc 20/11 đã xong hết (B8 không làm, B14 giữ nguyên). Để lại từ 4.18.0: `gateCut` tính trong hàm cập nhật trạng thái React (an toàn).
 2. **Tiện ích chữ không AI** (nhánh `claude/tien-ich-khong-ai`, đã kiểm đủ): anh duyệt giao diện → gộp `main`, nâng 4.19.0, phát hành gộp.
-   - Đề xuất kế tiếp: tiện ích "trình bày lại văn bản hành chính đã có" chạy bằng mã trong một lệnh (đọc văn bản → `planAdminDocument` giữ nguyên chữ → chuẩn hóa, sửa chính tả). Lý do: model miễn phí cho kết quả khác xa nhau giữa các lần (`chay-that-qd-ds.md`).
+   - Trình bày lại văn bản có sẵn: đã làm (`trinh-bay-lai.md`). Còn: Tự kiểm tra Word trượt 2 bước vùng cô lập khi văn bản đang có bảng và sửa đổi chờ duyệt (văn bản trống thì đạt), chưa tìm nguyên nhân; AI tự viết dòng bằng chữ thay vì gọi `word_text_tools`.
    - Còn mở: Excel chưa cảnh báo chữ trắng trên nền nhạt (AI tô hàng tiêu đề khó đọc); Chạy thật lại bài Excel sau khi thêm `output` và đổi phông.
    - Chưa thử: Chạy thật Trả phí. Để sau: tiện ích chữ cho PowerPoint (chưa có).
 3. **Buổi kiểm bù** khi anh đã nạp tiền hoặc có key: chạy hết nhóm "chưa kiểm được" ở mục 4.
@@ -100,8 +98,6 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 Câu mở đầu phiên sau: `Đọc tasks/HANDOFF.md mục Bước tiếp theo rồi làm tiếp.`
 
 ## 6. Bài học mới của phiên
-
-- (25/11/2026) Gói `pivot.claude.ai/m-addin` (9,8 MB, một tệp) làm REA `analyze_javascript_application` chạm trần trạng thái bí danh; `recover_javascript_sources` cần Linux. Cách chạy được: phân tích cú pháp bằng `acorn` (không chạy mã) và trích chuỗi dài — lời nhắc hệ thống từng ứng dụng nằm nguyên văn trong gói. Script ở `_luu-cuc-bo/rea-claude-office-2026-11-25/strings.cjs`.
 
 - (24/11/2026) Tệp bàn giao lại phình tới 87 KB sau lần viết gọn 18/11, vì "giữ nguyên văn mục Quyết định và Bài học" cộng với mỗi phiên chỉ thêm. Nay Bài học có tệp riêng (`docs/bai-hoc.md`), tệp này có trần 15 KB ghi ở đầu và ở CLAUDE.md.
 - (24/11/2026) Một nhánh sửa lỗi thật (rà soát kiến trúc 20/11, 8 chỗ sửa + 125 dòng kiểm thử) nằm quên 4 ngày ở worktree vì HANDOFF ghi "chưa gộp" lẫn trong đoạn dài. Cuối mỗi phiên: `git branch --no-merged main` và liệt kê mọi nhánh chưa gộp ở mục "Chờ anh quyết".

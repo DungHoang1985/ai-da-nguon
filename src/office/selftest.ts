@@ -937,7 +937,7 @@ export async function runSelfTest(tools: HostToolSet, onProgress: (steps: TestSt
                 const file = Object.keys(zip.files).find((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
                 const xml = file ? await zip.files[file].async("string") : "";
                 const tbls = xml.match(/<a:tbl>[\s\S]*?<\/a:tbl>/g) || [];
-                inherits = tbls.length > 0 && tbls.every((x) => !/<a:(?:latin|cs|ea|sym)[^>]*typeface=/.test(x));
+                inherits = tbls.length > 0 && tbls.every((x) => !/<a:(?:latin|cs|ea|sym)\b[^>]*typeface=/.test(x));
               }
             }
             cells.forEach((c) => out.push({ text: c.text, font: c.font.name === null && inherits ? "(theo chủ đề)" : String(c.font.name) }));

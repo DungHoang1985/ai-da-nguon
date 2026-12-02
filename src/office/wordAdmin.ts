@@ -12,6 +12,8 @@ import {
   planAdminDocument,
 } from "../core/adminDoc";
 import { PT_PER_MM, ptToMm } from "../core/pageformat";
+import { SrcLine, reformatAdminDocument } from "../core/adminReformat";
+import { guessLegacy, isUpperVariantFont, legacyFontEncoding, legacyToUnicode } from "../core/vn/vnlegacy";
 
 const mm = (v: number) => v * PT_PER_MM;
 const FONT = "Times New Roman";
@@ -123,6 +125,20 @@ export const WORD_ADMIN_SPECS: ToolSpec[] = [
           type: "boolean",
           description: "Page number at top centre, hidden on page 1. Default false.",
         },
+      },
+    },
+    write: true,
+  },
+  {
+    name: "word_reformat_admin_document",
+    description:
+      "Re-layout the admin document ALREADY open (messy order/format) to NĐ30 in ONE call, by code: finds every part, sorts Điều, converts TCVN3, fixes spacing and certain spelling, keeps wording, rebuilds tracked with A4 margins. Refuses if a word would be lost. Use instead of deleting and rebuilding. preview=true: no writing.",
+    parameters: {
+      type: "object",
+      properties: {
+        doc_type: { type: "string", enum: DOC_TYPES as unknown as string[], description: "Only if no title line." },
+        font_size: { type: "number", enum: [13, 14] },
+        preview: { type: "boolean" },
       },
     },
     write: true,
@@ -515,9 +531,10 @@ export function createWordAdminTools(d: Deps) {
     }
   }
 
-  /** Gỡ hẳn các bảng và đoạn công cụ đã chèn (tìm theo định danh, đối chiếu chữ đầu); thứ không còn thì bỏ qua */
+  /** Gỡ hẳn các bảng và đoạn công cụ đã chèn (tìm theo định danh, đối chiếu chữ đầu); thứ không còn thì bỏ qua.
+   *  `rep.left`: số đoạn còn đó nhưng chữ đầu đã khác (người dùng / AI đã sửa) nên không gỡ */
   const removeMade =
-    (made: { id: string; head: string; table: boolean }[]): UndoStep =>
+    (made: { id: string; head: string; table: boolean }[], rep?: { left: number }): UndoStep =>
     async () => {
       for (const m of made.slice().reverse()) {
         await Word.run(async (ctx) =>
@@ -526,7 +543,10 @@ export function createWordAdminTools(d: Deps) {
               const p = ctx.document.getParagraphByUniqueLocalId(m.id);
               p.load("text");
               await ctx.sync();
-              if (m.head ? !p.text.includes(m.head) : !!p.text.trim()) return;
+              if (m.head ? !p.text.includes(m.head) : !!p.text.trim()) {
+                if (rep) rep.left++;
+                return;
+              }
               if (m.table) p.parentTable.delete();
               else p.delete();
               await ctx.sync();
@@ -632,6 +652,195 @@ export function createWordAdminTools(d: Deps) {
     });
   }
 
+  /** Đọc văn bản đang mở thành các dòng cho bộ tách (adminReformat.ts): chữ hiện tại, số tự đánh của danh sách, chuyển mã phông
+   *  TCVN3/VNI; kèm các lý do không trình bày lại được (sửa đổi chờ duyệt, ảnh, ô điền mẫu, hình) */
+  async function readForReformat(ctx: Word.RequestContext) {
+    const body = ctx.document.body;
+    const ps = body.paragraphs;
+    ps.load("items/text,items/tableNestingLevel,items/isListItem,items/uniqueLocalId,items/font/name");
+    const tc = body.getTrackedChanges();
+    tc.load("items");
+    const pics = body.inlinePictures;
+    pics.load("items");
+    const ccs = body.contentControls;
+    ccs.load("items");
+    const floats = d.supports("1.2", "WordApiDesktop") ? body.shapes : null;
+    floats?.load("items");
+    const comments = d.supports("1.4") ? body.getComments() : null;
+    comments?.load("items");
+    const notes = d.supports("1.5") ? [body.footnotes, body.endnotes] : [];
+    notes.forEach((n) => n.load("items"));
+    await ctx.sync();
+    const block: string[] = [];
+    if (comments?.items.length) block.push(`văn bản có ${comments.items.length} nhận xét — giải quyết hoặc xóa nhận xét trước (dựng lại sẽ mất chỗ neo của nhận xét)`);
+    if (notes.some((n) => n.items.length)) block.push("văn bản có chú thích cuối trang / cuối văn bản — công cụ chưa dựng lại được chú thích");
+    if (tc.items.length) block.push(`văn bản đang có ${tc.items.length} sửa đổi chờ duyệt — chấp nhận hoặc từ chối hết trước (thẻ Review), rồi trình bày lại`);
+    if (pics.items.length || floats?.items.length) block.push("văn bản có ảnh hoặc hình (logo, chữ ký, con dấu) — công cụ chưa dựng lại được ảnh");
+    if (ccs.items.length) block.push("văn bản có ô điền mẫu (content control) — điền xong hoặc gỡ ô rồi trình bày lại");
+    const lists = ps.items.map((p) => (p.isListItem ? p.listItemOrNullObject : null));
+    lists.forEach((l) => l?.load("listString"));
+    await ctx.sync();
+    let converted = 0;
+    const src: SrcLine[] = ps.items.map((p, i) => {
+      let t = p.text || "";
+      const font = String(p.font.name || "");
+      const enc = legacyFontEncoding(font) || guessLegacy(t);
+      if (enc && t.trim()) {
+        const u = legacyToUnicode(t, enc, isUpperVariantFont(font));
+        if (u !== t) {
+          converted++;
+          t = u;
+        }
+      }
+      const li = lists[i];
+      let ls = li && !li.isNullObject ? String(li.listString || "").trim() : "";
+      // Dấu đầu dòng không phải chữ / số (•, ký tự Symbol U+F0B7…) → "-" để bộ tách nhận ra gạch đầu dòng (Nơi nhận, Kính gửi)
+      if (ls && !/[\p{L}\p{N}]/u.test(ls)) ls = "-";
+      return { text: ls ? `${ls} ${t}` : t, table: p.tableNestingLevel > 0 ? 0 : -1 };
+    });
+    return { src, ids: ps.items.map((p) => p.uniqueLocalId), count: ps.items.filter((p) => p.text.trim()).length, block, converted };
+  }
+
+  /** Trình bày lại văn bản đang mở (2/12/2026): mã đọc, tách, dựng lại bằng cùng bản vẽ với word_create_admin_document; bản mới chèn
+   *  ở đầu (có theo dõi), cả phần cũ xóa có theo dõi. Hoàn tác: gỡ phần mới theo định danh, từ chối các chỗ xóa ở đoạn cũ, trả thể thức trang. */
+  async function reformatDocument(a: any, extra: UndoStep[], touched: string[]) {
+    return Word.run(async (ctx) => {
+      if (!d.supports("1.6")) throw new Error("Cần Word hỗ trợ WordApi 1.6 (Word 365 / 2021 trở lên) để trình bày lại có theo dõi và hoàn tác được.");
+      const rd = await readForReformat(ctx);
+      if (rd.block.length) throw new Error(`Chưa trình bày lại được: ${rd.block.join("; ")}.`);
+      if (!rd.count) throw new Error("Văn bản đang trống: dùng word_create_admin_document để soạn mới.");
+      const r = reformatAdminDocument(rd.src, { docType: a.doc_type, fontSize: Number(a.font_size) === 13 ? 13 : undefined, year: new Date().getFullYear() });
+      const fixes = (rd.converted ? [`chuyển mã TCVN3/VNI → Unicode ${rd.converted} đoạn`] : []).concat(r.fixes);
+      if (r.refuse.length) throw new Error(`Chưa trình bày lại tự động được: ${r.refuse.join("; ")}. Không ghi gì.`);
+      if (r.tableBody.length)
+        throw new Error(`Văn bản có bảng nội dung (${r.tableBody.slice(0, 3).map((x) => `“${x.slice(0, 40)}”`).join(", ")}…): công cụ chưa dựng lại được bảng nội dung — trình bày lại bằng tay hoặc tách bảng ra trước.`);
+      if (r.missing.length)
+        throw new Error(`Dựng lại sẽ mất chữ (${r.missing.join(", ")}) nên KHÔNG ghi gì. Báo người dùng; không tự xóa văn bản để dựng lại.`);
+      const parts = {
+        doc_type: r.type,
+        org: r.input.org,
+        ...(r.input.parent_org ? { parent_org: r.input.parent_org } : {}),
+        number: r.input.number || "(để trống)",
+        symbol: r.input.symbol || "",
+        place_date: r.input.place || r.input.date ? `${r.input.place || "…"}, ${r.input.date || "…"}` : "(để trống)",
+        subject: r.input.subject || "",
+        signer: [r.input.signer_authority, r.input.signer_title, r.input.signer_name].filter(Boolean).join(" / "),
+        recipients: r.input.recipients || [],
+        body_lines: String(r.input.body || "").split("\n").length,
+      };
+      const common = {
+        parts,
+        fixes,
+        ...(r.unplaced.length ? { unplaced: r.unplaced.map((x) => x.slice(0, 80)) } : {}),
+        blanks: r.plan.blanks,
+        ...(r.plan.notes.length ? { notes: r.plan.notes } : {}),
+        ...(r.plan.checks?.length ? { check_now: r.plan.checks } : {}),
+      };
+      if (asBool(a.preview) === true)
+        return { ok: true, preview: true, ...common, message: `Xem trước trình bày lại: ${r.type}, ${parts.body_lines} dòng nội dung, ${fixes.length} chỗ sửa chữ; chưa ghi gì.` };
+
+      const pg = await applyPage(ctx, pageOptions({}, true));
+      if (pg.undo) extra.push(pg.undo);
+      let width = 160;
+      if (d.supports("1.3", "WordApiDesktop")) {
+        const ps = ctx.document.sections.getFirst().pageSetup;
+        ps.load("pageWidth,leftMargin,rightMargin");
+        await ctx.sync();
+        width = ptToMm(ps.pageWidth - ps.leftMargin - ps.rightMargin);
+      }
+      const bag = { plain: [] as Word.Paragraph[], tables: [] as Word.Table[] };
+      const anchorBox: { p: Word.Paragraph | null } = { p: null };
+      const res = await (async () => {
+        const built = await d.tracked(ctx, async () => {
+          // Đoạn neo rỗng ở ĐẦU thân văn bản (kể cả khi đoạn đầu nằm trong bảng): bản mới chèn trước nó, phần cũ tính từ nó tới hết
+          const anchor = ctx.document.body.insertParagraph("", "Start");
+          anchor.load("uniqueLocalId");
+          anchorBox.p = anchor;
+          await ctx.sync();
+          return build(ctx, r.plan, anchor, "Before", width, bag);
+        });
+        return untracked(ctx, () => built.finish());
+      })().catch(async (e) => {
+        // Dựng hỏng giữa chừng: gỡ phần đã chèn và đoạn neo (ngoài theo dõi) — văn bản về như cũ
+        await untracked(ctx, async () => {
+          bag.tables.forEach((t) => t.delete());
+          await ctx.sync();
+          bag.plain.slice().reverse().forEach((p) => p.delete());
+          anchorBox.p?.delete();
+          await ctx.sync();
+        }).catch(() => undefined);
+        throw e;
+      });
+      // Xóa có theo dõi toàn bộ phần cũ: từ đoạn cũ ĐẦU TIÊN (theo định danh) tới cuối thân văn bản. Không tính từ đoạn neo:
+      // đo 2/12/2026 trong Word, đoạn chèn "After" bảng đầu rơi SAU đoạn neo nên xóa từ neo thì mất cả phần thân mới.
+      // Đoạn neo rỗng (chèn có theo dõi) xóa riêng → biến mất hẳn. Hỏng thì gỡ bản mới và neo, báo lỗi
+      try {
+        await d.tracked(ctx, async () => {
+          const old = ctx.document.getParagraphByUniqueLocalId(rd.ids[0]).getRange("Start").expandTo(ctx.document.body.getRange("End"));
+          old.delete();
+          const anchor = anchorBox.p!;
+          anchor.load("text");
+          await ctx.sync();
+          if (!anchor.text.trim()) anchor.delete();
+          await ctx.sync();
+        });
+      } catch (e: any) {
+        await removeMade(res.made)();
+        await untracked(ctx, async () => {
+          anchorBox.p?.delete();
+          await ctx.sync();
+        }).catch(() => undefined);
+        throw new Error(`Không đánh dấu xóa được phần cũ (${e?.message || e}); đã gỡ bản mới, văn bản giữ như trước.`);
+      }
+      const oldIds = rd.ids.slice();
+      const made = res.made.slice();
+      made.forEach((m) => touched.push(m.id));
+      // Đoạn neo đã xóa có theo dõi vẫn còn lại một đoạn rỗng mang sửa đổi chờ duyệt (đo 2/12/2026): Hoàn tác gỡ nó đầu tiên
+      made.push({ id: anchorBox.p!.uniqueLocalId, head: "", table: false });
+      // Hoàn tác MỘT bước, theo thứ tự an toàn: (1) phần cũ còn đủ mới làm tiếp — người dùng đã “Chấp nhận hết” thì phần cũ không còn,
+      // giữ nguyên bản mới và báo; (2) từ chối các chỗ xóa ở đoạn cũ, đếm đoạn hỏng; (3) chỉ khi phần cũ đã về đủ mới gỡ bản mới
+      extra.push(async () => {
+        const present = await Word.run(async (c) => {
+          const ps = c.document.body.paragraphs;
+          ps.load("items/uniqueLocalId");
+          await c.sync();
+          const have = new Set(ps.items.map((p) => p.uniqueLocalId));
+          return oldIds.filter((id) => have.has(id)).length;
+        });
+        if (present < oldIds.length)
+          throw new Error(
+            `${oldIds.length - present}/${oldIds.length} đoạn của văn bản cũ không còn (đã chấp nhận xóa ở thẻ Review?) nên không trả lại được; bản trình bày mới được GIỮ NGUYÊN. Lấy lại bản cũ bằng Ctrl+Z của Word hoặc tệp đã lưu.`
+          );
+        let failed = 0;
+        for (let k = 0; k < oldIds.length; k += 40) {
+          const chunk = oldIds.slice(k, k + 40);
+          const ok = await Word.run(async (c2) => {
+            for (const id of chunk) c2.document.getParagraphByUniqueLocalId(id).getRange("Whole").getTrackedChanges().rejectAll();
+            await c2.sync();
+            return true;
+          }).catch(() => false);
+          if (ok) continue;
+          for (const id of chunk)
+            await Word.run(async (c3) => {
+              c3.document.getParagraphByUniqueLocalId(id).getRange("Whole").getTrackedChanges().rejectAll();
+              await c3.sync();
+            }).catch(() => failed++);
+        }
+        if (failed) throw new Error(`Hoàn tác chưa trọn: ${failed} đoạn cũ không trả lại được (xem thẻ Review); bản mới CHƯA gỡ để không mất chữ.`);
+        const rep = { left: 0 };
+        await removeMade(made, rep)();
+        if (rep.left) throw new Error(`Đã trả lại văn bản cũ, nhưng ${rep.left} đoạn của bản mới đã bị sửa sau đó nên không tự gỡ — xóa tay các đoạn đó.`);
+      });
+      return {
+        ok: true,
+        ...common,
+        brief: adminDocBrief(r.plan),
+        message: `Đã trình bày lại văn bản theo thể thức (ghi có theo dõi: bản mới ở trên, ${rd.count} đoạn cũ đánh dấu xóa — chấp nhận hết ở thẻ Review để giữ bản mới). Chữ giữ nguyên trừ ${fixes.length} chỗ sửa trong fixes. Thể thức trang: ${pg.note}`,
+        next: "Báo người dùng các chỗ đã sửa (fixes), dòng chưa nhận ra (unplaced) và chỗ còn trống (blanks). Không dựng lại hay xóa thêm; sửa câu chữ thì dùng word_set_paragraph_text trên đoạn mới.",
+      };
+    });
+  }
+
   async function setPage(a: any, extra: UndoStep[]) {
     return Word.run(async (ctx) => {
       const pg = await applyPage(ctx, pageOptions(a || {}, asBool(a?.page_number) === true));
@@ -654,7 +863,9 @@ export function createWordAdminTools(d: Deps) {
     ) =>
       name === "word_set_page_format"
         ? setPage(a, u.extra)
-        : createDocument(a || {}, u.extra, u.inverse, u.touched, u.after || []),
+        : name === "word_reformat_admin_document"
+          ? reformatDocument(a || {}, u.extra, u.touched)
+          : createDocument(a || {}, u.extra, u.inverse, u.touched, u.after || []),
     /** Cảnh báo rủi ro: đổi thể thức trang của một văn bản đang có nội dung khi dựng văn bản mới vào đó */
     risk: {
       // Đổi khổ giấy của văn bản nhiều phần hoặc có trang ngang: xoay trang, dồn lại bố cục — hỏi trước
@@ -675,6 +886,11 @@ export function createWordAdminTools(d: Deps) {
             return `Đặt lại lề${a4 ? " và khổ giấy A4 dọc" : ""} cho CẢ văn bản (${secs.items.length} phần${land ? `, trong đó ${land} phần đang là trang ngang${a4 ? " sẽ bị xoay dọc" : ""}` : ""}). Thay đổi này không hiện trong thẻ Review; gỡ bằng nút Hoàn tác của khung.`;
           return null;
         }),
+      // Thay cả văn bản: luôn hỏi (trừ xem trước)
+      word_reformat_admin_document: (a: any) =>
+        asBool(a?.preview) === true
+          ? null
+          : "Trình bày lại CẢ văn bản theo NĐ30: dựng bản mới ở đầu văn bản và đánh dấu xóa toàn bộ phần cũ (đều ghi có theo dõi), đặt lại khổ giấy, lề. Lời văn giữ nguyên; chỉ sửa khoảng trắng, dấu câu, chính tả chắc chắn sai, vị trí các phần. Hoàn tác được.",
       word_create_admin_document: (a: any) =>
         Word.run(async (ctx) => {
           if (asBool(a?.page_setup) !== true) return null;

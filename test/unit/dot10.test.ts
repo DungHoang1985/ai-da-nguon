@@ -238,14 +238,15 @@ describe("Đợt 10 — chặn phình lại (số ký tự phần cố định c
   // 25/11/2026: +1.000 Trả phí, +50 Miễn phí cho quy tắc đọc lại sau khi ghi, báo cáo đúng việc đã làm và hai dòng chuẩn Word (sửa hẹp, đánh số lại)
   // 4.13.0 (25/11/2026): +1.350 Trả phí (công cụ word_explain_edits, chủ yếu lược đồ tham số), +350 Miễn phí (một dòng chuẩn Word; công cụ nằm nhóm soat)
   // 2/12/2026: +2.050 Trả phí (công cụ word_text_tools ≈1.850 + dòng chỉ đường), +300 Miễn phí (dòng chỉ đường + nhãn nhóm chu_viet; công cụ nằm trong nhóm) — anh Dũng yêu cầu AI phải dùng tiện ích bằng mã
-  it("Trả phí: ≤ 36.000 ký tự (mốc 4.9.0: 40.922)", () => {
+  // 2/12/2026 (sau): +800 Trả phí (công cụ word_reformat_admin_document, đo 36.762), +50 Miễn phí (dòng chỉ đường, đo 21.124) — trình bày lại văn bản có sẵn bằng mã trong một lần gọi
+  it("Trả phí: ≤ 36.800 ký tự (mốc 4.9.0: 40.922)", () => {
     const n = sizeOf(buildSystemPrompt(baseParts), [...WORD_SPECS, ...common.specs]);
-    assert.ok(n <= 36000, `đang ${n}`);
+    assert.ok(n <= 36800, `đang ${n}`);
   });
-  it("Miễn phí, nhóm lõi: ≤ 21.100 ký tự", () => {
+  it("Miễn phí, nhóm lõi: ≤ 21.150 ký tự", () => {
     const ex = withLoadTools(common, G);
     const n = sizeOf(buildSystemPrompt({ ...baseParts, toolGroups: groupsNote(G) }), visibleSpecs([...WORD_SPECS, ...ex.specs], G, new Set()));
-    assert.ok(n <= 21100, `đang ${n}`);
+    assert.ok(n <= 21150, `đang ${n}`);
   });
   it("Danh mục kỹ năng: kỹ năng Word dựng sẵn đều có mô tả ngắn ≤ 200 ký tự", () => {
     for (const s of skills) assert.ok(s.brief && s.brief.length <= 200, s.name);
