@@ -1,0 +1,27 @@
+﻿{
+ "vung": "DS_BT!A1:I10",
+ "trangIn": {
+  "kho": "A4",
+  "huong": "Landscape"
+ },
+ "conSot": {
+  "tcvn3": false,
+  "haiDauCach": false,
+  "tenKhongHoaDau": [],
+  "soDongTranBinh": 1,
+  "cccdMatSo0": 0,
+  "congThucTong": "=SUM(G4:G9)"
+ },
+ "rows": [
+  "DANH SÁCH HỘ GIA ĐÌNH ĐƯỢC BỒI THƯỜNG  DỰ ÁN ĐƯỜNG GIAO THÔNG LIÊN XÃ TÂN LẬP - THƯỢNG CỬU |  |  |  |  |  |  |  |  ‹Aptos Narrow · String,Empty,Empty,Empty,Empty,Empty,Empty,Empty,Empty›",
+  " |  |  |  |  |  |  |  |  ‹Aptos Narrow · Empty,Empty,Empty,Empty,Empty,Empty,Empty,Empty,Empty›",
+  "STT | Họ và tên | Ngày sinh | Số CCCD | Địa chỉ | Diện tích (m2) | Số tiền bồi thường (đồng) | Số tiền bằng chữ | Ghi chú ‹Aptos Narrow · String,String,String,String,String,String,String,String,String›",
+  "1 | Nguyễn Văn An | 05/03/1980 | 001080012345 | Xóm Đồng Lụa, Xã Tân Lập | 120,50 | 150.000.000 | Một trăm năm mươi triệu đồng | đã nhận tiền ‹Aptos Narrow · String,String,Double,String,String,Double,Double,String,String›",
+  "2 | Trần Thị Bình | 12/11/1975 | 025175004321 | Xóm Gò Chè, Xã Tân Lập | 98,00 | 180.250.000 | Một trăm tám mươi triệu hai trăm năm mươi nghìn đồng |  ‹Aptos Narrow · String,String,Double,String,String,Double,Double,String,String›",
+  "3 | Lê Văn Cường | 01/01/1968 | 027068001234 | Xóm Đồng Lụa, Xã Tân Lập | 75,25 | 95.000.000 | Chín mươi lăm triệu đồng |  ‹Times New Roman · String,String,Double,String,String,Double,Double,String,String›",
+  "4 | Hoàng Thị Thu Hà | 23/07/1990 | 001190007777 | Xóm Bến Đá, Xã Thượng Cửu | 210,00 | 320.000.000 | Ba trăm hai mươi triệu đồng | chưa nhận ‹Aptos Narrow · String,String,Double,String,String,Double,Double,String,String›",
+  "6 | Đặng Văn Hùng | 30/04/1985 | 001085009999 | Xóm Bến Đá, Xã Thượng Cửu | 1.050,00 | 2.500.000.000 | Hai tỷ năm trăm triệu đồng |  ‹Times New Roman · String,String,Double,String,String,Double,Double,String,String›",
+  " |  |  |  |  |  |  |  |  ‹Aptos Narrow · Empty,Empty,Empty,Empty,Empty,Empty,Empty,Empty,Empty›",
+  " | Tổng cộng |  |  |  |  | 3245250000 {=SUM(G4:G9)} |  |  ‹Aptos Narrow · Empty,String,Empty,Empty,Empty,Empty,Double,Empty,Empty›"
+ ]
+}

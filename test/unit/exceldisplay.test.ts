@@ -1,7 +1,7 @@
 /** Mức 2 việc 5 (26/11/2026): lệnh định dạng Excel trả chữ hiển thị và ô số có thể hiện "####" (src/core/exceldisplay.ts).
  *  Office.js không trả "####" (đã đo) nên ô cột hẹp được ước theo cỡ chữ và độ rộng cột. */
 import * as assert from "assert";
-import { DISPLAY_PREVIEW_COLS, DISPLAY_PREVIEW_ROWS, NARROW_LIST_MAX, checkDisplay, estimateWidth, narrowNote } from "../../src/core/exceldisplay";
+import { DISPLAY_PREVIEW_COLS, DISPLAY_PREVIEW_ROWS, NARROW_LIST_MAX, checkDisplay, decimalsOf, estimateWidth, formatDecimals, narrowNote, roundingNote } from "../../src/core/exceldisplay";
 
 const addr = (i: number, j: number) => `${String.fromCharCode(66 + j)}${2 + i}`; // vùng bắt đầu ở B2
 
@@ -55,5 +55,27 @@ describe("exceldisplay — chữ hiển thị sau khi định dạng", () => {
     assert.strictEqual(d.narrow.length, NARROW_LIST_MAX);
     assert.strictEqual(d.narrowTotal, 15);
     assert.match(narrowNote(d), /15 ô.*, …\)/);
+  });
+});
+
+describe("exceldisplay — định dạng số làm tròn khi in (Chạy thật 2/12/2026: 75,25 m² in ra 75,3)", () => {
+  it("decimalsOf, formatDecimals", () => {
+    assert.deepStrictEqual([75.25, 120.5, 98, 0.1 + 0.2, 1050].map(decimalsOf), [2, 1, 0, 1, 0]);
+    assert.deepStrictEqual(formatDecimals("#,##0"), { decimals: 0, percent: false });
+    assert.deepStrictEqual(formatDecimals("#,##0.0"), { decimals: 1, percent: false });
+    assert.deepStrictEqual(formatDecimals('#,##0.00 "đ";[Red]-#,##0.00'), { decimals: 2, percent: false });
+    assert.deepStrictEqual(formatDecimals("0.0%"), { decimals: 1, percent: true });
+    for (const f of ["dd/mm/yyyy;@", "@", "General", "0.00E+00", "h:mm"]) assert.strictEqual(formatDecimals(f), null, f);
+  });
+  it("báo ô bị làm tròn kèm số chữ số cần có; đủ chữ số thì không báo", () => {
+    const vals = [[120.5], [98], [75.25], [1050]];
+    const n = roundingNote("#,##0.0", [["120,5"], ["98,0"], ["75,3"], ["1.050,0"]], vals, addr);
+    assert.match(n, /làm tròn khi hiện và in 1 ô/);
+    assert.match(n, /B4: 75,25 hiện “75,3”/);
+    assert.match(n, /"#,##0\.00"/);
+    assert.strictEqual(roundingNote("#,##0.00", [["120,50"], ["98,00"], ["75,25"], ["1.050,00"]], vals, addr), "");
+    assert.strictEqual(roundingNote("dd/mm/yyyy", [["01/01/2026"]], [[46023.5]], addr), "");
+    assert.match(roundingNote("0%", [["13%"]], [[0.125]], addr), /12,5% hiện “13%”/);
+    assert.strictEqual(roundingNote("0.0%", [["12,5%"]], [[0.125]], addr), "");
   });
 });

@@ -170,3 +170,31 @@ export function numberToWords(input: number | string, o: NumberWordsOptions = {}
   if (o.capitalize !== false) text = text.charAt(0).toUpperCase() + text.slice(1);
   return text;
 }
+
+/**
+ * Chữ số trong ô → số thật cho tiện ích Excel `text_to_number` (2/12/2026, Chạy thật bảng bồi thường: AI phải tự ghi lại từng ô).
+ * decimal "comma" (mặc định, kiểu Việt): "." chỉ là dấu nghìn (đúng nhóm 3 chữ số), "," là dấu thập phân — "1.050" → 1050, "75,25" → 75.25.
+ * decimal "dot" thì ngược lại. Bỏ khoảng trắng, đuôi tiền tệ (đ, đồng, VNĐ, VND). Không đổi (null) khi: không phải số đúng kiểu,
+ * phần nguyên có số 0 đầu ("001080012345" là mã số, đổi là mất số 0), quá 15 chữ số (Excel làm tròn).
+ * Trả kèm số chữ số thập phân để đặt định dạng hiển thị không làm tròn.
+ */
+export function parseCellNumber(s: string, decimal: "comma" | "dot" = "comma"): { value: number; decimals: number } | null {
+  if (typeof s !== "string") return null;
+  let t = s.normalize("NFC").replace(/[\s   ]+/g, "").replace(/(?:đồng|đ|vnđ|vnd)$/iu, "");
+  let sign = 1;
+  if (/^[-−–]/.test(t)) {
+    sign = -1;
+    t = t.slice(1);
+  } else if (t.startsWith("+")) t = t.slice(1);
+  const dec = decimal === "dot" ? "." : ",";
+  const grp = decimal === "dot" ? "," : ".";
+  const e = (c: string) => "\\" + c;
+  const m = new RegExp(String.raw`^(\d{1,3}(?:${e(grp)}\d{3})+|\d+)(?:${e(dec)}(\d+))?$`).exec(t);
+  if (!m) return null;
+  const intPart = m[1].split(grp).join("");
+  const frac = m[2] || "";
+  if (/^0\d/.test(intPart)) return null;
+  if ((intPart.replace(/^0+/, "") + frac).length > 15) return null;
+  const value = sign * Number(intPart + (frac ? "." + frac : ""));
+  return Number.isFinite(value) ? { value: value === 0 ? 0 : value, decimals: frac.replace(/0+$/, "").length } : null;
+}

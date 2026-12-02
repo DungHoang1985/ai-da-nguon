@@ -900,7 +900,17 @@ export async function executeExcelModel(name: string, a: any, log: UndoEntry[]):
           const u = restoreFrom(snap, `Xóa dòng trùng ${range.address}`);
           if (u && rd.removed) log.push(u);
           const tr = rd.removed ? await bulkTrail(ctx, range, snap) : undefined;
-          return { ok: true, ...(tr ? { __trail: tr } : {}), removed: rd.removed, remaining: rd.uniqueRemaining, message: rd.removed ? `Đã xóa ${rd.removed} dòng trùng ở ${range.address}, còn ${rd.uniqueRemaining} dòng khác nhau` : `Không có dòng trùng ở ${range.address}`, ...(snap ? {} : { note: "Vùng lớn nên không lưu được bản để Hoàn tác." }) };
+          // Chạy thật 2/12/2026: Excel dồn dòng lên trong vùng và để lại dòng trống ở cuối vùng — bảng có dòng tổng bên dưới thì hở một dòng
+          // trống giữa bảng, cột STT nhảy số. Báo địa chỉ dòng trống để model xóa hàng và đánh lại STT.
+          let gap = "";
+          const first = (a.has_headers !== false ? 1 : 0) + rd.uniqueRemaining;
+          if (rd.removed && first + rd.removed <= range.rowCount) {
+            const blank = range.getRow(first).getResizedRange(rd.removed - 1, 0);
+            blank.load("address");
+            await ctx.sync();
+            gap = `; Excel để lại ${rd.removed} dòng trống ở cuối vùng (${blank.address}): bảng có dòng tổng hoặc dữ liệu ngay bên dưới thì xóa các hàng này (excel_insert_delete delete_rows) và đánh lại số thứ tự nếu có cột STT`;
+          }
+          return { ok: true, ...(tr ? { __trail: tr } : {}), removed: rd.removed, remaining: rd.uniqueRemaining, message: rd.removed ? `Đã xóa ${rd.removed} dòng trùng ở ${range.address}, còn ${rd.uniqueRemaining} dòng khác nhau${gap}` : `Không có dòng trùng ở ${range.address}`, ...(snap ? {} : { note: "Vùng lớn nên không lưu được bản để Hoàn tác." }) };
         }
         if (a.action === "replace_all") {
           const find = String(a.find ?? "");

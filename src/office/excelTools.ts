@@ -1,7 +1,7 @@
 /* global Excel */
 /** Công cụ để AI thao tác trực tiếp trên sổ tính Excel. Mỗi thao tác ghi đều lưu ảnh chụp để Hoàn tác. */
 import { convertDateTexts, dateTextToSerial, isDateNumberFormat } from "../core/datetext";
-import { checkDisplay, narrowNote } from "../core/exceldisplay";
+import { checkDisplay, narrowNote, roundingNote } from "../core/exceldisplay";
 import { HostToolSet, ToolSpec, UndoEntry } from "../core/agent/types";
 import { cellAddress, lettersToCol, noUndoSuffix, normalize2D, sanitizeSheetName, splitAddress, splitAreas, topLeft, truncate } from "./util";
 import { bulkTrail, getRange, restoreFrom, snapshot } from "./excelCore";
@@ -508,7 +508,7 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
               typeof scan.format.font.size === "number" ? scan.format.font.size : null
             );
             shown = { display_preview: d.preview };
-            wide = narrowNote(d);
+            wide = narrowNote(d) + (a.number_format ? roundingNote(String(a.number_format), scan.text, scan.values, (i, j) => cellAddress(tl.col + j, tl.row + i)) : "");
           } catch {
             /* không đọc được chữ hiển thị: bỏ phần xem trước */
           }

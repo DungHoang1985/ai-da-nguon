@@ -250,6 +250,7 @@ function describeBase(call: ToolCall): string {
         number_to_words: "Đọc số thành chữ",
         insert_date_line: "Chèn dòng địa danh, ngày tháng",
         text_to_date: "Đổi chữ thành ngày",
+        text_to_number: "Đổi chữ số thành số",
         split_name: "Tách họ tên",
         join_name: "Ghép họ tên",
       };

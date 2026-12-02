@@ -2,6 +2,8 @@
 import * as assert from "assert";
 import { ParaBlock, TableBlock, expandOrgAbbr, normalizeSigner, planAdminDocument } from "../../src/core/adminDoc";
 import { expiredLaws } from "../../src/core/textcheck";
+import { parseCellNumber } from "../../src/core/vn/vnnumber";
+import { unicodeFontFor } from "../../src/core/vn/vnlegacy";
 
 const tables = (p: ReturnType<typeof planAdminDocument>) => p.blocks.filter((b) => b.kind === "table") as TableBlock[];
 const paras = (p: ReturnType<typeof planAdminDocument>) => p.blocks.filter((b) => b.kind === "para") as ParaBlock[];
@@ -76,5 +78,32 @@ describe("Tiện ích · dựng lại Quyết định UBND tỉnh (Chạy thật
     assert.strictEqual(expiredLaws(["Căn cứ Luật Tổ chức chính quyền địa phương năm 2025;"]).length, 0);
     const p = planAdminDocument({ ...QD, body: QD.body.replace("Căn cứ Luật Đất đai;", "Căn cứ Luật Tổ chức chính quyền địa phương năm 2015;") });
     assert.ok(checks(p).includes("Luật Tổ chức chính quyền địa phương 2015"), checks(p));
+  });
+});
+
+describe("Chạy thật 2/12/2026 — bảng Excel lộn xộn: chữ số → số (excel_text_tools text_to_number)", () => {
+  const p = (s: string, d?: "comma" | "dot") => parseCellNumber(s, d);
+  it("đọc kiểu Việt: chấm nghìn, phẩy thập phân; đuôi tiền tệ; số âm", () => {
+    assert.deepStrictEqual(p("150.000.000"), { value: 150000000, decimals: 0 });
+    assert.deepStrictEqual(p("120,5"), { value: 120.5, decimals: 1 });
+    assert.deepStrictEqual(p("75,25"), { value: 75.25, decimals: 2 });
+    assert.deepStrictEqual(p("1.050"), { value: 1050, decimals: 0 });
+    assert.deepStrictEqual(p(" 2.500.000.000 đ "), { value: 2500000000, decimals: 0 });
+    assert.deepStrictEqual(p("1.250.000,50 đồng"), { value: 1250000.5, decimals: 1 });
+    assert.deepStrictEqual(p("-3"), { value: -3, decimals: 0 });
+    assert.deepStrictEqual(p("0,5"), { value: 0.5, decimals: 1 });
+    assert.deepStrictEqual(p("1,250.5", "dot"), { value: 1250.5, decimals: 1 });
+  });
+  it("không đổi: mã có số 0 đầu (CCCD), quá 15 chữ số, nhóm nghìn sai, chữ", () => {
+    for (const s of ["001080012345", "025175004321", "1234567890123456", "1.05", "12.34.567", "Tổng cộng", "", "1,250.5", "12/11/1975"]) assert.strictEqual(p(s), null, s);
+  });
+});
+
+describe("Chạy thật 2/12/2026 — bảng Excel lộn xộn: phông sau khi chuyển mã TCVN3", () => {
+  it("lấy phông Unicode nhiều nhất trong vùng; không có thì phông Normal; Normal cũng là phông cũ thì Times New Roman", () => {
+    assert.strictEqual(unicodeFontFor([".VnTime", "Aptos Narrow", "Aptos Narrow", "Calibri", ".VnTime", ".VnTime"]), "Aptos Narrow");
+    assert.strictEqual(unicodeFontFor([".VnTime", "VNI-Times"], "Calibri"), "Calibri");
+    assert.strictEqual(unicodeFontFor([".VnTime"], ".VnTime"), "Times New Roman");
+    assert.strictEqual(unicodeFontFor([], ""), "Times New Roman");
   });
 });

@@ -137,6 +137,8 @@ describe("Nhóm 4 — B21 cổng gỡ lỗi khi mở Office thử", () => {
 
 describe("Nhóm 4 — B20 kho công khai không chứa đường dẫn máy", () => {
   it("không tệp nào trong Git có đường dẫn tuyệt đối kiểu ổ đĩa Windows tới thư mục người dùng hoặc dự án", function () {
+    // Quét mọi tệp trong Git: chạy khi Office thử đang mở thì quá trần 2 giây mặc định (2/12/2026, hai lần) — trần riêng 20 giây
+    this.timeout(20000);
     let files: string[];
     try {
       files = execSync("git ls-files -z", { cwd: ROOT, encoding: "utf8", maxBuffer: 64 << 20 }).split("\0").filter(Boolean);
@@ -151,7 +153,10 @@ describe("Nhóm 4 — B20 kho công khai không chứa đường dẫn máy", ()
       if (/\.(png|jpe?g|gif|ico|pdf|docx|xlsx|pptx|zip|woff2?|ttf)$/i.test(f)) continue;
       let text: string;
       try {
-        text = fs.readFileSync(path.join(ROOT, f), "utf8");
+        // Tệp UTF-16 (log do PowerShell `*>` ghi) đọc theo UTF-8 thì xen ký tự 0 giữa các chữ, lọt mẫu — 2/12/2026 hai tệp
+        // `bang-chung/*.pdf.log` mang đường dẫn máy đã lên kho như vậy
+        const buf = fs.readFileSync(path.join(ROOT, f));
+        text = buf[0] === 0xff && buf[1] === 0xfe ? buf.toString("utf16le") : buf.toString("utf8");
       } catch {
         continue;
       }

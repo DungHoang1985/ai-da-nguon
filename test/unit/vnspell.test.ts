@@ -140,7 +140,9 @@ describe("vnspell · luật âm tiết", () => {
 });
 
 describe("vnspell · soát đoạn văn", () => {
-  it("(b) Mọi chữ trong test/fixtures: 0 từ 'invalid'", () => {
+  it("(b) Mọi chữ trong test/fixtures: 0 từ 'invalid'", function () {
+    // Đọc hết test/fixtures: máy bận (Office thử đang mở) thì quá trần 2 giây mặc định (2/12/2026, hai lần) — trần riêng 20 giây
+    this.timeout(20000);
     const texts = fixtureTexts();
     assert.ok(texts.length > 1000, `chỉ đọc được ${texts.length} chuỗi`);
     const invalid: string[] = [];

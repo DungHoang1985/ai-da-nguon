@@ -1,0 +1,33 @@
+﻿{
+ "vung": "DS_BT!A1:H10",
+ "trangIn": {
+  "kho": null,
+  "huong": "Portrait"
+ },
+ "conSot": {
+  "tcvn3": true,
+  "haiDauCach": true,
+  "tenKhongHoaDau": [
+   "  nguyễn   văn  an ",
+   "TRẦN THỊ BÌNH",
+   "hoàng thị thu hà",
+   "TRẦN THỊ BÌNH",
+   "§Æng V¨n Hïng"
+  ],
+  "soDongTranBinh": 2,
+  "cccdMatSo0": 0,
+  "congThucTong": "=SUM(G4:G9)"
+ },
+ "rows": [
+  "danh sách hộ gia đình được bồi thường  dự án đường giao thông liên xã tân lập - thượng cửu |  |  |  |  |  |  |  ‹Aptos Narrow · String,Empty,Empty,Empty,Empty,Empty,Empty,Empty›",
+  " |  |  |  |  |  |  |  ‹Aptos Narrow · Empty,Empty,Empty,Empty,Empty,Empty,Empty,Empty›",
+  "STT | Họ và tên | Ngày sinh | Số CCCD | Địa chỉ | Diện tích (m2) | Số tiền bồi thường (đồng) | Ghi chú ‹Aptos Narrow · String,String,String,String,String,String,String,String›",
+  "1 |   nguyễn   văn  an  | 05/03/1980 | 001080012345 | xóm Đồng Lụa ,  xã Tân Lập | 120,5 | 150.000.000 | đã nhận tiền ‹Aptos Narrow · String,String,String,String,String,String,String,String›",
+  "2 | TRẦN THỊ BÌNH | 12/11/1975 | 025175004321 | xóm Gò Chè, xã Tân Lập | 98 | 180.250.000 |  ‹Aptos Narrow · String,String,String,String,String,String,String,String›",
+  "3 | Lª V¨n C­êng | 1/1/1968 | 027068001234 | xãm §ång Lôa, x· T©n LËp | 75,25 | 95.000.000 |  ‹.VnTime · String,String,String,String,String,String,String,String›",
+  "4 | hoàng thị thu hà | 23/07/1990 | 001190007777 | xóm Bến Đá, xã Thượng Cửu | 210 | 320.000.000 | chưa nhận ‹Aptos Narrow · String,String,String,String,String,String,String,String›",
+  "5 | TRẦN THỊ BÌNH | 12/11/1975 | 025175004321 | xóm Gò Chè, xã Tân Lập | 98 | 180.250.000 |  ‹Aptos Narrow · String,String,String,String,String,String,String,String›",
+  "6 | §Æng V¨n Hïng | 30/04/1985 | 001085009999 | xóm Bến Đá, xã Thượng Cửu | 1.050 | 2.500.000.000 |  ‹.VnTime · String,String,String,String,String,String,String,String›",
+  " | Tổng cộng |  |  |  |  | 0 {=SUM(G4:G9)} |  ‹Aptos Narrow · Empty,String,Empty,Empty,Empty,Empty,Double,Empty›"
+ ]
+}

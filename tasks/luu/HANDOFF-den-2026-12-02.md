@@ -13,3 +13,12 @@ Chuyển nguyên văn từ 	asks/HANDOFF.md để giữ tệp đó dưới 15 KB
 
 0. Mức 3 xong (4.17.0): PowerPoint storyboard + văn phong (việc 10), biểu đồ theo đặc tả (việc 11). Để lại: chưa Chạy thật với model xem AI có ghi key_message và sửa theo style_warnings không (Miễn phí làm được, không tốn tiền); bỏ `sort` của biểu đồ (AI tự sắp số liệu). Một lần `npm test` trượt 1 ca ngay sau `git commit -am` (27/11), chạy lại 5 lần đều đạt, chưa rõ ca nào — gặp lại thì ghi tên ca. Chọn tiếp theo mục 1. Từ 27/11 anh giao tự triển khai và tự quyết phát hành; chỉ hỏi khi đổi kiến trúc, đụng tiền, mật khẩu, lộ thông tin.
 1. Rà soát kiến trúc 20/11 đã xong hết (trừ B8 không làm, B14 giữ nguyên). Chọn tiếp: buổi kiểm bù (mục 2) hoặc việc tùy chọn (mục 3). Để lại từ 4.18.0: `gateCut` vẫn tính trong hàm cập nhật trạng thái React (như cũ, an toàn vì runTurn chờ mạng); bộ công cụ Word của khung chat và của Tự kiểm tra là hai bản riêng (như trước), chỉ chặn chạy cùng lúc bằng `aiBusy`. Còn để sau: khối `onEvent` của `Chat.tsx`, tách công cụ theo ứng dụng (B10 phần 2). 4.13.3 đã phát hành, Tự kiểm tra đạt. 4.13.2 xong (phát hành, Tự kiểm tra, Chạy thật đạt). 4.13.1 xong (Tự kiểm tra đạt; Chạy thật Trả phí 26/11, Anthropic · Claude Sonnet 5.5: AI tự soát trước khi ghi, căn cứ chưa kiểm được nói rõ; 6/6 tiêu chí — `tasks/viec-le/rea-claude-chinh-thuc/` mục 9). Chọn tiếp: mức 2 của báo cáo, hoặc nhóm 3 rà soát kiến trúc (khung mở nhanh hơn), hoặc lập kế hoạch nhóm 2.
+
+## Bảng phiên bản 4.13.2 → 4.15.0 (chuyển từ HANDOFF 2/12/2026)
+
+| Bản | Ngày | Nội dung | Chi tiết |
+|---|---|---|---|
+| 4.15.0 | 26/11 | Nhóm 2: B9 quirks, tách wordTools.ts, phần thuần của lượt ra lõi, B5. Golden y nguyên | `tasks/viec-le/ra-soat-kien-truc/ke-hoach-nhom-2.md` |
+| 4.13.4 | 26/11 | Nhóm 2 bước 0: vá lệnh ghi chéo chen ngang; golden 75 ca giữ nguyên thứ gửi model | `tasks/viec-le/ra-soat-kien-truc/ke-hoach-nhom-2.md` |
+| 4.13.3 | 26/11 | Nhóm 3 rà soát kiến trúc: gói khung −148 KB (Tự kiểm tra tách riêng), bỏ babel, ghi nhớ khung chat, lint chạy được và vào CI | `tasks/viec-le/ra-soat-kien-truc/` |
+| 4.13.2 | 26/11 | Excel: lệnh định dạng trả chữ hiển thị và cảnh báo ô số bị "####" (ước theo số đo tự giãn cột). Kiểm thử máy 967/967, Tự kiểm tra Excel 44/44 | `docs/quy-tac/excel.md` |

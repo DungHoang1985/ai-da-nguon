@@ -244,3 +244,20 @@ export function guessLegacy(s: string): LegacyEncoding | null {
   if (v > t) return "vni";
   return null;
 }
+
+/** Phông Unicode đặt cho ô Excel vừa chuyển mã (Chạy thật 2/12/2026: luôn đặt Times New Roman làm bảng lẫn hai phông khi in):
+ *  phông gặp nhiều nhất trong các ô của vùng không dùng phông TCVN3/VNI; không có thì phông của kiểu Normal của sổ; phông đó cũng là
+ *  phông cũ (sổ soạn từ thời .VnTime) hoặc không biết thì Times New Roman. */
+export function unicodeFontFor(fonts: string[], normal = ""): string {
+  const count = new Map<string, number>();
+  for (const f of fonts) {
+    const n = (f || "").trim();
+    if (n && !legacyFontEncoding(n)) count.set(n, (count.get(n) || 0) + 1);
+  }
+  let best = "";
+  let most = 0;
+  for (const [n, k] of count) if (k > most) [best, most] = [n, k];
+  if (best) return best;
+  const nm = (normal || "").trim();
+  return nm && !legacyFontEncoding(nm) ? nm : "Times New Roman";
+}

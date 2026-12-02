@@ -9,6 +9,10 @@ Cập nhật 26/11/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa 
 
 - **Đang chạy: v4.18.0** (phát hành 27/11/2026, `main@a4c3b94` → `gh-pages@b41cfe8`; Tự kiểm tra trên bản phát hành: Word 43/43, Excel 44/44, PowerPoint 27/27; kiểm thử máy 1.111/1.111). Trước đó: **v4.17.0** (`main@6be2cf9` → `gh-pages@3cee986`).
 - **Chưa phát hành, chưa gộp: nhánh `claude/tien-ich-khong-ai`** (2/12/2026) — tiện ích chữ không AI: công cụ `word_text_tools`, `excel_text_tools` (chuẩn hóa, soát chính tả, đổi hoa thường, TCVN3/VNI → Unicode, kiểu bỏ dấu, đọc số thành chữ, dòng ngày tháng NĐ30, tách/ghép họ tên, chữ → ngày) + trang **Tiện ích** (nút cờ lê ở đầu khung chat) dùng chung bộ công cụ với AI; nhóm `chu_viet` / `chu_o` và kỹ năng dựng sẵn trỏ AI sang công cụ này. Kiểm thử máy 1.211/1.211, `tsc`, lint 0 lỗi, `npm run build` đạt. Tự kiểm tra trên bản cục bộ (desktop ẩn): Word 44/44, Excel 45/45, PowerPoint 27/27; trang Tiện ích bấm nút thật trong Word và PowerPoint: 0 yêu cầu mạng, Hoàn tác về y cũ. Chạy thật Miễn phí (Nemotron 3 Ultra free): AI gọi đúng `word_text_tools` cho "in hoa" và "chuyển mã TCVN3". Chi tiết, phản biện, 18 điểm soát mã: `tasks/viec-le/tien-ich-khong-ai/ke-hoach.md`.
+  - Chạy thật 2/12 (Miễn phí, Nemotron 3 Ultra free) trên Quyết định UBND tỉnh và bảng Excel lộn xộn, AI có dùng tiện ích (`tasks/viec-le/tien-ich-khong-ai/chay-that-qd-ds.md`):
+    - Word: hai lần chạy cho kết quả khác xa nhau. Lần 1 dựng lại mất chữ; lần 2 giữ chữ nhưng trình bày chưa đạt.
+    - Excel lần 4 đúng gần hết: số, ngày, CCCD, tổng, A4. Lỗi do model còn lại: quên in hoa tiêu đề, ghi số bằng chữ đè cột Ghi chú.
+    - Lỗi add-in tìm ra đã sửa (danh sách trong tệp trên). Kiểm thử máy 1.223, Tự kiểm tra Word 44/44, Excel 45/45.
 - Các bản 4.13.2 → 4.16.0 (nhóm 2–4 rà soát kiến trúc): `tasks/luu/HANDOFF-den-2026-12-02.md`.
 
 ## 2. Phiên bản gần đây
@@ -18,12 +22,8 @@ Cập nhật 26/11/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa 
 | 4.18.0 | 27/11 | Phần để sau nhóm 2–3: khối `onEvent` ra `core/turnEvents.ts` (9 kiểm thử); B10 phần 2 bộ công cụ nạp riêng theo ứng dụng — gói tải đầu 1.132 → 746 KB | `tasks/viec-le/ra-soat-kien-truc/` |
 | 4.17.0 | 27/11 | Mức 3 PowerPoint: storyboard (key_message, đọc lại tiêu đề), soát văn phong / cỡ chữ / tiêu đề bằng mã trong kết quả công cụ (`pptStyle.ts`), biểu đồ theo đặc tả (unit, source, highlight). Chặn lỗi `\b` sát chữ có dấu bằng kiểm thử máy | `tasks/viec-le/rea-claude-chinh-thuc/` mục 6–7 |
 | 4.16.0 | 27/11 | Nhóm 4 bảo mật nhỏ: B11 lưu hội thoại an toàn, B17 CSP, B19 Word dưới 1.6 không ghi, B20 bỏ đường dẫn máy, B21, B22 | `tasks/viec-le/ra-soat-kien-truc/ra-soat-kien-truc-2026-11-20.md` |
-| 4.15.0 | 26/11 | Nhóm 2: B9 quirks, tách wordTools.ts, phần thuần của lượt ra lõi, B5. Golden y nguyên | `tasks/viec-le/ra-soat-kien-truc/ke-hoach-nhom-2.md` |
-| 4.13.4 | 26/11 | Nhóm 2 bước 0: vá lệnh ghi chéo chen ngang; golden 75 ca giữ nguyên thứ gửi model | `tasks/viec-le/ra-soat-kien-truc/ke-hoach-nhom-2.md` |
-| 4.13.3 | 26/11 | Nhóm 3 rà soát kiến trúc: gói khung −148 KB (Tự kiểm tra tách riêng), bỏ babel, ghi nhớ khung chat, lint chạy được và vào CI | `tasks/viec-le/ra-soat-kien-truc/` |
-| 4.13.2 | 26/11 | Excel: lệnh định dạng trả chữ hiển thị và cảnh báo ô số bị "####" (ước theo số đo tự giãn cột). Kiểm thử máy 967/967, Tự kiểm tra Excel 44/44 | `docs/quy-tac/excel.md` |
 
-Các bản cũ hơn (đợt 0A → 12, bản 3.6 → 4.12.0): bảng "Đã xong" trong `tasks/luu/HANDOFF-den-2026-11-24.md`; mỗi đợt có thư mục `tasks/dot/dot-<N>/`.
+Bản 4.13.2 → 4.15.0: cuối `tasks/luu/HANDOFF-den-2026-12-02.md`. Các bản cũ hơn (đợt 0A → 12, bản 3.6 → 4.12.0): bảng "Đã xong" trong `tasks/luu/HANDOFF-den-2026-11-24.md`; mỗi đợt có thư mục `tasks/dot/dot-<N>/`.
 
 ## 3. Quyết định còn hiệu lực
 
@@ -90,7 +90,10 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 
 0. Mức 3 xong (4.17.0). Để lại: chưa Chạy thật xem AI có ghi key_message và sửa theo style_warnings không; bỏ `sort` của biểu đồ. Bước tiếp theo cũ (rà soát kiến trúc, 4.13.x): `tasks/luu/HANDOFF-den-2026-12-02.md`. Từ 27/11 anh giao tự triển khai và tự quyết phát hành; chỉ hỏi khi đổi kiến trúc, đụng tiền, mật khẩu, lộ thông tin.
 1. Rà soát kiến trúc 20/11 đã xong hết (B8 không làm, B14 giữ nguyên). Để lại từ 4.18.0: `gateCut` tính trong hàm cập nhật trạng thái React (an toàn).
-2. **Tiện ích chữ không AI** (nhánh `claude/tien-ich-khong-ai`, đã kiểm đủ): anh duyệt giao diện → gộp `main`, nâng 4.19.0, phát hành gộp. Chưa thử: Chạy thật Excel với model (tách họ tên, chữ → ngày), Chạy thật Trả phí. Để sau: tiện ích chữ cho PowerPoint (chưa có).
+2. **Tiện ích chữ không AI** (nhánh `claude/tien-ich-khong-ai`, đã kiểm đủ): anh duyệt giao diện → gộp `main`, nâng 4.19.0, phát hành gộp.
+   - Đề xuất kế tiếp: tiện ích "trình bày lại văn bản hành chính đã có" chạy bằng mã trong một lệnh (đọc văn bản → `planAdminDocument` giữ nguyên chữ → chuẩn hóa, sửa chính tả). Lý do: model miễn phí cho kết quả khác xa nhau giữa các lần (`chay-that-qd-ds.md`).
+   - Còn mở: Excel chưa cảnh báo chữ trắng trên nền nhạt (AI tô hàng tiêu đề khó đọc); Chạy thật lại bài Excel sau khi thêm `output` và đổi phông.
+   - Chưa thử: Chạy thật Trả phí. Để sau: tiện ích chữ cho PowerPoint (chưa có).
 3. **Buổi kiểm bù** khi anh đã nạp tiền hoặc có key: chạy hết nhóm "chưa kiểm được" ở mục 4.
 4. Việc tùy chọn (mục D của `tasks/dot/dot-5/dot-5.md`), anh chọn: tải bản ghi hội thoại, gợi ý gạch chân bấm để chấp nhận trong Word, connectors (MCP), công cụ chạy mã Office.js do AI viết, phím tắt mở khung, đọc một trang web cụ thể, Outlook, Sign in with Poe, hàm `=AI(…)` trong ô Excel. Đã làm: điền mẫu (Đợt 8), bộ nhớ dài hạn (Đợt 12 E).
 

@@ -230,6 +230,8 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     expect(risk && /dòng trùng/.test(risk), `Xóa dòng trùng không hỏi: ${risk}`);
     const d = await run("excel_clean_data", { action: "remove_duplicates", sheet: M, address: "P1:Q6", columns: ["P"] });
     expect(d.removed === 2 && d.remaining === 3, `Xóa ${d.removed}, còn ${d.remaining}`);
+    // Chạy thật 2/12/2026: phải báo dòng trống Excel để lại ở cuối vùng (P5:Q6)
+    expect(/2 dòng trống ở cuối vùng \([^)]*P5:Q6\)/.test(d.message), `Không báo dòng trống còn lại: ${d.message}`);
     const rp = await run("excel_clean_data", { action: "replace_all", sheet: M, address: "P1:Q6", find: "Chờ", replace: "Đang xử lý" });
     expect(rp.replaced === 2, `Thay ${rp.replaced} chỗ, cần 2`);
     const v = await read("P1:Q4");
@@ -246,9 +248,9 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     return `${d.message}; ${rp.message}; ${fs.message}; Hoàn tác trả đủ 5 dòng`;
   });
 
-  await step("2/12/2026 · Tiện ích chữ trong ô (excel_text_tools): chuẩn hóa, chuyển mã TCVN3, hoa mỗi từ, tách họ tên (ghi đè thì hỏi), đọc số, chữ thành ngày; ô công thức giữ nguyên; hoàn tác", async () => {
-    await run("excel_format_range", { sheet: M, address: "BA5", number_format: "@" });
-    await run("excel_write_range", { sheet: M, address: "BA1", values: [["  nguyễn   văn  an "], ["Hîp ®ång"], ['="a  "&"b"'], ["1500000"], ["05/03/2026"]] });
+  await step("2/12/2026 · Tiện ích chữ trong ô (excel_text_tools): chuẩn hóa, chuyển mã TCVN3, hoa mỗi từ, tách họ tên (ghi đè thì hỏi), đọc số, chữ thành ngày, chữ số thành số (giữ số 0 đầu); ô công thức giữ nguyên; hoàn tác", async () => {
+    await run("excel_format_range", { sheet: M, address: "BA5:BA8", number_format: "@" });
+    await run("excel_write_range", { sheet: M, address: "BA1", values: [["  nguyễn   văn  an "], ["Hîp ®ång"], ['="a  "&"b"'], ["1500000"], ["05/03/2026"], ["75,25"], ["001080012345"], ["1.050"]] });
     await run("excel_write_range", { sheet: M, address: "BB1", values: [["cũ"]] });
     // Mốc hoàn tác SAU khi dựng dữ liệu thử: chỉ lùi các lệnh của tiện ích
     const mark = log.length;
@@ -258,8 +260,22 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     await run("excel_text_tools", { action: "normalize", sheet: M, address: "BA1:BA3" });
     expect((await read("BA1"))[0][0] === "nguyễn văn an", `Chuẩn hóa: “${(await read("BA1"))[0][0]}”`);
     expect((await read("BA3", "formulas"))[0][0] === f0, "Ô công thức bị đổi");
-    await run("excel_text_tools", { action: "convert_legacy", sheet: M, address: "BA2", encoding: "tcvn3" });
-    expect((await read("BA2"))[0][0] === "Hợp đồng", `Chuyển mã TCVN3: “${(await read("BA2"))[0][0]}”`);
+    // Ô gõ .VnTime: chuyển xong đặt phông Unicode của bảng (ô BA1 cùng vùng), không cứng Times New Roman (Chạy thật 2/12/2026: bảng in lẫn phông)
+    await run("excel_format_range", { sheet: M, address: "BA2", font_name: ".VnTime" });
+    const base = await Excel.run(async (ctx) => {
+      const ft = ctx.workbook.worksheets.getItem(M).getRange("BA1").format.font;
+      ft.load("name");
+      await ctx.sync();
+      return ft.name;
+    });
+    const cl = await run("excel_text_tools", { action: "convert_legacy", sheet: M, address: "BA1:BA2", encoding: "tcvn3" });
+    const f2 = await Excel.run(async (ctx) => {
+      const ft = ctx.workbook.worksheets.getItem(M).getRange("BA2").format.font;
+      ft.load("name");
+      await ctx.sync();
+      return ft.name;
+    });
+    expect((await read("BA2"))[0][0] === "Hợp đồng" && f2 === base, `Chuyển mã TCVN3: “${(await read("BA2"))[0][0]}”, phông ${f2} (cần ${base}); ${cl.message}`);
     await run("excel_text_tools", { action: "change_case", case: "title", sheet: M, address: "BA1" });
     expect((await read("BA1"))[0][0] === "Nguyễn Văn An", `Hoa mỗi từ: “${(await read("BA1"))[0][0]}”`);
     const risk = await riskOf("excel_text_tools", { action: "split_name", sheet: M, address: "BA1" });
@@ -270,17 +286,31 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     await run("excel_text_tools", { action: "number_to_words", sheet: M, address: "BA4" });
     const w = String((await read("BB4"))[0][0]);
     expect(/^một triệu năm trăm nghìn đồng$/i.test(w), `Đọc số: “${w}”`);
+    // Ghi kết quả vào cột chọn (output) thay vì cột kế bên — Chạy thật 2/12/2026 đè mất cột Ghi chú
+    const rk = await riskOf("excel_text_tools", { action: "number_to_words", sheet: M, address: "BA4", output: "BE4" });
+    await run("excel_text_tools", { action: "number_to_words", sheet: M, address: "BA4", output: "BE4" });
+    const we = String((await read("BE4"))[0][0]);
+    expect(!rk && /^một triệu năm trăm nghìn đồng$/i.test(we), `Đọc số vào ô chọn BE4: “${we}”; hỏi: ${rk}`);
     await run("excel_text_tools", { action: "text_to_date", sheet: M, address: "BA5" });
     const dv = (await read("BA5"))[0][0];
     const dt = (await read("BA5", "text"))[0][0];
     expect(typeof dv === "number" && dt === "05/03/2026", `Chữ thành ngày: giá trị ${dv}, hiển thị ${dt}`);
+    // Chữ số → số (Chạy thật 2/12/2026): kiểu Việt, giữ CCCD có số 0 đầu là chữ, định dạng đủ 2 chữ số thập phân (75,25 không in thành 75,3)
+    const tn = await run("excel_text_tools", { action: "text_to_number", sheet: M, address: "BA6:BA8" });
+    const nv = (await read("BA6:BA8")).map((x: any[]) => x[0]);
+    const nf = String((await read("BA6", "numberFormat"))[0][0]);
+    expect(nv[0] === 75.25 && nv[1] === "001080012345" && nv[2] === 1050 && /0\.00$/.test(nf) && /số 0 đầu/.test(tn.message), `Chữ số thành số: ${JSON.stringify(nv)}, định dạng ${nf}; ${tn.message}`);
+    // Định dạng ít chữ số thập phân hơn số thật thì lệnh định dạng phải báo (model đặt "#,##0.0" làm 75,25 in thành 75,3)
+    const fr = await run("excel_format_range", { sheet: M, address: "BA6", number_format: "#,##0.0" });
+    expect(/làm tròn khi hiện và in 1 ô/.test(fr.message) && /#,##0\.00/.test(fr.message), `Định dạng làm tròn mà không báo: ${fr.message}`);
     const steps = log.length - mark;
     for (const u of log.slice(mark).reverse()) await u.undo();
     log.length = mark;
     const back = await read("BA1:BB1");
     expect(back[0][0] === "  nguyễn   văn  an " && back[0][1] === "cũ", `Hoàn tác chưa về như cũ: ${JSON.stringify(back)}`);
     expect((await read("BA2"))[0][0] === "Hîp ®ång" && (await read("BA5", "text"))[0][0] === "05/03/2026" && typeof (await read("BA5"))[0][0] === "string", "Hoàn tác chuyển mã / chữ thành ngày chưa về như cũ");
-    return `Chuẩn hóa, chuyển mã, hoa mỗi từ, tách họ tên (có hỏi ghi đè), đọc số “${w}”, chữ thành ngày; ô công thức nguyên; hoàn tác ${steps} bước về y cũ`;
+    expect((await read("BA6"))[0][0] === "75,25", `Hoàn tác chữ số thành số chưa về như cũ: ${(await read("BA6"))[0][0]}`);
+    return `Chuẩn hóa, chuyển mã, hoa mỗi từ, tách họ tên (có hỏi ghi đè), đọc số “${w}”, chữ thành ngày, chữ số thành số (CCCD giữ nguyên); ô công thức nguyên; hoàn tác ${steps} bước về y cũ`;
   });
 
   await step("Đợt 4 · Nhóm hàng rồi bỏ nhóm", async () => {

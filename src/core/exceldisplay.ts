@@ -53,3 +53,43 @@ export function narrowNote(d: DisplayCheck): string {
   if (!d.narrowTotal) return "";
   return `; CHÚ Ý: ${d.narrowTotal} ô số có thể hiện "####" vì cột hẹp hơn chữ (ước theo cỡ chữ) (${d.narrow.join(", ")}${d.narrowTotal > d.narrow.length ? ", …" : ""}) — nới cột (column_width hoặc autofit_columns) rồi mới báo xong`;
 }
+
+/** Số chữ số thập phân thật của một số (tối đa 10), bỏ sai số dấu phẩy động: 75.25 → 2, 120.5 → 1, 98 → 0 */
+export function decimalsOf(v: number): number {
+  for (let d = 0; d <= 10; d++) {
+    const x = v * 10 ** d;
+    if (Math.abs(Math.round(x) - x) < 1e-7 * Math.max(1, Math.abs(x))) return d;
+  }
+  return 10;
+}
+
+/** Số chữ số thập phân định dạng số hiện ra (phần cho số dương): "#,##0" → 0, "#,##0.0" → 1, "0.00%" → 2 (+ cờ phần trăm).
+ *  Định dạng ngày giờ, chữ (@), General, khoa học (E) → null: không xét. */
+export function formatDecimals(fmt: string): { decimals: number; percent: boolean } | null {
+  const first = String(fmt || "").split(";")[0].replace(/"[^"]*"/g, "").replace(/\\./g, "").replace(/\[[^\]]*\]/g, "");
+  if (!/[0#?]/.test(first) || /[@Ee]|[dmyhs]/i.test(first) || /^general$/i.test(first.trim())) return null;
+  const m = /\.([0#?]+)/.exec(first);
+  return { decimals: m ? m[1].length : 0, percent: first.includes("%") };
+}
+
+/** Chạy thật 2/12/2026 (bảng bồi thường): model đặt "#,##0.0" cho cột diện tích có 75,25 → in ra 75,3 mà không ai thấy. Lệnh định dạng
+ *  tự báo các ô số mà định dạng làm tròn khi hiện / in, kèm số chữ số thập phân cần có. */
+export function roundingNote(fmt: string, text: string[][], values: any[][], addr: (i: number, j: number) => string): string {
+  const fd = formatDecimals(fmt);
+  if (!fd) return "";
+  const hit: string[] = [];
+  let total = 0;
+  let need = fd.decimals;
+  values.forEach((r, i) =>
+    r.forEach((v, j) => {
+      if (typeof v !== "number" || !Number.isFinite(v)) return;
+      const d = decimalsOf(fd.percent ? v * 100 : v);
+      if (d <= fd.decimals) return;
+      total++;
+      need = Math.max(need, Math.min(d, 6));
+      if (hit.length < 3) hit.push(`${addr(i, j)}: ${String(fd.percent ? +(v * 100).toFixed(10) : v).replace(".", ",")}${fd.percent ? "%" : ""} hiện “${String(text?.[i]?.[j] ?? "")}”`);
+    })
+  );
+  if (!total) return "";
+  return `; CHÚ Ý: định dạng "${fmt}" làm tròn khi hiện và in ${total} ô (${hit.join("; ")}${total > hit.length ? "; …" : ""}) — cần hiện đúng số thì dùng ${need} chữ số thập phân, ví dụ "#,##0.${"0".repeat(need)}"`;
+}

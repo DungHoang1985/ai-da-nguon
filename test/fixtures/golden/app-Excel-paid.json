@@ -1289,7 +1289,7 @@
    "type": "function",
    "function": {
     "name": "excel_text_tools",
-    "description": "Vietnamese text utilities run by code (no rewriting by you): normalize (spaces, punctuation, quotes, Unicode), change_case, convert_legacy (TCVN3/VNI → Unicode, sets Times New Roman), retone (tone mark style), text_to_date (dd/mm/yyyy text → real date), split_name (full name → 2 columns to the right: family+middle, given name), join_name (columns → 1 column to the right), number_to_words (amount → Vietnamese words, column to the right). Formula cells are skipped. Prefer this over excel_write_range for these jobs.",
+    "description": "Vietnamese text utilities run by code (no rewriting by you): normalize (spaces, punctuation, quotes, Unicode), change_case, convert_legacy (TCVN3/VNI → Unicode, sets the table's Unicode font), retone (tone mark style), text_to_date (dd/mm/yyyy text → real date), text_to_number (number text like 150.000.000 / 120,5 → real number with #,##0 format so SUM works; codes with leading 0 kept as text), split_name (full name → 2 columns to the right: family+middle, given name), join_name (columns → 1 column to the right), number_to_words (amount → Vietnamese words, column to the right). Next column is overwritten: use output for an empty one. Formula cells are skipped. Prefer this over excel_write_range for these jobs.",
     "parameters": {
      "type": "object",
      "properties": {
@@ -1301,6 +1301,7 @@
         "convert_legacy",
         "retone",
         "text_to_date",
+        "text_to_number",
         "split_name",
         "join_name",
         "number_to_words"
@@ -1321,7 +1322,7 @@
         "sentence",
         "title"
        ],
-       "description": "For change_case."
+       "description": "For change_case: upper = ALL CAPS (a title asked 'in hoa'), title = Each Word (person names)."
       },
       "style": {
        "type": "string",
@@ -1342,6 +1343,18 @@
       "unit": {
        "type": "string",
        "description": "For number_to_words, e.g. 'đồng'. Default 'đồng'."
+      },
+      "output": {
+       "type": "string",
+       "description": "First result cell for split_name/join_name/number_to_words, e.g. 'I4'."
+      },
+      "decimal": {
+       "type": "string",
+       "enum": [
+        "comma",
+        "dot"
+       ],
+       "description": "For text_to_number: decimal mark. Default comma (Vietnamese: 1.250,5)."
       },
       "preview": {
        "type": "boolean",

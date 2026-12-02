@@ -451,6 +451,7 @@ const Utilities: React.FC<Props> = ({ storage, host, aiBusy, onBack }) => {
         <div className={s.row}>
           <B label="Đọc số thành chữ → cột bên phải" onClick={() => onRange("Đọc số thành chữ", X, { action: "number_to_words" })} />
           <B label="Chữ → ngày dd/mm/yyyy" onClick={() => onRange("Đổi chữ thành ngày", X, { action: "text_to_date" })} />
+          <B label="Chữ số → số (1.250.000 · 12,5)" title="Số nhập dạng chữ thành số thật để cộng được; giữ nguyên mã có số 0 đầu (CCCD)" onClick={() => onRange("Đổi chữ số thành số", X, { action: "text_to_number" })} />
         </div>
       </div>
       <div className={s.card}>
