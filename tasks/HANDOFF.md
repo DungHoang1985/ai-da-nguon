@@ -20,7 +20,6 @@ Cập nhật 26/11/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa 
 | 4.19.1 | 2/12 | Sửa lỗi bỏ quên ở nhánh `claude/nhom-4-bao-mat` (`d69e22b`, 27/11): model không nhận ảnh (Cohere, Cerebras) thì gửi lại bước đó không kèm ảnh thay vì hỏng cả lượt | `test/unit/anh-khong-nhan.test.ts` |
 | 4.19.0 | 2/12 | Tiện ích không AI: trang Tiện ích (nút cờ lê), `word_text_tools`, `excel_text_tools` (chuẩn hóa, chính tả, TCVN3, hoa thường, đọc số, ngày NĐ30, chữ → số); trình bày lại văn bản hành chính có sẵn bằng mã (`word_reformat_admin_document`); chặn lỗi ký tự thoát | `tasks/viec-le/tien-ich-khong-ai/` |
 | 4.18.0 | 27/11 | Phần để sau nhóm 2–3: khối `onEvent` ra `core/turnEvents.ts` (9 kiểm thử); B10 phần 2 bộ công cụ nạp riêng theo ứng dụng — gói tải đầu 1.132 → 746 KB | `tasks/viec-le/ra-soat-kien-truc/` |
-| 4.17.0 | 27/11 | Mức 3 PowerPoint: storyboard (key_message, đọc lại tiêu đề), soát văn phong / cỡ chữ / tiêu đề bằng mã trong kết quả công cụ (`pptStyle.ts`), biểu đồ theo đặc tả (unit, source, highlight). Chặn lỗi `\b` sát chữ có dấu bằng kiểm thử máy | `tasks/viec-le/rea-claude-chinh-thuc/` mục 6–7 |
 
 Bản 4.13.2 → 4.15.0: cuối `tasks/luu/HANDOFF-den-2026-12-02.md`. Các bản cũ hơn (đợt 0A → 12, bản 3.6 → 4.12.0): bảng "Đã xong" trong `tasks/luu/HANDOFF-den-2026-11-24.md`; mỗi đợt có thư mục `tasks/dot/dot-<N>/`.
 
