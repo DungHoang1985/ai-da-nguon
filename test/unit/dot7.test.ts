@@ -33,6 +33,14 @@ describe("Đợt 7 · A: trần số bước và dừng sớm", () => {
     assert.strictEqual(stepCapFor("Excel"), 12);
     assert.strictEqual(stepCapFor("PowerPoint"), 20);
     assert.strictEqual(stepCapFor("Khác"), 20);
+    assert.strictEqual(stepCapFor("Excel", "paid"), 12);
+  });
+  it("Chế độ Miễn phí trần cao hơn (3/12/2026): Word, Excel 40; PowerPoint 50", () => {
+    assert.strictEqual(stepCapFor("Word", "free"), 40);
+    assert.strictEqual(stepCapFor("Excel", "free"), 40);
+    assert.strictEqual(stepCapFor("PowerPoint", "free"), 50);
+    // Bài Excel miễn phí 3/12 cần 26 lần gọi AI: trần mới phải đủ để không phải bấm "Làm tiếp"
+    assert.ok(stepCapFor("Excel", "free") > 26);
   });
   it("Chạm trần: sự kiện limit mang số lệnh ghi thành công; lịch sử kết thúc bằng mốc chờ làm tiếp", async () => {
     let n = 0;
@@ -88,6 +96,33 @@ describe("Đợt 7 · A: trần số bước và dừng sớm", () => {
     assert.strictEqual(events.filter((e) => e.type === "step").length, 2);
     assert.match(String(msgs[msgs.length - 1].content), /cùng một lỗi 2 bước liên tiếp/);
     assert.strictEqual(msgs.filter((m) => m.role === "tool").length, 2);
+  });
+  it("3/12/2026: cùng lệnh ghi, cùng tham số, chạy xong 3 bước liên tiếp → dừng (model lặp); tham số đổi thì không", async () => {
+    const events: AgentEvent[] = [];
+    let n = 0;
+    await runAgent(
+      base({
+        tools: tools(() => ({ ok: true })),
+        maxSteps: 40,
+        onEvent: (e: AgentEvent) => events.push(e),
+        fetchFn: (async () => toolCall("ghi", '{"o":"A1"}', "c" + ++n)) as any,
+      })
+    );
+    const last = events[events.length - 1] as any;
+    assert.strictEqual(last.type, "stuck");
+    assert.strictEqual(last.step, 3);
+    // Ca cố ý sai: tham số đổi mỗi bước → chạy tới trần
+    const ev2: AgentEvent[] = [];
+    let k = 0;
+    await runAgent(
+      base({
+        tools: tools(() => ({ ok: true })),
+        maxSteps: 6,
+        onEvent: (e: AgentEvent) => ev2.push(e),
+        fetchFn: (async () => toolCall("ghi", `{"o":"A${++k}"}`, "c" + k)) as any,
+      })
+    );
+    assert.strictEqual((ev2[ev2.length - 1] as any).type, "limit");
   });
   it("Cùng lỗi nhưng tham số có đổi → cho thử tới bước thứ 3 mới dừng", async () => {
     const events: AgentEvent[] = [];

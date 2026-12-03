@@ -33,3 +33,11 @@ Chuyển nguyên văn từ 	asks/HANDOFF.md để giữ tệp đó dưới 15 KB
 |---|---|---|---|
 | 4.16.0 | 27/11 | Nhóm 4 bảo mật nhỏ: B11 lưu hội thoại an toàn, B17 CSP, B19 Word dưới 1.6 không ghi, B20 bỏ đường dẫn máy, B21, B22 | `tasks/viec-le/ra-soat-kien-truc/ra-soat-kien-truc-2026-11-20.md` |
 | 4.17.0 | 27/11 | Mức 3 PowerPoint: storyboard (key_message, đọc lại tiêu đề), soát văn phong / cỡ chữ / tiêu đề bằng mã trong kết quả công cụ (`pptStyle.ts`), biểu đồ theo đặc tả (unit, source, highlight). Chặn lỗi `\b` sát chữ có dấu bằng kiểm thử máy | `tasks/viec-le/rea-claude-chinh-thuc/` mục 6–7 |
+
+## Chuyển từ HANDOFF 3/12/2026
+
+| 4.18.0 | 27/11 | Phần để sau nhóm 2–3: khối `onEvent` ra `core/turnEvents.ts` (9 kiểm thử); B10 phần 2 bộ công cụ nạp riêng theo ứng dụng — gói tải đầu 1.132 → 746 KB | `tasks/viec-le/ra-soat-kien-truc/` |
+
+- **4.19.0 (2/12/2026, gộp từ nhánh `claude/tien-ich-khong-ai`)** — tiện ích chữ không AI: công cụ `word_text_tools`, `excel_text_tools` (chuẩn hóa, soát chính tả, đổi hoa thường, TCVN3/VNI → Unicode, kiểu bỏ dấu, đọc số thành chữ, dòng ngày tháng NĐ30, tách/ghép họ tên, chữ → ngày) + trang **Tiện ích** (nút cờ lê ở đầu khung chat) dùng chung bộ công cụ với AI; nhóm `chu_viet` / `chu_o` và kỹ năng dựng sẵn trỏ AI sang công cụ này. Kiểm thử máy 1.211/1.211, `tsc`, lint 0 lỗi, `npm run build` đạt. Tự kiểm tra trên bản cục bộ (desktop ẩn): Word 44/44, Excel 45/45, PowerPoint 27/27; trang Tiện ích bấm nút thật trong Word và PowerPoint: 0 yêu cầu mạng, Hoàn tác về y cũ. Chạy thật Miễn phí (Nemotron 3 Ultra free): AI gọi đúng `word_text_tools` cho "in hoa" và "chuyển mã TCVN3". Chi tiết, phản biện, 18 điểm soát mã: `tasks/viec-le/tien-ich-khong-ai/ke-hoach.md`.
+  - Chạy thật 2/12 trên Quyết định UBND tỉnh và bảng Excel lộn xộn (`tien-ich-khong-ai/chay-that-qd-ds.md`): Word hai lần khác xa nhau; Excel lần 4 đúng gần hết (model quên in hoa tiêu đề, ghi đè cột Ghi chú). Lỗi add-in tìm ra đã sửa.
+  - **Trình bày lại văn bản hành chính có sẵn bằng mã** (`word_reformat_admin_document`, nút trên trang Tiện ích; `tien-ich-khong-ai/trinh-bay-lai.md`): phản biện 19 điểm đã xử lý; kiểm thử máy 1.247, Tự kiểm tra Word 45/45, PowerPoint 27/27; nút bấm: 0 yêu cầu mạng, Hoàn tác về y cũ, "Chấp nhận hết" rồi Hoàn tác thì giữ bản mới và báo. Chạy thật Miễn phí: AI gọi công cụ một lần, 10 lần gọi AI (trước 53), bản in đúng NĐ30.

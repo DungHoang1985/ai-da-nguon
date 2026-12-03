@@ -1,0 +1,26 @@
+{
+ "vung": "DS_BT!A1:I9",
+ "trangIn": {
+  "kho": "A4",
+  "huong": "Landscape"
+ },
+ "conSot": {
+  "tcvn3": false,
+  "haiDauCach": false,
+  "tenKhongHoaDau": [],
+  "soDongTranBinh": 1,
+  "cccdMatSo0": 0,
+  "congThucTong": "=SUM(G4:G8)"
+ },
+ "rows": [
+  "Danh Sách Hộ Gia Đình Được Bồi Thường  Dự Án Đường Giao Thông Liên Xã Tân Lập - Thượng Cửu |  |  |  |  |  |  |  |  ‹Aptos Narrow · String,Empty,Empty,Empty,Empty,Empty,Empty,Empty,Empty›",
+  " |  |  |  |  |  |  |  |  ‹Aptos Narrow · Empty,Empty,Empty,Empty,Empty,Empty,Empty,Empty,Empty›",
+  "STT | Họ và tên | Ngày sinh | Số CCCD | Địa chỉ | Diện tích (m2) | Số tiền bồi thường (đồng) | Ghi chú | Số tiền bằng chữ ‹Aptos Narrow · String,String,String,String,String,String,String,String,String›",
+  "1 | Nguyễn Văn An | 05/03/1980 | 001080012345 | Xóm Đồng Lụa, Xã Tân Lập | 120,50 | 150.000.000 | đã nhận tiền | Một trăm năm mươi triệu đồng ‹Aptos Narrow · String,String,Double,String,String,Double,Double,String,String›",
+  "2 | Trần Thị Bình | 12/11/1975 | 025175004321 | Xóm Gò Chè, Xã Tân Lập | 98,00 | 180.250.000 |  | Một trăm tám mươi triệu hai trăm năm mươi nghìn đồng ‹Aptos Narrow · String,String,Double,String,String,Double,Double,String,String›",
+  "3 | Lê Văn Cường | 01/01/1968 | 027068001234 | Xóm Đồng Lụa, Xã Tân Lập | 75,25 | 95.000.000 |  | Chín mươi lăm triệu đồng ‹Aptos Narrow · String,String,Double,String,String,Double,Double,String,String›",
+  "4 | Hoàng Thị Thu Hà | 23/07/1990 | 001190007777 | Xóm Bến Đá, Xã Thượng Cửu | 210,00 | 320.000.000 | chưa nhận | Ba trăm hai mươi triệu đồng ‹Aptos Narrow · String,String,Double,String,String,Double,Double,String,String›",
+  "5 | Đặng Văn Hùng | 30/04/1985 | 001085009999 | Xóm Bến Đá, Xã Thượng Cửu | 1.050,00 | 2.500.000.000 |  | Hai tỷ năm trăm triệu đồng ‹Aptos Narrow · String,String,Double,String,String,Double,Double,String,String›",
+  " | Tổng cộng |  |  |  |  | 3.245.250.000 {=SUM(G4:G8)} |  |  ‹Aptos Narrow · Empty,String,Empty,Empty,Empty,Empty,Double,Empty,Empty›"
+ ]
+}

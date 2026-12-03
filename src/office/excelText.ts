@@ -5,7 +5,7 @@
  *  Quy tắc: docs/quy-tac/excel.md — hỏi trước khi ghi đè ô có dữ liệu, Hoàn tác bằng bản chụp (tới 10.000 ô), ô công thức không đụng. */
 import { ToolSpec, UndoEntry } from "../core/agent/types";
 import { CaseMode, changeCase, normalizeText, retone } from "../core/vn/vntext";
-import { LegacyEncoding, guessLegacy, isUpperVariantFont, legacyFontEncoding, legacyToUnicode, unicodeFontFor } from "../core/vn/vnlegacy";
+import { LegacyEncoding, isUpperVariantFont, legacyToUnicode, resolveLegacyEncoding, unicodeFontFor } from "../core/vn/vnlegacy";
 import { numberToWords, parseCellNumber } from "../core/vn/vnnumber";
 import { joinName, splitFullName } from "../core/vn/vnname";
 import { dateTextToSerial } from "../core/datetext";
@@ -174,7 +174,7 @@ export async function executeExcelText(a: any, log: UndoEntry[]): Promise<any> {
           let upper = false;
           if (action === "convert_legacy" && isText(v)) {
             const font = fonts?.[r]?.[c] || "";
-            enc = (a.encoding === "tcvn3" || a.encoding === "vni" ? a.encoding : null) || legacyFontEncoding(font) || guessLegacy(v);
+            enc = resolveLegacyEncoding(a.encoding, font, String(v));
             upper = isUpperVariantFont(font);
           }
           const nv = transformCell(action, v, a, enc, upper);

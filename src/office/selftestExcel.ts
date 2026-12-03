@@ -220,6 +220,80 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     return `${r.message}; Hoàn tác trả về giấy dọc, không vùng in`;
   });
 
+  await step("Soát bản in (3/12/2026): mở vùng in lên tiêu đề, thu cột, chữ trắng của Table, số làm tròn; Hoàn tác trả lại", async () => {
+    const P = "AIDN_KT_IN_" + sfx;
+    const colA = () =>
+      Excel.run(async (ctx) => {
+        const ws = ctx.workbook.worksheets.getItem(P);
+        const c = ws.getRange("A:A");
+        c.load("format/columnWidth");
+        const n = ws.getRange("C5");
+        n.load("numberFormat,text");
+        await ctx.sync();
+        return { w: c.format.columnWidth, fmt: n.numberFormat[0][0], text: n.text[0][0] };
+      });
+    await Excel.run(async (ctx) => {
+      const ws = ctx.workbook.worksheets.add(P);
+      ws.getRange("A1").values = [["DANH SÁCH HỘ GIA ĐÌNH ĐƯỢC BỒI THƯỜNG DỰ ÁN ĐƯỜNG GIAO THÔNG LIÊN XÃ TÂN LẬP - THƯỢNG CỬU"]];
+      ws.getRange("A3:C6").values = [["STT", "Họ và tên", "Diện tích"], [1, "An", 120.5], [2, "Cường", 75.25], [3, "Hà", 210]];
+      ws.getRange("C4:C6").numberFormat = [["#,##0.0"], ["#,##0.0"], ["#,##0.0"]];
+      ws.tables.add(`'${P}'!A3:C6`, true).style = "TableStyleMedium2";
+      await ctx.sync();
+      ws.getRange("A3:C3").format.fill.color = "#DDEBF7";
+      ws.getRange("A:A").format.columnWidth = 300;
+      await ctx.sync();
+    });
+    // Tự giãn cột chỉ theo vùng A3:C6 (Office.js tự giãn theo cả cột, kể cả tiêu đề A1)
+    const fit = await run("excel_format_range", { sheet: P, address: "A3:C6", autofit_columns: true });
+    const w1 = (await colA()).w;
+    expect(w1 < 60 && /thu về vừa chữ/.test(fit.message), `Tự giãn A3:C6 mà cột A còn ${w1}pt: ${fit.message}`);
+    await log[log.length - 1].undo();
+    log.pop();
+    expect((await colA()).w > 250, "Hoàn tác tự giãn chưa trả cột A về 300pt");
+    const r = await run("excel_page_setup", { sheet: P, print_area: "A3:C6", paper: "A4" });
+    const after = await colA();
+    expect(r.message.includes("Soát bản in:"), `Không có câu soát bản in: ${r.message}`);
+    expect(r.print.print_area === "A1:C6", `Vùng in chưa mở lên tiêu đề: ${r.print.print_area}`);
+    expect(after.w < 60, `Cột A chưa thu: ${after.w}pt`);
+    expect(/màu đen/.test(r.message), `Chưa đổi chữ trắng của tiêu đề Table: ${r.message}`);
+    expect(after.fmt === "#,##0.00" && after.text.endsWith("25"), `Số 75,25 vẫn làm tròn: ${after.fmt} → ${after.text}`);
+    await log[log.length - 1].undo();
+    log.pop();
+    const back = await colA();
+    expect(back.w > 250 && back.fmt === "#,##0.0", `Hoàn tác soát bản in chưa sạch: ${JSON.stringify(back)}`);
+    await Excel.run(async (ctx) => {
+      ctx.workbook.worksheets.getItem(P).delete();
+      await ctx.sync();
+    });
+    return r.message.slice(r.message.indexOf("Soát bản in"));
+  });
+
+  await step("Xóa hàng (3/12/2026): câu hỏi và kết quả nêu nội dung hàng sắp xóa; Hoàn tác trả lại", async () => {
+    const D = "AIDN_KT_XH_" + sfx;
+    await Excel.run(async (ctx) => {
+      ctx.workbook.worksheets.add(D).getRange("A1:C3").values = [["STT", "Họ tên", "Số tiền"], [1, "Nguyễn Văn An", 150000000], [2, "Đặng Văn Hùng", 2500000000]];
+      await ctx.sync();
+    });
+    const risk = await riskOf("excel_insert_delete", { sheet: D, action: "delete_rows", at: "3" });
+    expect(risk && risk.includes("hàng 3: 2 | Đặng Văn Hùng"), `Câu hỏi xóa hàng không nêu nội dung: ${risk}`);
+    const r = await run("excel_insert_delete", { sheet: D, action: "delete_rows", at: "3" });
+    expect(/nội dung đã xóa — hàng 3: 2 \| Đặng Văn Hùng/.test(r.message), `Kết quả xóa hàng không nêu nội dung: ${r.message}`);
+    await log[log.length - 1].undo();
+    log.pop();
+    const back = await Excel.run(async (ctx) => {
+      const x = ctx.workbook.worksheets.getItem(D).getRange("B3");
+      x.load("values");
+      await ctx.sync();
+      return x.values[0][0];
+    });
+    expect(back === "Đặng Văn Hùng", `Hoàn tác xóa hàng chưa trả lại: ${back}`);
+    await Excel.run(async (ctx) => {
+      ctx.workbook.worksheets.getItem(D).delete();
+      await ctx.sync();
+    });
+    return risk || "";
+  });
+
   await step("Đợt 4 · Làm sạch: xóa dòng trùng (có hỏi), thay hàng loạt, tự điền ngày", async () => {
     await run("excel_write_range", {
       sheet: M,
@@ -276,6 +350,10 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
       return ft.name;
     });
     expect((await read("BA2"))[0][0] === "Hợp đồng" && f2 === base, `Chuyển mã TCVN3: “${(await read("BA2"))[0][0]}”, phông ${f2} (cần ${base}); ${cl.message}`);
+    // Chạy thật 3/12/2026: model nêu encoding "tcvn3" cho cả vùng có chữ Unicode "Ghi chú" → thành "Ghi chỳ". Chữ Unicode phải giữ nguyên
+    await run("excel_write_range", { sheet: M, address: "BA19", values: [["Ghi chú"]] });
+    await run("excel_text_tools", { action: "convert_legacy", sheet: M, address: "BA19", encoding: "tcvn3" });
+    expect((await read("BA19"))[0][0] === "Ghi chú", `Chuyển mã làm hỏng chữ Unicode: “${(await read("BA19"))[0][0]}”`);
     await run("excel_text_tools", { action: "change_case", case: "title", sheet: M, address: "BA1" });
     expect((await read("BA1"))[0][0] === "Nguyễn Văn An", `Hoa mỗi từ: “${(await read("BA1"))[0][0]}”`);
     const risk = await riskOf("excel_text_tools", { action: "split_name", sheet: M, address: "BA1" });

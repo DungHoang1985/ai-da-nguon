@@ -1034,7 +1034,7 @@ const Chat: React.FC<Props> = ({ storage, host, version, onOpenSettings, onOpenT
                 reviewEdits: host === "Word" && !!settings.reviewEdits,
                 approve: askApproval,
                 log,
-                maxSteps: stepCapFor(host),
+                maxSteps: stepCapFor(host, mode),
                 // Đợt 10 (Word), Đợt 11 (Excel, PowerPoint): chế độ Miễn phí chỉ gửi công cụ lõi, nhóm chuyên bật theo việc (Trả phí gửi đủ để giữ bộ nhớ đệm)
                 toolGroups: toolGroupsFor(mode, host),
                 // Đợt 10–11: tệp .docx (Word) / ảnh đính kèm lượt này hoặc còn trong phiên (PowerPoint) bật nhóm công cụ (core/turnPrep.ts)

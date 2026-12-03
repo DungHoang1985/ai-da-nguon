@@ -49,3 +49,9 @@
 ## Kỹ năng dựng sẵn
 
 - Không ghi số hiệu văn bản pháp luật (có kiểm thử chặn).
+
+## Trần số bước (4.20.0, anh chốt 3/12/2026)
+
+- `stepCapFor(host, mode)`: Trả phí Word, Excel 12, PowerPoint 20; Miễn phí Word, Excel 40, PowerPoint 50 (lượt gọi miễn phí không tốn tiền, OpenRouter 1.000 lần/ngày; hết lượt ngày thì `FreeRotation` chuyển nguồn kế tiếp, nguồn đang chọn đứng đầu, rồi OpenRouter theo thứ tự mặc định).
+- Đi kèm: cùng lệnh ghi, cùng tham số, chạy xong `LOOP_SAME_WRITE` (3) bước liên tiếp thì dừng lượt (sự kiện `stuck`), để model lặp không đốt hết lượt gọi.
+

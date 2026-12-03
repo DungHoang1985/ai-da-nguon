@@ -8,7 +8,7 @@
 import { ToolSpec } from "../core/agent/types";
 import { planParagraphEdit } from "../core/worddiff";
 import { CaseMode, NormalizeOptions, changeCase, normalizeText, retone } from "../core/vn/vntext";
-import { LegacyEncoding, guessLegacy, isUpperVariantFont, legacyFontEncoding, legacyToUnicode } from "../core/vn/vnlegacy";
+import { LegacyEncoding, isUpperVariantFont, legacyFontEncoding, legacyToUnicode, resolveLegacyEncoding } from "../core/vn/vnlegacy";
 import { numberToWords } from "../core/vn/vnnumber";
 import { SpellIssue, spellCheck } from "../core/vn/vnspell";
 import { ndDate } from "../core/adminDoc";
@@ -148,7 +148,7 @@ function transform(action: Action, a: any, s: string, font: string, fixes?: Spel
   } else if (action === "change_case") n = changeCase(s, a.case as CaseMode);
   else if (action === "retone") n = retone(s, a.style);
   else if (action === "convert_legacy") {
-    const enc: LegacyEncoding | null = (a.encoding === "tcvn3" || a.encoding === "vni" ? a.encoding : null) || legacyFontEncoding(font) || guessLegacy(s);
+    const enc: LegacyEncoding | null = resolveLegacyEncoding(a.encoding, font, s);
     if (!enc) return null;
     n = legacyToUnicode(s, enc, isUpperVariantFont(font));
   } else if (action === "spell_fix") {

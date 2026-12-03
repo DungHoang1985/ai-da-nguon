@@ -2,6 +2,7 @@
 /** Công cụ để AI thao tác trực tiếp trên sổ tính Excel. Mỗi thao tác ghi đều lưu ảnh chụp để Hoàn tác. */
 import { convertDateTexts, dateTextToSerial, isDateNumberFormat } from "../core/datetext";
 import { checkDisplay, narrowNote, roundingNote } from "../core/exceldisplay";
+import { neededWidth, shrinkTo } from "../core/printcheck";
 import { HostToolSet, ToolSpec, UndoEntry } from "../core/agent/types";
 import { cellAddress, lettersToCol, noUndoSuffix, normalize2D, sanitizeSheetName, splitAddress, splitAreas, topLeft, truncate } from "./util";
 import { bulkTrail, getRange, restoreFrom, snapshot } from "./excelCore";
@@ -479,6 +480,40 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
         if (a.column_width) f.columnWidth = Number(a.column_width);
         if (a.autofit_columns) f.autofitColumns();
         await ctx.sync();
+        // Office.js tự giãn theo CẢ cột (đo 3/12/2026: tự giãn A3:C5 mà tiêu đề dài ở A1 kéo cột A lên 493pt): thu cột về vừa chữ
+        // trong vùng được nêu. Lỗi đọc không làm hỏng lệnh đã ghi.
+        let fitNote = "";
+        if (a.autofit_columns && !a.column_width) {
+          try {
+            const cols = Math.min(range.columnCount, 30);
+            const rows = Math.max(1, Math.min(range.rowCount, Math.floor(DISPLAY_SCAN_CELLS / cols)));
+            const scan = range.getCell(0, 0).getResizedRange(rows - 1, cols - 1);
+            scan.load("text");
+            scan.format.font.load("size,bold");
+            const cf = Array.from({ length: cols }, (_, j) => {
+              const c = scan.getColumn(j);
+              c.format.load("columnWidth,wrapText");
+              return c;
+            });
+            await ctx.sync();
+            const size = typeof scan.format.font.size === "number" ? scan.format.font.size : null;
+            const shrunk: string[] = [];
+            // Không thu khi chỉ đọc được một phần vùng hoặc vùng trộn nhiều cỡ chữ (ước sai độ rộng; phản biện 3/12/2026)
+            if (size !== null && rows === range.rowCount && cols === range.columnCount) cf.forEach((c, j) => {
+              if (c.format.wrapText !== false) return;
+              const to = shrinkTo(c.format.columnWidth, neededWidth(scan.text.map((r) => r[j]), size, scan.format.font.bold === true));
+              if (to === null) return;
+              c.format.columnWidth = to;
+              shrunk.push(cellAddress(topLeft(range.address).col + j, 1).replace(/\d+$/, ""));
+            });
+            if (shrunk.length) {
+              await ctx.sync();
+              fitNote = `; cột ${shrunk.join(", ")} bị Excel giãn theo chữ dài ở ngoài vùng (ví dụ tiêu đề), đã thu về vừa chữ trong vùng`;
+            }
+          } catch {
+            /* không đọc được: giữ kết quả tự giãn của Excel */
+          }
+        }
         const undo = restoreFrom(snap, `Định dạng ${range.address}`);
         if (undo) log.push(undo);
         // Mức 2 việc 5 (26/11/2026): định dạng làm đổi cách hiện thì trả chữ người dùng thấy + ô số có thể hiện "####" (ước, vì Office.js
@@ -513,7 +548,7 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
             /* không đọc được chữ hiển thị: bỏ phần xem trước */
           }
         }
-        return { ok: true, message: `Đã định dạng ${range.address}${dateNote}${wide}`, ...shown };
+        return { ok: true, message: `Đã định dạng ${range.address}${dateNote}${fitNote}${wide}`, ...shown };
       });
     }
 

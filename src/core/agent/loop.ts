@@ -28,6 +28,9 @@ export const NOT_RUN_TRUNCATED =
 /** Cùng một công cụ báo cùng một lỗi mấy bước liên tiếp thì dừng lượt, không đợi hết trần số bước:
  *  lặp y nguyên tham số → 2 bước; tham số có đổi mà lỗi vẫn thế → 3 bước. */
 export const STUCK_SAME_ARGS = 2;
+/** Cùng một lệnh ghi, cùng tham số, chạy thành công ở ngần này bước liên tiếp → model đang lặp: dừng lượt (3/12/2026, đi kèm trần
+ *  bước cao của chế độ Miễn phí, để vòng lặp không đốt hết lượt gọi trong ngày) */
+export const LOOP_SAME_WRITE = 3;
 export const STUCK_SAME_ERROR = 3;
 
 /** Cổng cuối lượt thứ hai (4.12.0, phỏng theo bản chính thức): lượt có lệnh làm đổi hình thức (`needsLook`, bố cục slide) mà sau đó
@@ -50,8 +53,11 @@ export function errorGateNote(failed: Map<string, number>): string {
 }
 
 /** Trần số bước của một lượt theo ứng dụng (số đo Chạy thật: Word và Excel 3–4 lần gọi AI cho một việc, PowerPoint 6–8).
+ *  Chế độ Miễn phí trần cao hơn nhiều (anh chốt 3/12/2026): model miễn phí cần nhiều bước hơn (bài Excel 26 lần gọi, phải bấm "Làm tiếp"
+ *  2 lần), lượt gọi không tốn tiền (OpenRouter 1.000 lần/ngày), hết lượt ngày thì vòng xoay tự chuyển nguồn.
  *  Chạm trần thì khung hỏi "Làm tiếp?" chứ không tự chạy tiếp. */
-export function stepCapFor(host: string): number {
+export function stepCapFor(host: string, mode: "free" | "paid" = "paid"): number {
+  if (mode === "free") return host === "Word" || host === "Excel" ? 40 : 50;
   return host === "PowerPoint" ? 20 : host === "Word" || host === "Excel" ? 12 : 20;
 }
 
@@ -226,6 +232,7 @@ export async function runAgent(o: RunAgentOptions): Promise<AgentMessage[]> {
   let writes = 0;
   /** Lỗi công cụ của bước trước: "tên|lỗi" → { số bước liên tiếp, số bước liên tiếp y nguyên tham số, tham số lần cuối } */
   let prevFails = new Map<string, { run: number; sameArgs: number; args: string }>();
+  let prevOkWrites = new Map<string, number>();
   /** Lệnh báo lỗi trong lượt mà sau đó chưa có lần gọi thành công cùng công cụ: tên công cụ → số lần lỗi (cho cổng cuối lượt) */
   const unresolved = new Map<string, number>();
   let errorGateFired = false;
@@ -321,6 +328,7 @@ export async function runAgent(o: RunAgentOptions): Promise<AgentMessage[]> {
     /** Ảnh do công cụ trả về trong bước này (ảnh slide…): gửi cho model ở một tin nhắn riêng ngay sau các kết quả công cụ */
     const toolImages: { mime: string; data: string; label?: string }[] = [];
     const stepFails = new Map<string, { run: number; sameArgs: number; args: string }>();
+    const stepOkWrites = new Map<string, number>();
     let stuck: { tool: string; error: string; times: number } | undefined;
     /** Cổng soát lập luận đã chặn trong bước này: các lệnh ghi điều khoản khác cùng bước cũng chặn (không để lệnh thứ hai lọt) */
     let gatedThisStep = false;
@@ -468,9 +476,22 @@ export async function runAgent(o: RunAgentOptions): Promise<AgentMessage[]> {
         if (!stuck && (now.sameArgs >= STUCK_SAME_ARGS || now.run >= STUCK_SAME_ERROR)) stuck = { tool: call.name, error: failText, times: now.run };
       } else if (specMap.get(call.name)?.write && !(result && typeof result === "object" && result.ok === false)) {
         writes++;
+        let args = "";
+        try {
+          args = JSON.stringify(call.args ?? {});
+        } catch {
+          args = "?";
+        }
+        const sig = `${call.name}|${args}`;
+        if (!stepOkWrites.has(sig)) {
+          const n = (prevOkWrites.get(sig) || 0) + 1;
+          stepOkWrites.set(sig, n);
+          if (!stuck && n >= LOOP_SAME_WRITE) stuck = { tool: call.name, error: `gọi lại đúng lệnh này với cùng tham số ${n} bước liên tiếp (lệnh đã chạy xong, lặp lại không đổi gì)`, times: n };
+        }
       }
     }
     prevFails = stepFails;
+    prevOkWrites = stepOkWrites;
     if (toolImages.length) {
       push({
         role: "user",

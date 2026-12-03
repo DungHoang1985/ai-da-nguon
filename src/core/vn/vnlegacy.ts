@@ -150,6 +150,28 @@ export function legacyToUnicode(s: string, enc: LegacyEncoding, upperVariant = f
 /** Chữ tiếng Việt Unicode đặc trưng (ă đ ĩ ũ ơ ư và khối U+1EA0–U+1EF9): có là văn bản Unicode, không đoán nữa */
 const VN_UNICODE_RE = /[ĂăĐđĨĩŨũƠơƯưẠ-ỹ]/;
 
+/** Mọi ký tự là ASCII hoặc chữ cái tiếng Việt Unicode (kể cả các chữ có sẵn trong Latin-1 như á, ú, ô) */
+const VN_PLAIN_RE = /^[\x20-\x7E\t\n\r\u00A0àáâãèéêìíòóôõùúýÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝĂăĐđĨĩŨũƠơƯưẠ-ỹ“”‘’–—…]*$/;
+
+/** Chữ trông như tiếng Việt Unicode bình thường (chỉ gồm ASCII và chữ cái tiếng Việt). "Ghi chú" không có ký tự riêng của Unicode
+ *  (ú có cả trong TCVN3) nên `looksUnicodeVietnamese` không nhận ra; chữ TCVN3 thật hầu như luôn có ký hiệu ngoài tập này (¸ µ © ¬ …). */
+export function plainUnicodeVietnamese(s: string): boolean {
+  return VN_PLAIN_RE.test(s);
+}
+
+/** Bảng mã cũ cho một ô / đoạn khi chuyển mã. Chạy thật 3/12/2026: model truyền encoding "tcvn3" cho cả vùng có hàng tiêu đề Unicode
+ *  → "Ghi chú" thành "Ghi chỳ". Bảng mã người gọi nêu chỉ áp cho chữ có dấu hiệu mã cũ: phông cũ, đoán theo chữ, hoặc có ký tự
+ *  ngoài tập chữ tiếng Việt Unicode. */
+export function resolveLegacyEncoding(explicit: string | undefined, font: string, text: string): LegacyEncoding | null {
+  const ex: LegacyEncoding | null = explicit === "tcvn3" || explicit === "vni" ? explicit : null;
+  const byFont = legacyFontEncoding(font);
+  if (byFont) return ex || byFont;
+  const guess = guessLegacy(text);
+  if (guess) return ex || guess;
+  if (ex && !plainUnicodeVietnamese(text)) return ex;
+  return null;
+}
+
 /** Ký hiệu TCVN3 hiếm gặp trong chữ Tây khi nằm giữa từ: ¡¢£¤¥¦§ ¨©ª«¬­® µ¶·¸¹ »¼½¾ */
 const T3_SYMBOLS = "¡¢£¤¥¦§¨©ª«¬­®µ¶·¸¹»¼½¾";
 /** Mã TCVN3 chữ thường có dấu rơi vào chữ HOA Latin-1 (Æ Ç…Þ): đứng ngay sau chữ thường là dấu hiệu mạnh ("ViÖt", "nghÜa") */

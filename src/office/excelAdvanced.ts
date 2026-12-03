@@ -182,6 +182,50 @@ function sheetOf(ctx: Excel.RequestContext, sheet?: string) {
   return sheet ? ctx.workbook.worksheets.getItem(sheet) : ctx.workbook.worksheets.getActiveWorksheet();
 }
 
+/** Tóm tắt nội dung các hàng / cột sắp xóa (Chạy thật 3/12/2026: model miễn phí xóa nhầm hàng 9 — hộ 2,5 tỷ — thay cho hàng trùng
+ *  ở hàng 8; câu hỏi chỉ nói "Xóa 1 hàng từ 9" nên người dùng không thấy). values: mỗi phần tử là một hàng (hoặc một cột) của phần
+ *  có dữ liệu; labels: tên hàng / cột tương ứng. Tối đa 3 dòng, mỗi dòng 6 ô có chữ đầu tiên, mỗi ô 30 ký tự. */
+export function lineSummary(values: any[][], labels: string[]): string {
+  const parts: string[] = [];
+  values.slice(0, 3).forEach((line, k) => {
+    const cells = line.map((v) => String(v ?? "").trim()).filter(Boolean);
+    const shown = cells.slice(0, 6).map((v) => (v.length > 30 ? v.slice(0, 30) + "…" : v));
+    parts.push(`${labels[k]}: ${shown.length ? shown.join(" | ") + (cells.length > 6 ? " | …" : "") : "(trống)"}`);
+  });
+  return parts.join("; ");
+}
+
+/** Đọc nội dung các hàng / cột sắp xóa trong phần có dữ liệu của sheet; không đọc được → "" */
+async function readLines(a: any): Promise<string> {
+  try {
+    return await Excel.run(async (ctx) => {
+      const ws = sheetOf(ctx, a.sheet);
+      const at = parseAt(a.at);
+      const n = Math.max(1, Number(a.count) || 1);
+      const used = ws.getUsedRangeOrNullObject(true);
+      used.load("rowIndex,columnIndex,rowCount,columnCount");
+      await ctx.sync();
+      if (used.isNullObject) return "";
+      if (at.kind === "row") {
+        const width = Math.min(used.columnIndex + used.columnCount, 40);
+        const r = ws.getRangeByIndexes(at.n - 1, 0, Math.min(n, 3), width);
+        r.load("text");
+        await ctx.sync();
+        return lineSummary(r.text, r.text.map((_, k) => `hàng ${at.n + k}`)) + (n > 3 ? `; … và ${n - 3} hàng nữa` : "");
+      }
+      const c0 = lettersToCol(at.letters);
+      const height = Math.min(used.rowIndex + used.rowCount, 40);
+      const r = ws.getRangeByIndexes(0, c0, height, Math.min(n, 3));
+      r.load("text");
+      await ctx.sync();
+      const cols = r.text[0].map((_, j) => r.text.map((row) => row[j]));
+      return lineSummary(cols, cols.map((_, j) => `cột ${colPlus(at.letters, j)}`)) + (n > 3 ? `; … và ${n - 3} cột nữa` : "");
+    });
+  } catch {
+    return "";
+  }
+}
+
 function parseAt(at: string): { kind: "row"; n: number } | { kind: "col"; letters: string } {
   const s = String(at || "").trim();
   if (/^\d+$/.test(s)) return { kind: "row", n: Number(s) };
@@ -250,8 +294,10 @@ export async function excelRisk(name: string, a: any): Promise<string | null> {
     if (cells === null) return `Sắp xếp vùng ${a.sheet ? a.sheet + "!" : ""}${a.address}: không kiểm được cỡ vùng; vùng trên 10.000 ô thì KHÔNG hoàn tác được.`;
     return cells > MAX_UNDO_CELLS ? `Sắp xếp vùng ${a.sheet ? a.sheet + "!" : ""}${a.address}${undoNote(cells)}.` : null;
   }
-  if (name === "excel_insert_delete" && String(a.action).startsWith("delete"))
-    return `Xóa ${a.count || 1} ${String(a.action).includes("rows") ? "hàng" : "cột"} từ ${a.at}${a.sheet ? " ở sheet " + a.sheet : ""}. Công thức đang tham chiếu tới đó sẽ báo #REF!; Hoàn tác chỉ khôi phục nội dung.`;
+  if (name === "excel_insert_delete" && String(a.action).startsWith("delete")) {
+    const what = await readLines(a);
+    return `Xóa ${a.count || 1} ${String(a.action).includes("rows") ? "hàng" : "cột"} từ ${a.at}${a.sheet ? " ở sheet " + a.sheet : ""}${what ? ` — đang chứa: ${what}` : ""}. Công thức đang tham chiếu tới đó sẽ báo #REF!; Hoàn tác chỉ khôi phục nội dung.`;
+  }
   if (name === "excel_sheet" && a.action === "delete") return `Xóa sheet "${a.sheet || "đang mở"}" — KHÔNG hoàn tác được.`;
   return null;
 }
@@ -631,7 +677,8 @@ export async function executeExcelAdvanced(name: string, a: any, log: UndoEntry[
           });
           return { ok: true, message: `Đã chèn ${n} ${isRows ? "hàng" : "cột"} tại ${a.at}` };
         }
-        // Xóa: chụp phần có dữ liệu để Hoàn tác
+        // Xóa: nêu nội dung đã xóa trong kết quả để model tự soát đúng hàng chưa; chụp phần có dữ liệu để Hoàn tác
+        const gone = await readLines(a);
         const used = ws.getUsedRangeOrNullObject();
         used.load("address,columnCount,rowCount,columnIndex,rowIndex");
         await ctx.sync();
@@ -656,7 +703,7 @@ export async function executeExcelAdvanced(name: string, a: any, log: UndoEntry[
             if (r) await r.undo();
           },
         });
-        return { ok: true, message: `Đã xóa ${n} ${isRows ? "hàng" : "cột"} tại ${a.at}${!used.isNullObject && !snap ? " (phần có dữ liệu trên 10.000 ô: Hoàn tác chỉ chèn lại hàng/cột trống, KHÔNG khôi phục nội dung)" : ""}` };
+        return { ok: true, message: `Đã xóa ${n} ${isRows ? "hàng" : "cột"} tại ${a.at}${gone ? ` (nội dung đã xóa — ${gone}; nếu không phải hàng/cột định xóa thì Hoàn tác ngay)` : ""}${!used.isNullObject && !snap ? " (phần có dữ liệu trên 10.000 ô: Hoàn tác chỉ chèn lại hàng/cột trống, KHÔNG khôi phục nội dung)" : ""}` };
       });
 
     case "excel_sheet":

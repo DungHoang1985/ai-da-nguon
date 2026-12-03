@@ -8,6 +8,7 @@ import { cellAddress, lettersToCol, OVERWRITE_UNCHECKED, splitAddress, topLeft, 
 import { formulaRisksOf } from "../core/formularisk";
 import { auditModel } from "../core/modelaudit";
 import { cleanNumberList, goalSeek, tidy } from "../core/goalseek";
+import { PrintCheckResult, runPrintCheck } from "./excelPrintCheck";
 
 const addressProp = { type: "string", description: "e.g. 'Sheet1!A1:D20'." };
 const sheetProp = { type: "string", description: "Default: active sheet." };
@@ -757,6 +758,16 @@ export async function executeExcelModel(name: string, a: any, log: UndoEntry[]):
         const done = applyPageSetup(ws, a);
         if (!done.length) throw new Error("Chưa nêu thiết lập in nào (print_area, title_rows, orientation, paper, fit_width, margins_cm…).");
         await ctx.sync();
+        // Soát bản in sau khi đặt (3/12/2026): tự sửa chỗ an toàn, báo chỗ còn lại; lỗi soát không làm hỏng lệnh đã chạy
+        let check: PrintCheckResult = { note: "" };
+        try {
+          const pa = ws.pageLayout.getPrintAreaOrNullObject();
+          pa.load("address");
+          await ctx.sync();
+          check = await runPrintCheck(ctx, ws, pa.isNullObject ? null : pa.address);
+        } catch (e: any) {
+          check = { note: `Soát bản in không chạy được (${String(e?.message || e).slice(0, 120)}).` };
+        }
         const now = await readPageSetup(ctx, ws);
         const sheetName = ws.name;
         log.push({
@@ -764,6 +775,7 @@ export async function executeExcelModel(name: string, a: any, log: UndoEntry[]):
           undo: () =>
             Excel.run(async (c) => {
               const w = c.workbook.worksheets.getItem(sheetName);
+              check.undo?.(c);
               applyPageSetup(w, {
                 orientation: before.orientation,
                 ...(before.paper && PAPER[before.paper] ? { paper: before.paper } : {}),
@@ -781,7 +793,7 @@ export async function executeExcelModel(name: string, a: any, log: UndoEntry[]):
               await c.sync();
             }),
         });
-        return { ok: true, message: `Đã thiết lập in cho sheet "${sheetName}": ${done.join(", ")}`, sheet: sheetName, print: now };
+        return { ok: true, message: `Đã thiết lập in cho sheet "${sheetName}": ${done.join(", ")}.${check.note ? " " + check.note : ""}`, sheet: sheetName, print: now };
       });
 
     case "excel_named_range":

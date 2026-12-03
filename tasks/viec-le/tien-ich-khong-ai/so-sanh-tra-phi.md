@@ -42,3 +42,26 @@ Anh Dũng hỏi: add-in đã xử lý tốt văn bản và Excel bằng model mi
 | TCVN3 địa chỉ: bản in vẫn đọc được | Ghi rõ: dữ liệu còn mã cũ, bản in lẫn phông |
 | Thiếu việc thêm của model trả phí trong Excel | Đã thêm dòng |
 | Cỡ mẫu một lần; "máy bắt được" là suy đoán | Ghi rõ ở tiêu đề nhận xét; ghi là đề xuất |
+
+## Làm tiếp 3/12/2026 (4.20.0): add-in đỡ model miễn phí trên Excel
+
+Anh giao: làm phần add-in tự bắt lỗi bản in Excel; nới số bước cho chế độ Miễn phí (OpenRouter 1.000 lần/ngày), hết lượt thì chuyển nguồn, OpenRouter trước.
+
+| Việc | Kết quả | Bằng chứng |
+|---|---|---|
+| Trần số bước Miễn phí: Word, Excel 40; PowerPoint 50 (Trả phí giữ 12/20); cùng lệnh ghi cùng tham số 3 bước liên tiếp thì dừng | Đạt: 3 lần Chạy thật Excel miễn phí 19–29 lần gọi AI, không lần nào phải bấm "Làm tiếp" (trước: 2 lần) | `test/unit/dot7.test.ts`; `ds-hoi-thoai-free-6/7/9.json` |
+| Hết lượt / lỗi thì chuyển nguồn, OpenRouter trước | Đạt (đã có từ Đợt 9): lần 7 OpenRouter báo máy chủ lỗi, tự đổi sang Cohere. Thứ tự: nguồn đang chọn → OpenRouter → các nguồn còn lại | `ds-hoi-thoai-free-7.json` |
+| Soát bản in trong `excel_page_setup` (mở vùng in lên tiêu đề, thu cột, chữ khó đọc, số làm tròn, báo mã cũ) | Đạt | `test/unit/soat-ban-in.test.ts`; Tự kiểm tra Excel bước "Soát bản in" |
+| Tự giãn cột chỉ theo vùng được nêu (Office.js giãn theo cả cột) | Đạt | thăm dò 3/12: tự giãn A3:C5 → cột A 493pt; Tự kiểm tra |
+| Chuyển mã: model nêu encoding cho cả vùng không làm hỏng chữ Unicode ("Ghi chú" → "Ghi chỳ", lần 7) | Đạt | `test/unit/chuyen-ma-nham.test.ts`; Tự kiểm tra Excel |
+| Xóa hàng: câu hỏi và kết quả nêu nội dung hàng (lần 8 model xóa nhầm hàng hộ 2,5 tỷ thay hàng trùng) | Đạt | `soat-ban-in.test.ts`; Tự kiểm tra Excel bước "Xóa hàng" |
+| Tự kiểm tra trên bản cục bộ v4.20 | Đạt: Excel 47/47, Word 45/45, PowerPoint 27/27 | `tu-kiem-tra-*-4-20.json` |
+| Chạy thật Excel miễn phí trên bản cuối (lần 9) | Đạt: số liệu đúng, xóa đúng hàng trùng, tổng 3.245.250.000, tiêu đề in hoa, bản in A4 ngang 1 trang, 27 lần gọi AI, 144 giây | `ds-hoi-thoai-free-9.json`, `ds-sau-9.json`, `ds-sau-9-1.png` |
+
+Các lần chạy giữa chừng (một lần mỗi bản, model miễn phí dao động giữa các lần):
+- Lần 6 (bản có soát bản in): bản in đạt; model tự viết tiêu đề kiểu "Hoa Mỗi Từ" thay vì in hoa.
+- Lần 7: OpenRouter lỗi → Cohere làm; lộ lỗi chuyển mã nhầm (đã sửa); Cohere in dọc 2 trang, không đổi diện tích sang số.
+- Lần 8: model xóa nhầm hàng 9 (hộ 2,5 tỷ) thay hàng trùng 8, vẫn báo "đã xóa dòng trùng"; tổng ra 925.500.000. Bài thử tự bấm "Cho phép"; câu hỏi lúc đó không nêu nội dung hàng → đã sửa.
+
+Phản biện mã (tác tử khác, 10 điểm): đã xử lý 1–9 (chỉ mở vùng in khi phía trên là dòng tiêu đề; không thu cột xuống dòng / cột trống quá nửa; ô công thức và số > 2 chữ số lẻ chỉ báo; ô trong bảng không tô trực tiếp không xét tương phản; Hoàn tác báo rõ không trả được màu chữ theo kiểu bảng; tính hết thao tác trước khi xếp lệnh; không có vùng in thì chỉ báo; tự giãn có dư 15% và bỏ qua khi trộn cỡ chữ hoặc đọc thiếu; chặn lặp cùng lệnh ghi). Điểm 10 là xác nhận, không phải lỗi.
+

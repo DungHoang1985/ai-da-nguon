@@ -1,27 +1,26 @@
 # Bàn giao — AI Đa Nguồn
 
-Cập nhật 26/11/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa tại chỗ, gạch hoặc xóa mục đã xong. Chi tiết cũ vào `tasks/luu/`, chi tiết đợt vào tệp đợt, bài học vào `docs/bai-hoc.md`.
+Cập nhật 3/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa tại chỗ, gạch hoặc xóa mục đã xong. Chi tiết cũ vào `tasks/luu/`, chi tiết đợt vào tệp đợt, bài học vào `docs/bai-hoc.md`.
 
 - Bản đầy đủ tới 24/11/2026 (mọi quyết định nguyên văn, diễn biến từng đợt): `tasks/luu/HANDOFF-den-2026-11-24.md`; trước đó `tasks/luu/HANDOFF-den-2026-11-17.md`.
 - Bài học (Office.js, WebView2, bài thử, quy trình): `docs/bai-hoc.md`.
 
 ## 1. Trạng thái
 
-- **Đang chạy: v4.19.1** (phát hành 2/12/2026, `main@cd336f5` → `gh-pages@dd759a0`; Tự kiểm tra trên bản phát hành: Word 45/45, Excel 45/45, PowerPoint 27/27; kiểm thử máy 1.251/1.251). Trước đó: **v4.19.0** (`main@cf834b0` → `gh-pages@d4a4be0`).
-- **4.19.0 (2/12/2026, gộp từ nhánh `claude/tien-ich-khong-ai`)** — tiện ích chữ không AI: công cụ `word_text_tools`, `excel_text_tools` (chuẩn hóa, soát chính tả, đổi hoa thường, TCVN3/VNI → Unicode, kiểu bỏ dấu, đọc số thành chữ, dòng ngày tháng NĐ30, tách/ghép họ tên, chữ → ngày) + trang **Tiện ích** (nút cờ lê ở đầu khung chat) dùng chung bộ công cụ với AI; nhóm `chu_viet` / `chu_o` và kỹ năng dựng sẵn trỏ AI sang công cụ này. Kiểm thử máy 1.211/1.211, `tsc`, lint 0 lỗi, `npm run build` đạt. Tự kiểm tra trên bản cục bộ (desktop ẩn): Word 44/44, Excel 45/45, PowerPoint 27/27; trang Tiện ích bấm nút thật trong Word và PowerPoint: 0 yêu cầu mạng, Hoàn tác về y cũ. Chạy thật Miễn phí (Nemotron 3 Ultra free): AI gọi đúng `word_text_tools` cho "in hoa" và "chuyển mã TCVN3". Chi tiết, phản biện, 18 điểm soát mã: `tasks/viec-le/tien-ich-khong-ai/ke-hoach.md`.
-  - Chạy thật 2/12 trên Quyết định UBND tỉnh và bảng Excel lộn xộn (`tien-ich-khong-ai/chay-that-qd-ds.md`): Word hai lần khác xa nhau; Excel lần 4 đúng gần hết (model quên in hoa tiêu đề, ghi đè cột Ghi chú). Lỗi add-in tìm ra đã sửa.
-  - **Trình bày lại văn bản hành chính có sẵn bằng mã** (`word_reformat_admin_document`, nút trên trang Tiện ích; `tien-ich-khong-ai/trinh-bay-lai.md`): phản biện 19 điểm đã xử lý; kiểm thử máy 1.247, Tự kiểm tra Word 45/45, PowerPoint 27/27; nút bấm: 0 yêu cầu mạng, Hoàn tác về y cũ, "Chấp nhận hết" rồi Hoàn tác thì giữ bản mới và báo. Chạy thật Miễn phí: AI gọi công cụ một lần, 10 lần gọi AI (trước 53), bản in đúng NĐ30.
-- Các bản 4.13.2 → 4.16.0 (nhóm 2–4 rà soát kiến trúc): `tasks/luu/HANDOFF-den-2026-12-02.md`.
+- **Đang chạy: v4.20.0** (3/12/2026; kiểm thử máy 1.269/1.269; Tự kiểm tra bản cục bộ Excel 47/47, Word 45/45, PowerPoint 27/27). Trước đó: **v4.19.1** (`main@cd336f5` → `gh-pages@dd759a0`).
+- **4.20.0** — add-in đỡ model miễn phí trên Excel (`tien-ich-khong-ai/so-sanh-tra-phi.md` mục "Làm tiếp"): trần bước Miễn phí 40 (Word, Excel) / 50 (PowerPoint), chặn lặp cùng lệnh ghi; soát bản in trong `excel_page_setup`; tự giãn cột chỉ theo vùng nêu; chuyển mã không làm hỏng chữ Unicode; xóa hàng/cột nêu nội dung. Chạy thật Nemotron free lần 9: 27 lần gọi AI, không "Làm tiếp", số liệu và bản in đạt.
+- **4.19.0** (2/12/2026): tiện ích chữ không AI, trình bày lại văn bản hành chính bằng mã — chi tiết cuối `tasks/luu/HANDOFF-den-2026-12-02.md`.
+- Các bản 4.13.2 → 4.18.0: `tasks/luu/HANDOFF-den-2026-12-02.md`.
 
 ## 2. Phiên bản gần đây
 
 | Bản | Ngày | Nội dung | Chi tiết |
 |---|---|---|---|
+| 4.20.0 | 3/12 | Miễn phí: trần 40/50 bước, chặn lặp lệnh ghi; Excel soát bản in, giãn cột theo vùng, chuyển mã giữ Unicode, xóa hàng nêu nội dung | `test/unit/soat-ban-in.test.ts`, `chuyen-ma-nham.test.ts` |
 | 4.19.1 | 2/12 | Sửa lỗi bỏ quên ở nhánh `claude/nhom-4-bao-mat` (`d69e22b`, 27/11): model không nhận ảnh (Cohere, Cerebras) thì gửi lại bước đó không kèm ảnh thay vì hỏng cả lượt | `test/unit/anh-khong-nhan.test.ts` |
 | 4.19.0 | 2/12 | Tiện ích không AI: trang Tiện ích (nút cờ lê), `word_text_tools`, `excel_text_tools` (chuẩn hóa, chính tả, TCVN3, hoa thường, đọc số, ngày NĐ30, chữ → số); trình bày lại văn bản hành chính có sẵn bằng mã (`word_reformat_admin_document`); chặn lỗi ký tự thoát | `tasks/viec-le/tien-ich-khong-ai/` |
-| 4.18.0 | 27/11 | Phần để sau nhóm 2–3: khối `onEvent` ra `core/turnEvents.ts` (9 kiểm thử); B10 phần 2 bộ công cụ nạp riêng theo ứng dụng — gói tải đầu 1.132 → 746 KB | `tasks/viec-le/ra-soat-kien-truc/` |
 
-Bản 4.13.2 → 4.15.0: cuối `tasks/luu/HANDOFF-den-2026-12-02.md`. Các bản cũ hơn (đợt 0A → 12, bản 3.6 → 4.12.0): bảng "Đã xong" trong `tasks/luu/HANDOFF-den-2026-11-24.md`; mỗi đợt có thư mục `tasks/dot/dot-<N>/`.
+Bản 4.13.2 → 4.18.0: cuối `tasks/luu/HANDOFF-den-2026-12-02.md`. Các bản cũ hơn (đợt 0A → 12, bản 3.6 → 4.12.0): bảng "Đã xong" trong `tasks/luu/HANDOFF-den-2026-11-24.md`; mỗi đợt có thư mục `tasks/dot/dot-<N>/`.
 
 ## 3. Quyết định còn hiệu lực
 
@@ -89,7 +88,7 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 2. **Tiện ích chữ không AI**: đã phát hành trong 4.19.0 (anh chốt gộp và phát hành 2/12/2026).
    - Trình bày lại văn bản có sẵn: đã làm (`trinh-bay-lai.md`). Còn: Tự kiểm tra Word trượt 2 bước vùng cô lập khi văn bản đang có bảng và sửa đổi chờ duyệt (văn bản trống thì đạt), chưa tìm nguyên nhân; AI tự viết dòng bằng chữ thay vì gọi `word_text_tools`.
    - So sánh Miễn phí / Trả phí 3/12 (`tien-ich-khong-ai/so-sanh-tra-phi.md`, một lần mỗi bên): Word ngang nhau (10–11 lần gọi AI, bản in đạt). Excel: Sonnet 5.5 11 lần, bản in đạt; Nemotron free 26 lần, số liệu đúng nhưng bản in không đạt.
-   - Còn mở (đề xuất, chưa kiểm): add-in Excel bắt lỗi bản in của model yếu: vùng in bỏ dòng tiêu đề, tự giãn cột theo tiêu đề A1, chữ trắng trên nền nhạt, định dạng số mất chữ số thập phân, còn chữ TCVN3 sau chuyển mã. Để sau: tiện ích chữ cho PowerPoint.
+   - Đã làm ở 4.20.0: add-in Excel bắt các lỗi bản in đó; Nemotron free lần 9 đạt. Còn (model tự chọn, chưa chặn): đổi hoa thường địa chỉ "Xóm/Xã", thêm đầu trang thừa; Word miễn phí giữ "UỶ". Mỗi bản mới chạy một lần, chưa đo dao động. Để sau: tiện ích chữ cho PowerPoint.
 3. **Buổi kiểm bù** khi anh đã nạp tiền hoặc có key: chạy hết nhóm "chưa kiểm được" ở mục 4.
 4. Việc tùy chọn (mục D của `tasks/dot/dot-5/dot-5.md`), anh chọn: tải bản ghi hội thoại, gợi ý gạch chân bấm để chấp nhận trong Word, connectors (MCP), công cụ chạy mã Office.js do AI viết, phím tắt mở khung, đọc một trang web cụ thể, Outlook, Sign in with Poe, hàm `=AI(…)` trong ô Excel. Đã làm: điền mẫu (Đợt 8), bộ nhớ dài hạn (Đợt 12 E).
 
