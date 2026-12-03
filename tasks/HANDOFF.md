@@ -88,8 +88,8 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 1. Rà soát kiến trúc 20/11 đã xong hết (B8 không làm, B14 giữ nguyên). Để lại từ 4.18.0: `gateCut` tính trong hàm cập nhật trạng thái React (an toàn).
 2. **Tiện ích chữ không AI**: đã phát hành trong 4.19.0 (anh chốt gộp và phát hành 2/12/2026).
    - Trình bày lại văn bản có sẵn: đã làm (`trinh-bay-lai.md`). Còn: Tự kiểm tra Word trượt 2 bước vùng cô lập khi văn bản đang có bảng và sửa đổi chờ duyệt (văn bản trống thì đạt), chưa tìm nguyên nhân; AI tự viết dòng bằng chữ thay vì gọi `word_text_tools`.
-   - Còn mở: Excel chưa cảnh báo chữ trắng trên nền nhạt (AI tô hàng tiêu đề khó đọc); Chạy thật lại bài Excel sau khi thêm `output` và đổi phông.
-   - Chưa thử: Chạy thật Trả phí. Để sau: tiện ích chữ cho PowerPoint (chưa có).
+   - So sánh Miễn phí / Trả phí 3/12 (`tien-ich-khong-ai/so-sanh-tra-phi.md`, một lần mỗi bên): Word ngang nhau (10–11 lần gọi AI, bản in đạt). Excel: Sonnet 5.5 11 lần, bản in đạt; Nemotron free 26 lần, số liệu đúng nhưng bản in không đạt.
+   - Còn mở (đề xuất, chưa kiểm): add-in Excel bắt lỗi bản in của model yếu: vùng in bỏ dòng tiêu đề, tự giãn cột theo tiêu đề A1, chữ trắng trên nền nhạt, định dạng số mất chữ số thập phân, còn chữ TCVN3 sau chuyển mã. Để sau: tiện ích chữ cho PowerPoint.
 3. **Buổi kiểm bù** khi anh đã nạp tiền hoặc có key: chạy hết nhóm "chưa kiểm được" ở mục 4.
 4. Việc tùy chọn (mục D của `tasks/dot/dot-5/dot-5.md`), anh chọn: tải bản ghi hội thoại, gợi ý gạch chân bấm để chấp nhận trong Word, connectors (MCP), công cụ chạy mã Office.js do AI viết, phím tắt mở khung, đọc một trang web cụ thể, Outlook, Sign in with Poe, hàm `=AI(…)` trong ô Excel. Đã làm: điền mẫu (Đợt 8), bộ nhớ dài hạn (Đợt 12 E).
 
