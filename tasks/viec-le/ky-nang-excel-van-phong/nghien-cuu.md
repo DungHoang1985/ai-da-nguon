@@ -1,5 +1,7 @@
 # Kỹ năng Excel văn phòng: đối chiếu giáo trình với add-in (3/12/2026)
 
+> **Anh chốt 3/12/2026 (sau báo cáo này):** add-in chỉ là phụ trợ: tìm lỗi sai và chuẩn hóa, không phải phần mềm nghiệp vụ. Không làm các quy trình nghiệp vụ Q1–Q6. Vấn đề nằm ở tư duy logic của model: làm **nguyên tắc** để với một mục tiêu cụ thể và dữ liệu có sẵn, model tìm ra cách áp dụng đơn giản nhất, gọn nhất, chính xác nhất, trình bày chuẩn nhất. Phần còn dùng được: mục 3 (thao tác thiếu) và mục 5 (bộ bài cố định).
+
 Anh Dũng hỏi: Excel cần "kỹ năng Excel văn phòng"; mảng rộng nhưng đã có sẵn trong giáo trình — thử nghiên cứu. Mục đích: chọn việc nào làm thành **quy trình chạy máy** (AI chọn quy trình và điền tham số, mã làm các bước theo trình tự cố định rồi tự kiểm kết quả).
 
 ## Kết luận

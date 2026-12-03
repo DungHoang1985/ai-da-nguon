@@ -294,6 +294,23 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     return risk || "";
   });
 
+  await step("Dòng tổng lệch cột (3/12/2026): ghi tổng lệch một cột thì kết quả có note_total; ghi đúng cột thì không", async () => {
+    const D = "AIDN_KT_TL_" + sfx;
+    await Excel.run(async (ctx) => {
+      ctx.workbook.worksheets.add(D).getRange("A1:B3").values = [["Mã", "Số tiền"], ["A", 100], ["B", 250]];
+      await ctx.sync();
+    });
+    const sai = await run("excel_write_range", { sheet: D, address: "B4", values: [["Tổng", "=SUM(B2:B3)"]] });
+    expect(/C4 =SUM\(B2:B3\) cộng cột B nhưng nằm ở cột C/.test(sai.note_total || ""), `Không báo tổng lệch cột: ${sai.note_total}`);
+    const dung = await run("excel_write_range", { sheet: D, address: "A4", values: [["Tổng", "=SUM(B2:B3)"]] });
+    expect(!dung.note_total, `Báo nhầm khi tổng đúng cột: ${dung.note_total}`);
+    await Excel.run(async (ctx) => {
+      ctx.workbook.worksheets.getItem(D).delete();
+      await ctx.sync();
+    });
+    return sai.note_total;
+  });
+
   await step("Đợt 4 · Làm sạch: xóa dòng trùng (có hỏi), thay hàng loạt, tự điền ngày", async () => {
     await run("excel_write_range", {
       sheet: M,

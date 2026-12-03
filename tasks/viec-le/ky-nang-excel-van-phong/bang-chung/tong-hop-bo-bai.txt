@@ -1,0 +1,21 @@
+nen-4.20.0 · B1 · đạt 4/5 · tiêu chí 28/30 · gọi TB 6.2
+nen-4.20.0 · B2 · đạt 2/5 · tiêu chí 26/35 · gọi TB 9.0
+nen-4.20.0 · B3 · đạt 5/5 · tiêu chí 30/30 · gọi TB 8.2
+nen-4.20.0 · B4 · đạt 2/5 · tiêu chí 27/30 · gọi TB 5.6
+nen-4.20.0 · B5 · đạt 1/5 · tiêu chí 15/29 · gọi TB 17.8 · 2 lượt model khác
+nen-4.20.0 · B6 · đạt 0/5 · tiêu chí 5/30 · gọi TB 9.3 · 1 lượt model khác
+nguyen-tac-2 · B1 · đạt 4/5 · tiêu chí 28/30 · gọi TB 7.8
+nguyen-tac-2 · B2 · đạt 4/5 · tiêu chí 31/35 · gọi TB 8.0
+nguyen-tac-2 · B3 · đạt 5/5 · tiêu chí 30/30 · gọi TB 8.2
+nguyen-tac-2 · B4 · đạt 3/5 · tiêu chí 25/30 · gọi TB 2.8
+nguyen-tac-2 · B5 · đạt 1/5 · tiêu chí 27/35 · gọi TB 21.5 · 1 lượt model khác
+nguyen-tac-2 · B6 · đạt 1/5 · tiêu chí 15/30 · gọi TB 13.3 · 1 lượt model khác
+nguyen-tac · B1 · đạt 4/5 · tiêu chí 29/30 · gọi TB 6.8
+nguyen-tac · B2 · đạt 1/5 · tiêu chí 31/35 · gọi TB 7.0
+nguyen-tac · B3 · đạt 5/5 · tiêu chí 30/30 · gọi TB 8.0 · 1 lượt model khác
+nguyen-tac · B4 · đạt 4/5 · tiêu chí 27/30 · gọi TB 5.8 · 1 lượt model khác
+nguyen-tac · B5 · đạt 2/5 · tiêu chí 28/35 · gọi TB 19.8 · 1 lượt model khác
+nguyen-tac · B6 · đạt 0/5 · tiêu chí 5/20 · gọi TB 13.0
+TỔNG nen-4.20.0: đạt 14/30 lượt · tiêu chí 131/184
+TỔNG nguyen-tac-2: đạt 18/30 lượt · tiêu chí 156/190
+TỔNG nguyen-tac: đạt 16/30 lượt · tiêu chí 150/180

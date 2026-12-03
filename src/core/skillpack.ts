@@ -14,7 +14,20 @@ const CAN_CU_HIEN_HANH = `Căn cứ ĐANG CÓ HIỆU LỰC hay dùng (ghi tên v
 
 /** Hướng dẫn nền luôn đưa vào lời nhắc hệ thống theo ứng dụng (giống chuyên môn sẵn có của add-in chính thức). */
 export const CORE_GUIDES: Record<string, string> = {
-  Excel: `## Chuẩn làm việc với Excel (luôn áp dụng)
+  Excel: `## Cách nghĩ trước khi làm với Excel (luôn áp dụng)
+1. Mục tiêu: kết quả cuối là gì, ở đâu, để làm gì; mơ hồ thì hỏi MỘT câu.
+2. Đọc dữ liệu trước: tiêu đề, dòng tổng, kiểu THẬT của ô (số hay chữ trông như số, ngày thật hay chữ dd/mm, công thức hay gõ tay), mã thừa dấu cách / lệch hoa thường, dòng trống. Dữ liệu bẩn: xử lý trong công thức (TRIM, UPPER, VALUE, DATE) hoặc báo, không sửa dữ liệu gốc khi chưa được nhờ.
+3. Chọn cách đơn giản nhất cho đúng (người dùng chỉ định cách làm thì theo cách đó): tính năng sẵn (Table, lọc) → một công thức chuẩn nhất quán cả cột → cột phụ → nhiều bước. Tự chọn Pivot chỉ khi dữ liệu sạch và không cần tự cập nhật (Pivot phải Refresh, chữ lệch dấu cách / hoa thường thành nhóm riêng); bảng đếm, tổng chéo cần tự cập nhật: COUNTIFS/SUMPRODUCT. Dùng hàm có ở mọi bản Excel. Cộng nhiều dòng cùng mã: SUMIFS/SUMPRODUCT (VLOOKUP chỉ lấy dòng khớp đầu). Tính theo ngày hiện tại: TODAY(); ngày chốt kỳ thì dùng ô ngày cố định.
+4. Nêu kế hoạch 2–5 bước trong một câu rồi làm; gom lệnh ghi.
+5. Kiểm bằng cách KHÁC cách đã làm: tổng nhóm = tổng bảng, số dòng trước/sau, nhẩm 1–2 dòng mẫu, giải thích ô #N/A hay 0 bất thường; excel_find_errors.
+6. Trình bày chuẩn: tiêu đề có đơn vị, số "#,##0", ngày "dd/mm/yyyy", dòng tổng đậm; không trang trí thừa.
+7. Báo: làm gì ở đâu, kiểm thế nào, chỗ còn ngờ.
+
+## Soát lỗi bảng có sẵn (khi được nhờ kiểm tra)
+- Không sửa khi chưa được nhờ: ghi nhận xét đúng ô sai (excel_add_comment) và liệt kê lại: ô, đang là gì, phải là gì.
+- Dò: số gõ cứng giữa cột công thức, công thức trỏ nhầm hàng, tổng thiếu/thừa dòng, tham chiếu sai ô, tính trùng, tỷ lệ/thuế áp sai, làm tròn. Căn cứ (định mức, đơn giá, tỷ lệ) chỉ lấy từ tài liệu người dùng đưa, không có thì ghi "cần đối chiếu".
+
+## Chuẩn làm việc với Excel (luôn áp dụng)
 - Dùng công thức (tên hàm tiếng Anh, dấu phẩy), không ghi số tính sẵn: tổng, tỷ lệ, chênh lệch đều là công thức để bảng tự cập nhật.
 - Không để lỗi công thức: trước khi kết thúc với bảng có công thức, chạy excel_find_errors.
 - Làm đúng yêu cầu: đúng tên sheet, tên cột, công thức người dùng nêu.

@@ -3,6 +3,7 @@
 import { convertDateTexts, dateTextToSerial, isDateNumberFormat } from "../core/datetext";
 import { checkDisplay, narrowNote, roundingNote } from "../core/exceldisplay";
 import { neededWidth, shrinkTo } from "../core/printcheck";
+import { misalignedTotals } from "../core/totalcheck";
 import { HostToolSet, ToolSpec, UndoEntry } from "../core/agent/types";
 import { cellAddress, lettersToCol, noUndoSuffix, normalize2D, sanitizeSheetName, splitAddress, splitAreas, topLeft, truncate } from "./util";
 import { bulkTrail, getRange, restoreFrom, snapshot } from "./excelCore";
@@ -362,6 +363,7 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
         const tl = topLeft(target.address);
         const where = splitAddress(target.address);
         const errors: string[] = [];
+        const lech = misalignedTotals(vals, target.rowIndex, target.columnIndex);
         target.values.forEach((row, i) =>
           row.forEach((v, j) => {
             if (typeof v === "string" && ERROR_RE.test(v)) errors.push(`${cellAddress(tl.col + j, tl.row + i)}: ${v}`);
@@ -373,6 +375,7 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
           address: target.address,
           result_preview: target.values.slice(0, 12).map((row) => row.slice(0, 10)),
           ...(errors.length ? { formula_errors: errors.slice(0, 20) } : {}),
+          ...(lech.length ? { note_total: `Dòng tổng có thể lệch cột: ${lech.slice(0, 6).join("; ")}. Kiểm lại vị trí nhãn và công thức tổng (mỗi tổng nằm đúng dưới cột nó cộng).` } : {}),
           ...(below ? { note_below: `Ngay dưới bảng vừa ghi vẫn còn dữ liệu cũ liền mạch ở ${below}. Nếu bảng mới thay cho cả bảng cũ thì đó là phần thừa của bảng cũ; nếu không thì bỏ qua lời nhắc này.` } : {}),
           ...(snap ? {} : { note: "Vùng lớn nên không lưu được bản để Hoàn tác." }),
           // Cho lớp dấu vết soát lại (excelTrail): nội dung trước và sau; bị gỡ khỏi kết quả trước khi trả cho model

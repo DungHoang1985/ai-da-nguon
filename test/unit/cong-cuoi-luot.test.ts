@@ -141,6 +141,21 @@ describe("Lời nhắc: đọc lại sau khi ghi, báo cáo đúng việc đã l
     assert.match(CORE_GUIDES.Word, /Sửa hẹp tới cụm chữ đổi/);
     assert.match(CORE_GUIDES.Word, /không thay hàng loạt một chữ số trơn/);
   });
+  it("Chuẩn Excel (3/12/2026): trình tự nghĩ trước khi làm và cách soát lỗi không sửa", () => {
+    const g = CORE_GUIDES.Excel;
+    const buoc = ["1. Mục tiêu", "2. Đọc dữ liệu trước", "3. Chọn cách đơn giản nhất", "4. Nêu kế hoạch", "5. Kiểm bằng cách KHÁC", "6. Trình bày chuẩn", "7. Báo"];
+    let at = -1;
+    for (const b of buoc) {
+      const i = g.indexOf(b);
+      assert.ok(i > at, `thiếu hoặc sai thứ tự bước: ${b}`);
+      at = i;
+    }
+    assert.match(g, /## Soát lỗi bảng có sẵn/);
+    assert.match(g, /Không sửa khi chưa được nhờ/);
+    // Ca cố ý sai: trình tự đảo thứ tự phải bị bắt
+    const dao = g.replace("1. Mục tiêu", "X").replace("7. Báo", "1. Mục tiêu");
+    assert.ok(dao.indexOf("1. Mục tiêu") > dao.indexOf("2. Đọc dữ liệu trước"));
+  });
   it("Lời nhắc hệ thống không chứa thứ hay đổi (giữ bộ nhớ đệm)", () => {
     assert.strictEqual(buildSystemPrompt({ base: "B", host: "Word", guide: CORE_GUIDES.Word }), sys);
   });
