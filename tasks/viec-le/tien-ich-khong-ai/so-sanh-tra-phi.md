@@ -65,3 +65,4 @@ Các lần chạy giữa chừng (một lần mỗi bản, model miễn phí dao
 
 Phản biện mã (tác tử khác, 10 điểm): đã xử lý 1–9 (chỉ mở vùng in khi phía trên là dòng tiêu đề; không thu cột xuống dòng / cột trống quá nửa; ô công thức và số > 2 chữ số lẻ chỉ báo; ô trong bảng không tô trực tiếp không xét tương phản; Hoàn tác báo rõ không trả được màu chữ theo kiểu bảng; tính hết thao tác trước khi xếp lệnh; không có vùng in thì chỉ báo; tự giãn có dư 15% và bỏ qua khi trộn cỡ chữ hoặc đọc thiếu; chặn lặp cùng lệnh ghi). Điểm 10 là xác nhận, không phải lỗi.
 
+Đã phát hành 3/12/2026 (`main@45caa5f` → `gh-pages@289722b`). Tự kiểm tra trên bản phát hành: Excel 47/47, Word 45/45, PowerPoint 27/27 (`tu-kiem-tra-*-phat-hanh-4-20.json`).

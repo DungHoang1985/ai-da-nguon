@@ -7,7 +7,7 @@ Cập nhật 3/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa t
 
 ## 1. Trạng thái
 
-- **Đang chạy: v4.20.0** (3/12/2026; kiểm thử máy 1.269/1.269; Tự kiểm tra bản cục bộ Excel 47/47, Word 45/45, PowerPoint 27/27). Trước đó: **v4.19.1** (`main@cd336f5` → `gh-pages@dd759a0`).
+- **Đang chạy: v4.20.0** (phát hành 3/12/2026, `main@45caa5f` → `gh-pages@289722b`; Tự kiểm tra trên bản phát hành: Excel 47/47, Word 45/45, PowerPoint 27/27; kiểm thử máy 1.269/1.269). Trước đó: **v4.19.1** (`main@cd336f5` → `gh-pages@dd759a0`).
 - **4.20.0** — add-in đỡ model miễn phí trên Excel (`tien-ich-khong-ai/so-sanh-tra-phi.md` mục "Làm tiếp"): trần bước Miễn phí 40 (Word, Excel) / 50 (PowerPoint), chặn lặp cùng lệnh ghi; soát bản in trong `excel_page_setup`; tự giãn cột chỉ theo vùng nêu; chuyển mã không làm hỏng chữ Unicode; xóa hàng/cột nêu nội dung. Chạy thật Nemotron free lần 9: 27 lần gọi AI, không "Làm tiếp", số liệu và bản in đạt.
 - **4.19.0** (2/12/2026): tiện ích chữ không AI, trình bày lại văn bản hành chính bằng mã — chi tiết cuối `tasks/luu/HANDOFF-den-2026-12-02.md`.
 - Các bản 4.13.2 → 4.18.0: `tasks/luu/HANDOFF-den-2026-12-02.md`.
