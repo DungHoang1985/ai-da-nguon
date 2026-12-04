@@ -20,6 +20,7 @@ describe("Soát ngoặc, dấu nháy — lỗi cài sẵn phải bắt", () => {
     ["nháy thẳng lẻ", ['Sau đây gọi là "Bên Bán trong hợp đồng này.'], /nháy thẳng .* lẻ/, 0],
     ["ngoặc vuông quên đóng", ["Tên dự án [điền tên dự án."], /ngoặc vuông đóng/, 0],
     ["ngoặc vuông đóng thừa", ["Tên dự án điền tên dự án]."], /Ngoặc vuông đóng .* thừa/, 0],
+    ["danh sách định nghĩa: một mục thiếu nháy đóng", ["“Căn hộ là căn hộ số A-12.05 thuộc dự án.", "“Bên Bán” là Công ty TNHH ABC.", "“Bên Mua” là ông Nguyễn Văn A."], /Thiếu dấu nháy đóng/, 0],
     ["« quên đóng", ["Gọi là «Bên Bán trong hợp đồng."], /Thiếu dấu »/, 0],
     ["ngoặc tròn không mang qua quá xa", ["Giá (chưa gồm thuế", ...Array.from({ length: CARRY_PAREN + 2 }, (_, k) => `Khoản ${k + 1} không có ngoặc.`), "đóng ở đây)."], /Thiếu ngoặc đóng/, 0],
   ];

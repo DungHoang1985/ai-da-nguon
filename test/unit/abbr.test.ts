@@ -12,6 +12,7 @@ const undef = (list: In[]): string => run(list).find((x) => /chưa thấy giải
 describe("Soát chữ viết tắt — nhận giải nghĩa", () => {
   const defined: [string, In[]][] = [
     ["nghĩa trước, chữ tắt trong ngoặc", ["Hội đồng bồi thường hỗ trợ tái định cư (HĐBTHTTĐC) họp.", "HĐBTHTTĐC đã duyệt."]],
+    ["cụm nghĩa nằm giữa câu, có chữ thừa sau", ["Hai bên ký Hợp đồng mua bán căn hộ (HĐMB) này.", "HĐMB có hiệu lực từ ngày ký."]],
     ["chữ tắt trước, nghĩa trong ngoặc", ["BQLDA (Ban quản lý dự án) chịu trách nhiệm.", "BQLDA gửi báo cáo."]],
     ["tiếng Anh, bỏ từ nối", ["Gross Floor Area (GFA) of the project.", "GFA is 12,000 m2."]],
     ["sau đây gọi tắt là, có ngoặc kép", ["Hợp đồng mua bán căn hộ (sau đây gọi tắt là “HĐMB”).", "HĐMB có hiệu lực."]],

@@ -85,7 +85,7 @@ describe("Kiểu số — lệch đa số phải báo", () => {
     const r = run(list);
     assert.strictEqual(r.issues.length, 1, JSON.stringify(r.issues));
     assert.ok(/1,000,000\.5 \(phẩy ngăn nghìn\): ¶6/.test(r.issues[0].message), r.issues[0].message);
-    assert.deepStrictEqual(r.fixes, [{ p: 6, at: list[6].indexOf("10,000,000"), len: 10, to: "10.000.000" }]);
+    assert.deepStrictEqual(r.fixes, [{ p: 6, at: list[6].indexOf("10,000,000"), len: 10, from: "10,000,000", to: "10.000.000" }]);
     assert.strictEqual(applyStyleFixes(list[6], r.fixes), "Tiền phạt chậm thanh toán là 10.000.000 đồng mỗi lần.");
   });
   it("không có đơn vị: chỉ báo, không sửa", () => {
@@ -103,6 +103,40 @@ describe("Kiểu số — lệch đa số phải báo", () => {
     const r = run([...VN5, "Phí gửi xe là 1,500 đồng mỗi lượt."]);
     assert.ok(r.issues.some((x) => /dễ đọc nhầm/.test(x.message)), JSON.stringify(r.issues));
     assert.ok(!r.fixes.some((f) => f.p === 6));
+  });
+});
+
+describe("Kiểu số — lỗi do tác tử soát mã tìm ra (4/12)", () => {
+  it("% số nguyên đổi “2%” → “2 %” không làm hỏng cả lệnh", () => {
+    const list = ["Lãi 1 % năm.", "Phạt 3 % giá trị.", "Thuế 10 % giá bán.", "Phí 4 % giá bán.", "Chiết khấu 5 % giá bán.", "Phí bảo trì bằng 2% giá bán."];
+    const r = run(list);
+    const mine = r.fixes.filter((f) => f.p === 5);
+    assert.strictEqual(applyStyleFixes(list[5], mine), "Phí bảo trì bằng 2 % giá bán.");
+  });
+  it("tọa độ không bị đổi", () => {
+    const r = run([...VN5, "Tọa độ mốc M1: 1188123.45 m; 598765.12 m.", "Điểm mốc 1188123.45 m và 598765.12 m."]);
+    assert.ok(!r.fixes.some((f) => f.p >= 6), JSON.stringify(r.fixes));
+  });
+  it("câu tiếng Anh có địa chỉ tiếng Việt vẫn là tiếng Anh", () => {
+    assert.strictEqual(paragraphLanguage("The Apartment has a total area of 75.5 m2 located at Phường Thảo Điền, Thành phố Thủ Đức."), "en");
+    const r = run([...VN5, "The Price is 1,250,000,000 VND (Purchaser: Nguyễn Văn Hùng, Phường Bến Nghé, Quận 1)."]);
+    assert.ok(!r.fixes.some((f) => f.p === 6), JSON.stringify(r.fixes));
+  });
+  it("ô bảng ít chữ không tự sửa", () => {
+    const r = run([...VN5, { text: "250,000,000 VND", inTable: true }]);
+    assert.ok(!r.fixes.some((f) => f.p === 6), JSON.stringify(r.fixes));
+  });
+  it("lệch cả dấu phân cách lẫn % ở cùng một số: gộp một chỗ sửa", () => {
+    const list = [...VN5, "Lãi 5% năm.", "Phạt 8% giá trị.", "Thuế 10% giá bán.", "Phạt 1,234.5 % giá trị hợp đồng."];
+    const r = run(list);
+    const k = list.length - 1;
+    assert.strictEqual(applyStyleFixes(list[k], r.fixes.filter((f) => f.p === k)), "Phạt 1.234,5% giá trị hợp đồng.");
+  });
+  it("số điện thoại +84 không bỏ phiếu", () => {
+    assert.deepStrictEqual(scanNumbers("Liên hệ +84 903 123 456.").filter((h) => h.style), []);
+  });
+  it("chữ đã khác lúc soát thì không sửa", () => {
+    assert.strictEqual(applyStyleFixes("Phạt 9,000,000 đồng.", [{ p: 0, at: 5, len: 9, from: "1,000,000", to: "1.000.000" }]), "Phạt 9,000,000 đồng.");
   });
 });
 

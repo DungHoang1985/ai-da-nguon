@@ -37,6 +37,8 @@ export interface StyleFix {
   p: number;
   at: number;
   len: number;
+  /** Chữ lúc soát (chỉ sửa khi chỗ đó còn đúng như vậy) */
+  from: string;
   to: string;
 }
 
@@ -57,13 +59,16 @@ const PROTECT_BEFORE =
 /** Tìm các số đáng xét trong một đoạn */
 export function scanNumbers(text: string): NumHit[] {
   const out: NumHit[] = [];
-  const re = /(?<![\p{L}\p{N}.,/:\-_@#])(\d{1,3}(?:[.,  ]\d{3})+(?:[.,]\d+)?|\d+[.,]\d+|\d+)(\s?%)?(?![\p{L}\p{N}_@]|[.,/:\-]\d)/gu;
+  // Đoạn có tọa độ / mốc: mọi số trong đoạn là số đo đạc hoặc mã, không soát
+  if (/(?<![\p{L}])(?:tọa độ|toạ độ|mốc|vn-?2000|wgs\s?84)(?![\p{L}])|(?<![\p{L}])[XY]\s*=/iu.test(text)) return [];
+  const re = /(?<![\p{L}\p{N}.,/:\-_@#+])(\d{1,3}(?:[.,  ]\d{3})+(?:[.,]\d+)?|\d+[.,]\d+|\d+)(\s?%)?(?![\p{L}\p{N}_@]|[.,/:\-]\d)/gu;
   for (const m of text.matchAll(re)) {
     const raw = m[1];
     const at = m.index as number;
     const before = text.slice(Math.max(0, at - 40), at);
     const after = text.slice(at + raw.length);
     if (PROTECT_BEFORE.test(before)) continue;
+    if (/\+\d{1,3}[\s.\-]?$/.test(before)) continue; // số điện thoại quốc tế "+84 903 123 456"
     if (/^0\d/.test(raw)) continue; // điện thoại, tài khoản, CCCD, mã: bắt đầu bằng 0
     if (/\S@|https?:|www\./i.test(text.slice(Math.max(0, at - 30), at + raw.length + 30))) continue;
     if (/^\s?[:/]\s?\d/.test(after) || /\d\s?[:/]\s?$/.test(before)) continue; // tỷ lệ 1:500, phân số, số nhà 12/3
@@ -103,8 +108,11 @@ export function sepStyle(raw: string, unit: boolean): SepStyle | null | undefine
     return undefined;
   }
   // Một dấu: "1.500" / "1,500" mơ hồ; "12,75" / "0,5" là thập phân — chỉ tính phiếu khi có đơn vị đi kèm
-  const [, frac] = raw.split(ch);
+  const [int, frac] = raw.split(ch);
+  if (frac === undefined) return undefined;
   if (frac.length === 3) return null;
+  // Phần nguyên ≥ 4 chữ số không ngăn nghìn ("1188123.45" — tọa độ, mã): không phải cách viết số tiền / đo lường
+  if (int.length >= 4) return undefined;
   if (!unit) return undefined;
   return ch === "," ? "vn" : "en";
 }
@@ -147,15 +155,21 @@ export function valueOf(raw: string, style: SepStyle): number | null {
   return /^\d+(?:\.\d+)?$/.test(s) ? Number(s) : null;
 }
 
+const EN_FUNCTION = new Set("the of and is are to in by with for this that be at on as or shall will an its from per which".split(" "));
+
 /** Ngôn ngữ của đoạn: "vi", "en", hoặc "" (quá ít chữ để biết — ô chỉ có số) */
 export function paragraphLanguage(text: string): "vi" | "en" | "" {
   const words = (text.match(/\p{L}{2,}/gu) || []).map((w) => w.toLowerCase());
   if (words.length < 4) return "";
-  const vi = words.filter((w) => isVietSyllable(w) && /[^a-z]/.test(w)).length;
-  const plainVi = words.filter((w) => isVietSyllable(w)).length;
+  // Chỉ đếm chữ viết thường: tên riêng, địa chỉ tiếng Việt viết hoa ("Phường Thảo Điền") trong câu tiếng Anh không làm đoạn thành tiếng Việt
+  const lower = (text.match(/\p{L}{2,}/gu) || []).filter((w) => w === w.toLowerCase());
+  const vi = lower.filter((w) => isVietSyllable(w) && /[^a-z]/.test(w)).length;
+  const en = lower.filter((w) => EN_FUNCTION.has(w)).length;
+  if (en >= 2 && en >= vi) return "en";
+  const plainVi = lower.filter((w) => isVietSyllable(w)).length;
   // Chữ có dấu là dấu hiệu chắc nhất; không dấu thì dựa vào tỉ lệ âm tiết
-  if (vi / words.length >= 0.2 || plainVi / words.length >= 0.8) return "vi";
-  return "en";
+  if (lower.length && (vi / lower.length >= 0.2 || plainVi / lower.length >= 0.8)) return "vi";
+  return lower.length ? "en" : "";
 }
 
 interface Vote {
@@ -197,7 +211,9 @@ export function checkNumberStyle(rows: ParaRow[], outline: OutlineItem[] = build
       }
     } else tableRun = -1;
     prevI = r.i;
-    for (const hit of scanNumbers(r.text)) {
+    for (const h0 of scanNumbers(r.text)) {
+      // Ô bảng quá ít chữ để biết ngôn ngữ (cột tiếng Anh của bảng song ngữ?): vẫn soát, không tự sửa
+      const hit = r.inTable && !langOf.has(r.i) ? { ...h0, unit: false } : h0;
       const key = `${lang}|${hit.axis}`;
       const list = groups.get(key) || [];
       if (hit.style && r.inTable) {
@@ -252,7 +268,7 @@ export function checkNumberStyle(rows: ParaRow[], outline: OutlineItem[] = build
       });
       for (const v of fixable) {
         const to = axis === "sep" ? convertNumber(v.hit.raw, top as SepStyle) : top === "tight" ? v.hit.raw.replace(/[  ]%$/, "%") : v.hit.raw.replace(/%$/, " %");
-        if (to && to !== v.hit.raw) fixes.push({ p: v.p, at: v.hit.at, len: v.hit.raw.length, to });
+        if (to && to !== v.hit.raw) fixes.push({ p: v.p, at: v.hit.at, len: v.hit.raw.length, from: v.hit.raw, to });
       }
     }
     // Số mơ hồ "1,500 đồng" trong phần viết kiểu Việt: đáng ngờ (kiểu Việt đọc là 1,5 đồng)
@@ -271,16 +287,27 @@ export function checkNumberStyle(rows: ParaRow[], outline: OutlineItem[] = build
     }
   }
   issues.sort((a, b) => a.p - b.p);
-  fixes.sort((a, b) => a.p - b.p || b.at - a.at);
-  return { issues, fixes, majority };
+  // Một số vừa lệch dấu phân cách vừa lệch dấu % ("1,234.5 %"): gộp hai chỗ sửa thành một, không để chỗ sau đè chỗ trước
+  const merged: StyleFix[] = [];
+  for (const f of fixes) {
+    const twin = merged.find((g) => g.p === f.p && g.at === f.at);
+    if (!twin) {
+      merged.push(f);
+      continue;
+    }
+    const [pct, sep] = twin.from.endsWith("%") ? [twin, f] : [f, twin];
+    const tail = pct.to.slice(sep.from.length); // "%" hoặc " %"
+    Object.assign(twin, { len: pct.len, from: pct.from, to: sep.to + tail });
+  }
+  merged.sort((a, b) => a.p - b.p || b.at - a.at);
+  return { issues, fixes: merged, majority };
 }
 
 /** Áp các chỗ sửa của MỘT đoạn (đã lọc theo p) vào chữ của đoạn; chữ ở chỗ sửa phải còn đúng như lúc soát */
 export function applyStyleFixes(text: string, fixes: StyleFix[]): string {
   let s = text;
   for (const f of fixes.slice().sort((a, b) => b.at - a.at)) {
-    const cur = s.slice(f.at, f.at + f.len);
-    if (sepStyle(cur, true) === undefined && !/%$/.test(cur)) continue;
+    if (s.slice(f.at, f.at + f.len) !== f.from) continue; // chữ đã khác lúc soát: không đụng
     s = s.slice(0, f.at) + f.to + s.slice(f.at + f.len);
   }
   return s;

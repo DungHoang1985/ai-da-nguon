@@ -53,19 +53,27 @@ function around(text: string, at: number, len: number, pad = 40): string {
   return (s > 0 ? "…" : "") + text.slice(s, e) + (e < text.length ? "…" : "");
 }
 
-/** Chữ cái đầu của các từ (bỏ dấu), có và không có từ nối */
-function initialsMatch(abbr: string, words: string[]): boolean {
+/** Tìm cụm từ liền nhau có chữ cái đầu (bỏ dấu, có hoặc không tính từ nối) khớp chữ viết tắt.
+ *  where = "before": cụm nằm bất kỳ đâu trong vế câu trước ngoặc, lấy cụm gần ngoặc nhất ("Hai bên ký Hợp đồng mua bán căn hộ (HĐMB)")
+ *  where = "after": cụm bắt đầu ở từ đầu tiên ("UBND (Ủy ban nhân dân …)"). Trả cụm từ gốc, null nếu không khớp. */
+function matchPhrase(abbr: string, words: string[], where: "before" | "after"): string | null {
   const want = fold(abbr).replace(/[^A-Z]/g, "");
-  if (want.length < 2) return false;
-  const ws = words.map((w) => fold(w).replace(/[^A-Z0-9&]/g, "")).filter(Boolean);
+  if (want.length < 2) return null;
+  const key = words.map((w) => fold(w).replace(/[^A-Z0-9&]/g, ""));
+  const starts = where === "after" ? [0] : Array.from({ length: words.length }, (_, k) => words.length - 1 - k);
   for (const skipStop of [false, true]) {
-    const list = skipStop ? ws.filter((w) => !STOP.has(w)) : ws;
-    // Lấy N từ cuối cùng (dạng "… Ủy ban nhân dân (UBND)") hoặc N từ đầu tiên (dạng "UBND (Ủy ban nhân dân …)")
-    for (const pick of [list.slice(-want.length), list.slice(0, want.length)]) {
-      if (pick.length === want.length && pick.map((w) => w[0]).join("") === want) return true;
+    for (const s0 of starts) {
+      let got = "";
+      let e = s0;
+      for (; e < words.length && got.length < want.length; e++) {
+        if (!key[e]) continue;
+        if (skipStop && STOP.has(key[e])) continue;
+        got += key[e][0];
+      }
+      if (got === want) return words.slice(s0, e).join(" ");
     }
   }
-  return false;
+  return null;
 }
 
 interface Def {
@@ -110,16 +118,14 @@ export function checkAbbreviations(rows: ParaRow[], outline: OutlineItem[] = bui
       if (/^\p{Lu}[\p{Lu}\p{N}&]+$/u.test(bare)) {
         const before = text.slice(Math.max(0, at - 160), at).split(/[,.;:()]/).pop() || "";
         const words = before.trim().split(/\s+/).filter(Boolean);
-        if (initialsMatch(bare, words)) {
-          // Nghĩa = đúng số từ khớp chữ cái đầu ở cuối đoạn trước ngoặc
-          const want = fold(bare).replace(/[^A-Z]/g, "").length;
-          addDef(bare, r.i, words.slice(-want).join(" "), true);
-        }
+        const long = matchPhrase(bare, words, "before");
+        if (long) addDef(bare, r.i, long, true);
         continue;
       }
       // b) "UBND (Ủy ban nhân dân)"
       const prev = text.slice(0, at).match(/(\p{Lu}[\p{Lu}\p{N}&]+)\s*$/u);
-      if (prev && initialsMatch(prev[1], inner.trim().split(/\s+/))) addDef(prev[1], r.i, inner.trim(), true);
+      const longAfter = prev ? matchPhrase(prev[1], inner.trim().split(/\s+/), "after") : null;
+      if (prev && longAfter) addDef(prev[1], r.i, longAfter, true);
       // c) "(“Giấy Chứng Nhận” hoặc “GCN”)"
       for (const q of inner.matchAll(/[“"«]\s*(\p{Lu}[\p{Lu}\p{N}&]+)\s*[”"»]/gu)) addDef(q[1], r.i, "", true);
     }

@@ -32,6 +32,7 @@ function around(text: string, at: number, pad = 40): string {
   return (s > 0 ? "…" : "") + text.slice(s, e) + (e < text.length ? "…" : "");
 }
 
+const count = (s: string, ch: string) => s.split(ch).length - 1;
 const isTocStyle = (style?: string) => !!style && /^(toc|mục lục)\s*\d/i.test(style.trim());
 
 /** ")" đứng sau một ký hiệu liệt kê ngắn ("a)", "1)", "iv)", "đ)", "A)", "1.1)") và ký hiệu đó đứng ở đầu đoạn, sau dấu câu,
@@ -42,6 +43,8 @@ interface Open {
   p: number;
   at: number;
   text: string;
+  /** Nháy cong mở một đoạn trích nhiều đoạn (đoạn mở kết thúc bằng ":" hoặc đã có đoạn nối tiếp) */
+  multi?: boolean;
 }
 
 interface Chain {
@@ -103,9 +106,17 @@ export function checkBrackets(rows: ParaRow[], outline: OutlineItem[] = buildOut
           // “ đứng sau chữ, trước khoảng trắng / dấu câu / hết đoạn: dấu ĐÓNG viết ngược chiều (“ABC“)
           add(r.i, text, k, "Dấu nháy đóng viết ngược chiều (“…“): nên là ”.");
           chain.quote.pop();
-        } else if (top && top.p !== r.i && k === text.search(/\S/)) {
-          // Trích nhiều đoạn: mỗi đoạn được trích mở bằng “, chỉ đoạn cuối có ” — không phải lỗi, giữ dấu mở của đoạn đầu
-        } else chain.quote.push({ p: r.i, at: k, text });
+        } else if (top && top.p !== r.i && k === text.search(/\S/) && (top.multi || count(text, "“") > count(text, "”"))) {
+          // Trích nhiều đoạn: mỗi đoạn được trích mở bằng “, chỉ đoạn cuối có ” — không phải lỗi, giữ dấu mở của đoạn đầu.
+          // Đoạn tự đủ cặp ("“Bên Bán” là …" trong danh sách định nghĩa) thì không phải đoạn nối tiếp: dấu mở trước đó thiếu dấu đóng.
+          top.multi = true;
+        } else {
+          if (top && top.p !== r.i && k === text.search(/\S/)) {
+            add(top.p, top.text, top.at, "Thiếu dấu nháy đóng “”” trước đoạn sau.");
+            chain.quote.pop();
+          }
+          chain.quote.push({ p: r.i, at: k, text });
+        }
       } else if (c === "”") {
         if (chain.quote.length) chain.quote.pop();
         else if (/\d/.test(prev)) continue; // 55” (inch)
@@ -130,6 +141,8 @@ export function checkBrackets(rows: ParaRow[], outline: OutlineItem[] = buildOut
       const at = straight[straight.length - 1];
       add(r.i, text, at, `Dấu nháy thẳng (") lẻ trong đoạn (${straight.length} dấu): thiếu một dấu mở hoặc đóng.`);
     }
+    // Đoạn mở trích dẫn kết thúc bằng ":" ("Điều 6 được sửa như sau: “…:") — các đoạn sau là phần trích
+    if (/:\s*$/.test(text)) chain.quote.forEach((o) => o.p === r.i && (o.multi = true));
     if (own) flush();
     else if (!chain.paren.length && !chain.quote.length && !chain.guil) chain.len = 0;
   }
