@@ -444,6 +444,41 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     return `Bắt ${ks.length} điểm (${[...new Set(ks)].join(", ")}); sổ tính không đổi; bảng sạch không báo`;
   });
 
+  await step("4/12/2026 · Đối chiếu hai bảng (excel_compare_ranges): mã viết khác “hd-002 ”, hợp đồng chưa thu, lần thu không có hợp đồng, một mã nhiều dòng, ô lệch — bắt đủ, không ghi gì", async () => {
+    await run("excel_write_range", {
+      sheet: M,
+      address: "BK1",
+      values: [
+        ["Mã HĐ", "Bên mua", "Giá trị"],
+        ["HD-001", "Minh Phát", 1200],
+        ["HD-002", "Văn Tâm", 850],
+        ["HD-003", "Thị Hoa", 640],
+        ["HD-004", "Đất Việt", 2300],
+      ],
+    });
+    await run("excel_write_range", {
+      sheet: M,
+      address: "BO1",
+      values: [
+        ["Mã HĐ", "Bên mua", "Đã thu"],
+        ["HD-001", "Minh Phát", 400],
+        ["HD-001", "Minh Phát", 300],
+        ["hd-002 ", "Văn Tâm", 250],
+        ["HD-003", "Thị Hoà", 640],
+        ["HD-009", "Không rõ", 200],
+      ],
+    });
+    const before = JSON.stringify(await read("BK1:BQ6", "formulas"));
+    const mark = log.length;
+    const r = await run("excel_compare_ranges", { address: `${M}!BK1:BM5`, address_b: `${M}!BO1:BQ6` });
+    const ks = (r.findings || []).map((f: any) => f.kind);
+    for (const k of ["loose_match", "only_a", "only_b", "multi", "diff"]) expect(ks.includes(k), `Đối chiếu thiếu ${k}: ${JSON.stringify(r).slice(0, 700)}`);
+    const f = (k: string) => r.findings.find((x: any) => x.kind === k) || {};
+    expect(/BK3$/.test(f("loose_match").cell) && /BK5$/.test(f("only_a").cell) && /BO6$/.test(f("only_b").cell) && /BL4$/.test(f("diff").cell), `Sai ô: ${JSON.stringify(r.findings.map((x: any) => [x.kind, x.cell, x.cell_b]))}`);
+    expect(log.length === mark && JSON.stringify(await read("BK1:BQ6", "formulas")) === before, "Đối chiếu không được ghi gì vào sổ tính");
+    return `Bắt ${ks.length} điểm (${[...new Set(ks)].join(", ")}); sổ tính không đổi`;
+  });
+
   await step("Đợt 4 · Nhóm hàng rồi bỏ nhóm", async () => {
     const g = await run("excel_insert_delete", { sheet: M, action: "group_rows", at: "2", count: 2 });
     const lvl = await Excel.run(async (ctx) => {

@@ -10,7 +10,7 @@ import { bulkTrail, getRange, restoreFrom, snapshot } from "./excelCore";
 import { EXCEL_ADV_SPECS, excelRisk, executeExcelAdvanced } from "./excelAdvanced";
 import { EXCEL_TEXT_SPECS, EXCEL_TEXT_TOOL, excelTextRisk, executeExcelText } from "./excelText";
 import { EXCEL_MODEL_SPECS, excelModelRisk, executeExcelModel } from "./excelModel";
-import { EXCEL_CHECK_SPECS, EXCEL_CHECK_TOOL, executeExcelCheck } from "./excelCheck";
+import { EXCEL_CHECK_SPECS, EXCEL_CHECK_TOOL, EXCEL_COMPARE_TOOL, executeExcelCheck, executeExcelCompare } from "./excelCheck";
 import { EXCEL_SPECIAL_LINE } from "../core/toolgroups";
 
 export { getRange, restoreFrom, settableProps, snapshot } from "./excelCore";
@@ -752,6 +752,7 @@ export const excelTools: HostToolSet = {
   execute: async (name, a, ctx) => {
     if (name === EXCEL_TEXT_TOOL) return executeExcelText(a || {}, ctx.log);
     if (name === EXCEL_CHECK_TOOL) return executeExcelCheck(a || {});
+    if (name === EXCEL_COMPARE_TOOL) return executeExcelCompare(a || {});
     if (MODEL_NAMES.has(name)) return executeExcelModel(name, a || {}, ctx.log);
     const adv = EXCEL_ADV_SPECS.some((sp) => sp.name === name);
     return adv ? executeExcelAdvanced(name, a || {}, ctx.log) : execute(name, a || {}, ctx);

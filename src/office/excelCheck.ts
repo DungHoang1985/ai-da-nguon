@@ -4,10 +4,13 @@
  *  Dùng cho cả trang Tiện ích lẫn AI (Miễn phí: nhóm lam_sach_khoa). Không ghi gì vào sổ tính. */
 import { ToolSpec } from "../core/agent/types";
 import { checkTable, tableBrief } from "../core/tablecheck";
+import { compareBrief, compareRanges } from "../core/rangecompare";
 import { getRange } from "./excelCore";
-import { lettersToCol, topLeft } from "./util";
+import { colToLetters, lettersToCol, splitAddress, topLeft } from "./util";
 
 export const EXCEL_CHECK_TOOL = "excel_check_table";
+export const EXCEL_COMPARE_TOOL = "excel_compare_ranges";
+export const EXCEL_CHECK_NAMES = new Set([EXCEL_CHECK_TOOL, EXCEL_COMPARE_TOOL]);
 /** Ngưỡng ô một lần soát (cùng mức kiểm toán mô hình) */
 const MAX_CHECK_CELLS = 60000;
 
@@ -24,6 +27,22 @@ export const EXCEL_CHECK_SPECS: ToolSpec[] = [
         key_columns: { type: "array", items: { type: "string" }, description: "Unique-key column letters; default: by header (CCCD, MST, mã)." },
         has_headers: { type: "boolean" },
       },
+    },
+  },
+  {
+    name: EXCEL_COMPARE_TOOL,
+    description:
+      "Read-only reconcile of two tables by key: missing keys, keys differing by case/space/type (lookups fail), repeated keys, differing cells.",
+    parameters: {
+      type: "object",
+      properties: {
+        address: { type: "string", description: "Range or sheet name." },
+        address_b: { type: "string" },
+        key_column: { type: "string", description: "Letter; default by header." },
+        key_column_b: { type: "string" },
+        has_headers: { type: "boolean" },
+      },
+      required: ["address", "address_b"],
     },
   },
 ];
@@ -105,6 +124,96 @@ export async function executeExcelCheck(a: any): Promise<any> {
       message: `Soát ${res.rows} dòng dữ liệu ở ${range.address}: ${brief}.`,
       ...(note ? { note } : {}),
       how_to_read: "Chỉ là điểm cần xem, sổ tính chưa đổi gì. Nêu cho người dùng theo từng loại; chỉ sửa khi được nhờ (công cụ sửa ghi trong từng điểm). Tên viết khác nhau: không tự gộp.",
+    };
+  });
+}
+
+/** Vùng của một bảng để đối chiếu: "HD!A1:C20", "A1:C20" (sheet đang mở hoặc `sheet`), tên sheet ("ThanhToan") hay một ô = vùng đã dùng của sheet */
+async function tableRange(ctx: Excel.RequestContext, address: string, sheet?: string): Promise<{ ws: Excel.Worksheet; range: Excel.Range | null }> {
+  const a = splitAddress(address, sheet);
+  const cell = /^[A-Za-z]{1,3}\d+(:[A-Za-z]{1,3}\d+)?$/.test(a.address);
+  const whole = /^[A-Za-z]{1,3}:[A-Za-z]{1,3}$|^\d+:\d+$/.test(a.address);
+  const sheets = ctx.workbook.worksheets;
+  let ws: Excel.Worksheet;
+  if (cell || whole) ws = a.sheet ? sheets.getItem(a.sheet) : sheets.getActiveWorksheet();
+  else if (!String(address).includes("!")) ws = sheets.getItem(a.address); // tên sheet: cả vùng đã dùng
+  else throw new Error(`Không hiểu vùng "${address}": ghi dạng Sheet!A1:D20 hoặc tên sheet.`);
+  const used = ws.getUsedRangeOrNullObject(true);
+  used.load("address");
+  let range: Excel.Range | null = null;
+  if (whole) {
+    await ctx.sync();
+    if (used.isNullObject) return { ws, range: null };
+    const x = ws.getRange(a.address).getIntersectionOrNullObject(used);
+    x.load("address");
+    await ctx.sync();
+    return { ws, range: x.isNullObject ? null : x };
+  }
+  if (cell) {
+    range = ws.getRange(a.address);
+    range.load("rowCount,columnCount");
+  }
+  await ctx.sync();
+  if (used.isNullObject) return { ws, range: null };
+  if (!range || range.rowCount * range.columnCount === 1) return { ws, range: used }; // một ô = cả bảng của sheet
+  return { ws, range };
+}
+
+export async function executeExcelCompare(a: any): Promise<any> {
+  if (!a.address || !a.address_b) throw new Error("Cần address (bảng thứ nhất) và address_b (bảng thứ hai).");
+  return Excel.run(async (ctx) => {
+    const A = await tableRange(ctx, String(a.address), a.sheet);
+    const B = await tableRange(ctx, String(a.address_b), a.sheet);
+    if (!A.range || !B.range) return { ok: false, message: `${!A.range ? a.address : a.address_b} trống, không có gì để đối chiếu.` };
+    A.ws.load("name");
+    B.ws.load("name");
+    A.range.load("address,rowCount,columnCount");
+    B.range.load("address,rowCount,columnCount");
+    await ctx.sync();
+    for (const [r, n] of [
+      [A.range, a.address],
+      [B.range, a.address_b],
+    ] as const)
+      if (r.rowCount * r.columnCount > MAX_CHECK_CELLS) return { ok: false, message: `${n} quá lớn (${r.rowCount * r.columnCount} ô, tối đa ${MAX_CHECK_CELLS}): nêu vùng hẹp hơn, chỉ gồm các cột cần so.` };
+    A.range.load("values");
+    B.range.load("values");
+    await ctx.sync();
+    const oA = topLeft(A.range.address);
+    const oB = topLeft(B.range.address);
+    const col = (x: any, o: { col: number }, width: number, label: string, notes: string[]) => {
+      if (x === undefined || x === null || x === "") return undefined;
+      const t = String(x).trim();
+      const c = /^[A-Za-z]{1,3}$/.test(t) ? lettersToCol(t) - o.col : -1;
+      if (c < 0 || c >= width) {
+        notes.push(`Bỏ qua ${label} "${t}" (ghi chữ cái cột nằm trong vùng, ví dụ "B").`);
+        return undefined;
+      }
+      return c;
+    };
+    const notes: string[] = [];
+    const res = compareRanges({
+      a: { values: A.range.values, origin: oA, name: `${sheetRef(A.ws.name)}!${A.range.address.split("!").pop()}` },
+      b: { values: B.range.values, origin: oB, name: `${sheetRef(B.ws.name)}!${B.range.address.split("!").pop()}` },
+      keyA: col(a.key_column, oA, A.range.columnCount, "key_column", notes),
+      keyB: col(a.key_column_b, oB, B.range.columnCount, "key_column_b", notes),
+      hasHeaders: typeof a.has_headers === "boolean" ? a.has_headers : undefined,
+    });
+    const pa = (c?: string) => (c ? `${sheetRef(A.ws.name)}!${c}` : undefined);
+    const pb = (c?: string) => (c ? `${sheetRef(B.ws.name)}!${c}` : undefined);
+    const findings = res.issues.map((i) => ({ kind: i.kind, cell: pa(i.cellA) || pb(i.cellB), ...(i.cellA && i.cellB ? { cell_b: pb(i.cellB) } : {}), message: i.message }));
+    const brief = compareBrief(res.counts);
+    const keyAt = (o: { col: number }, k: number) => colToLetters(o.col + k);
+    return {
+      ok: true,
+      key: `${sheetRef(A.ws.name)} cột ${keyAt(oA, res.keyA)} ↔ ${sheetRef(B.ws.name)} cột ${keyAt(oB, res.keyB)}`,
+      compared_columns: res.pairs.map((p) => p.name),
+      rows: { a: res.rowsA, b: res.rowsB, matched_keys: res.matched },
+      counts: res.counts,
+      findings,
+      brief,
+      message: `Đối chiếu ${res.rowsA} dòng với ${res.rowsB} dòng (khóa ${keyAt(oA, res.keyA)} ↔ ${keyAt(oB, res.keyB)}, ${res.matched} mã có ở cả hai): ${brief}.`,
+      ...(notes.length ? { note: notes.join(" ") } : {}),
+      how_to_read: "Chỉ là điểm cần xem, sổ tính chưa đổi gì. Khóa ghép sai thì gọi lại với key_column / key_column_b. Mã viết khác: công thức tra cứu sẽ bỏ sót — báo người dùng trước khi viết SUMIFS/XLOOKUP.",
     };
   });
 }

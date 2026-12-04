@@ -131,6 +131,8 @@ const Utilities: React.FC<Props> = ({ storage, host, aiBusy, onBack }) => {
   const [page, setPage] = React.useState<PagePreset>(ND30);
   const [pageNo, setPageNo] = React.useState(false);
   const [titleRows, setTitleRows] = React.useState("1:1");
+  /** Bảng thứ hai để đối chiếu với vùng đang chọn (tên sheet hoặc Sheet!A1:D50) */
+  const [otherTable, setOtherTable] = React.useState("");
   const running = status?.kind === "busy";
   const locked = aiBusy || running || !tools;
   const aiBusyRef = React.useRef(aiBusy);
@@ -573,6 +575,14 @@ const Utilities: React.FC<Props> = ({ storage, host, aiBusy, onBack }) => {
             label="Soát lỗi nhập liệu của bảng"
             title="Chỉ đọc: số / ngày dạng chữ, CCCD mất số 0, dòng và mã trùng, STT lệch, khoảng trắng thừa, tên viết khác nhau. Chọn một ô thì soát cả sheet."
             onClick={() => onRange("Soát bảng", "excel_check_table", {})}
+          />
+        </div>
+        <div className={s.row}>
+          <Input size="small" value={otherTable} onChange={(_, d) => setOtherTable(d.value)} style={{ width: "150px" }} placeholder="Bảng kia: TT hoặc TT!A1:C50" aria-label="Bảng thứ hai để đối chiếu" />
+          <B
+            label="Đối chiếu với vùng đang chọn"
+            title="Chỉ đọc: ghép hai bảng theo cột mã, báo mã thiếu ở một bên, mã viết khác (tra cứu sẽ trượt), mã nhiều dòng, ô lệch ở cột cùng tên. Chọn một ô thì lấy cả bảng của sheet đó."
+            onClick={() => (otherTable.trim() ? onRange("Đối chiếu hai bảng", "excel_compare_ranges", { address_b: otherTable.trim() }) : setStatus({ kind: "err", text: "Nhập bảng thứ hai (tên sheet hoặc Sheet!A1:C50) rồi bấm lại." }))}
           />
         </div>
       </div>
