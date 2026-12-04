@@ -133,7 +133,8 @@ interface Row {
 }
 
 const keyCells = (row: any[], key: number[]) => key.map((c) => row?.[c]);
-const shownKey = (vals: any[]) => vals.map((v) => String(v ?? "").trim()).join(" + ").slice(0, 60);
+/** Mã như trong ô, giữ dấu cách thừa để người đọc thấy (“hd-002 ”) */
+const shownKey = (vals: any[]) => vals.map((v) => String(v ?? "")).join(" + ").slice(0, 60);
 
 /** Dòng dữ liệu: bỏ dòng trống, dòng tổng (nhãn tổng ở ô khóa hoặc ô chữ đầu tiên khi ô khóa trống — phản biện #2);
  *  dòng có số liệu mà ô khóa trống / lỗi → noKey (phản biện #12) */

@@ -216,7 +216,7 @@ export async function executeExcelCompare(a: any): Promise<any> {
     return {
       ok: true,
       key: `${sheetRef(A.ws.name)} cột ${keyAt(oA, res.keyA)} ↔ ${sheetRef(B.ws.name)} cột ${keyAt(oB, res.keyB)}`,
-      compared_columns: res.pairs.map((p) => p.name),
+      compared_columns: res.pairs.map((p) => p.name).join(", "),
       rows: { a: res.rowsA, b: res.rowsB, matched_keys: res.matched },
       counts: res.counts,
       findings,
