@@ -34,6 +34,8 @@ describe("Soát chữ viết tắt — không báo nhầm", () => {
     ["tiêu đề viết hoa toàn đoạn", ["HỢP ĐỒNG MUA BÁN CĂN HỘ CHUNG CƯ DỰ ÁN ABC TOWER"]],
     ["một chữ hoa, chữ hoa đầu từ", ["Bên A, Bên B và Điều 5 khoản A."]],
     ["chỉ dẫn miễn riêng", ["EVN cấp điện."]],
+    ["cơ quan viết tắt quen dùng", ["Hồ sơ nộp Sở TN&MT, Sở KH&ĐT và Sở GTVT; Phòng TNMT huyện tiếp nhận."]],
+    ["tiếng Anh viết hoa nhấn mạnh", ["The Buyer SHALL NOT assign this Agreement WITHOUT the prior consent of the Seller.", "NOTICE: ANY dispute SHALL be settled by arbitration."]],
   ];
   for (const [name, list] of clean) {
     it(name, () => {
