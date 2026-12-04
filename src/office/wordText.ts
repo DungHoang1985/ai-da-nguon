@@ -12,15 +12,19 @@ import { LegacyEncoding, isUpperVariantFont, legacyFontEncoding, legacyToUnicode
 import { numberToWords } from "../core/vn/vnnumber";
 import { SpellIssue, spellCheck } from "../core/vn/vnspell";
 import { ndDate } from "../core/adminDoc";
+import { applyStyleFixes, checkNumberStyle } from "../core/numstyle";
 import { NOTE_MARK, Row, applyPlan, loadRows, restoreText, supports, tracked, withNoteSpans } from "./wordCore";
 import type { Undo } from "./wordCore";
 import { truncate } from "./util";
 
 export const WORD_TEXT_TOOL = "word_text_tools";
 const ACTIONS = ["normalize", "change_case", "convert_legacy", "retone", "spell_check", "spell_fix", "number_to_words", "insert_date_line"] as const;
-type Action = (typeof ACTIONS)[number];
+/** Thao tác chỉ trang Tiện ích gọi, KHÔNG nằm trong enum của công cụ (giữ mô tả công cụ và bộ nhớ đệm lời nhắc):
+ *  number_style = sửa chắc chắn các số viết lệch kiểu đa số (src/core/numstyle.ts) */
+const INTERNAL_ACTIONS = ["number_style"] as const;
+type Action = (typeof ACTIONS)[number] | (typeof INTERNAL_ACTIONS)[number];
 /** Thao tác sửa chữ theo đoạn (đi qua cùng một đường ghi hàng loạt) */
-const BULK = new Set<Action>(["normalize", "change_case", "convert_legacy", "retone", "spell_fix"]);
+const BULK = new Set<Action>(["normalize", "change_case", "convert_legacy", "retone", "spell_fix", "number_style"]);
 /** Nhiều hơn chừng này đoạn sẽ đổi thì hỏi trước (lệnh của AI khi bật hỏi rủi ro; nút bấm luôn hỏi) */
 const MANY_PARAS = 20;
 /** compareLocationWith: phần chữ của đoạn nằm trọn trong vùng chọn */
@@ -57,7 +61,7 @@ export const WORD_TEXT_SPECS: ToolSpec[] = [
 
 function checkArgs(a: any): Action {
   const action = String(a?.action || "") as Action;
-  if (!ACTIONS.includes(action)) throw new Error(`action không hỗ trợ: ${a?.action ?? "(trống)"}.`);
+  if (!ACTIONS.includes(action as any) && !INTERNAL_ACTIONS.includes(action as any)) throw new Error(`action không hỗ trợ: ${a?.action ?? "(trống)"}.`);
   if (action === "change_case" && !["upper", "lower", "sentence", "title"].includes(String(a.case))) throw new Error("change_case cần case: upper, lower, sentence hoặc title.");
   if (action === "retone" && !["old", "new"].includes(String(a.style))) throw new Error("retone cần style: old (hoà) hoặc new (hòa).");
   return action;
@@ -204,15 +208,23 @@ export function createWordTextTools() {
   }
 
   async function bulk(action: Action, a: any, u: Undo): Promise<any> {
-    const scope = scopeOf(action, a);
+    const scope = action === "number_style" ? "document" : scopeOf(action, a);
     const preview = a.preview === true;
     return Word.run(async (ctx) => {
       const { loaded, out, unsure } = await collect(ctx, scope);
       const planned: { t: Target; N: string }[] = [];
       // Chuyển mã làm trên CẢ đoạn: phông là của cả đoạn, đổi phông mà chỉ chuyển phần chọn thì phần còn lại thành chữ hỏng (soát mã #6)
       const whole = action === "convert_legacy";
+      // Kiểu viết số: bỏ phiếu trên CẢ văn bản rồi mới sửa từng đoạn (chỉ chỗ có đơn vị đi kèm, giữ nguyên giá trị)
+      const styleFixes = action === "number_style" ? checkNumberStyle(out.map((t) => t.row)).fixes : [];
       for (const t of out) {
         const C = t.row.text;
+        if (action === "number_style") {
+          const mine = styleFixes.filter((f) => f.p === t.row.i);
+          const N = mine.length ? applyStyleFixes(C, mine) : C;
+          if (N !== C) planned.push({ t, N });
+          continue;
+        }
         const from = whole ? 0 : t.from;
         const to = whole ? C.length : t.to;
         const np = transform(action, a, C.slice(from, to), t.font);
@@ -289,7 +301,7 @@ export function createWordTextTools() {
             if (back.length) u.after = [...(u.after || []), restoreFonts(back)];
           }
         }
-        const label: Record<string, string> = { normalize: "Chuẩn hóa", change_case: "Đổi kiểu chữ", convert_legacy: "Chuyển mã sang Unicode", retone: "Đổi kiểu bỏ dấu", spell_fix: "Sửa chính tả" };
+        const label: Record<string, string> = { normalize: "Chuẩn hóa", change_case: "Đổi kiểu chữ", convert_legacy: "Chuyển mã sang Unicode", retone: "Đổi kiểu bỏ dấu", spell_fix: "Sửa chính tả", number_style: "Thống nhất kiểu viết số" };
         return {
           ok: failed.length === 0,
           changed: done,

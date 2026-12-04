@@ -6,6 +6,8 @@ import { HostName } from "../../office/host";
 import { sharedHostTools } from "../../office/tools";
 import { Storage } from "../../core/storage";
 import { ADMIN_PAGE } from "../../core/adminDoc";
+import { ALL_CHECKS, EXTRA_CHECKS, ExtraCheck } from "../../core/consistency";
+import { navigateTo } from "../../office/navigate";
 import type { HostToolSet, UndoEntry } from "../../core/agent/types";
 
 /** Trang Tiện ích (2/12/2026, `tasks/viec-le/tien-ich-khong-ai/ke-hoach.md`): nút chạy thẳng công cụ bằng mã — KHÔNG gọi model, không tốn token.
@@ -120,6 +122,10 @@ const Utilities: React.FC<Props> = ({ storage, host, aiBusy, onBack }) => {
   const [spell, setSpell] = React.useState<SpellRow[] | null>(null);
   const [scope, setScope] = React.useState<"selection" | "document">("document");
   const [quotes, setQuotes] = React.useState(true);
+  /** Phép soát thêm (không vào mặc định của AI): kiểu viết số, ngoặc, chữ viết tắt */
+  const [extra, setExtra] = React.useState<Record<ExtraCheck, boolean>>({ style: false, bracket: false, abbr: false });
+  /** Điểm của lần soát nhất quán gần nhất, để bấm "Đến" */
+  const [points, setPoints] = React.useState<{ i: number; kind: string; text: string }[] | null>(null);
   const [place, setPlace] = React.useState<string>(() => readLS(LS_PLACE, ""));
   const [presets, setPresets] = React.useState<PagePreset[]>(() => readLS(LS_PRESETS, []));
   const [page, setPage] = React.useState<PagePreset>(ND30);
@@ -443,10 +449,48 @@ const Utilities: React.FC<Props> = ({ storage, host, aiBusy, onBack }) => {
       </div>
       <div className={s.card}>
         <Text className={s.title}>Soát trước khi trình ký</Text>
-        <Text className={s.muted}>Đánh số, dẫn chiếu, thuật ngữ, tên các bên, chỗ trống, số và chữ, ngày và thứ — soát bằng mã.</Text>
+        <Text className={s.muted}>Đánh số, dẫn chiếu, thuật ngữ, tên các bên, chỗ trống, số và chữ, ngày và thứ — soát bằng mã. Tích thêm nếu cần:</Text>
         <div className={s.row}>
-          <B primary label="Soát nhất quán" onClick={() => run("Soát nhất quán", "word_check_consistency", {})} />
+          <Checkbox label="Kiểu viết số" checked={extra.style} onChange={(_, d) => setExtra({ ...extra, style: !!d.checked })} />
+          <Checkbox label="Ngoặc, dấu nháy" checked={extra.bracket} onChange={(_, d) => setExtra({ ...extra, bracket: !!d.checked })} />
+          <Checkbox label="Chữ viết tắt" checked={extra.abbr} onChange={(_, d) => setExtra({ ...extra, abbr: !!d.checked })} />
         </div>
+        <div className={s.row}>
+          <B
+            primary
+            label="Soát nhất quán"
+            onClick={() => {
+              const more = EXTRA_CHECKS.filter((k) => extra[k]);
+              setPoints(null);
+              run("Soát nhất quán", "word_check_consistency", more.length ? { checks: [...ALL_CHECKS, ...more] } : {}, (r) => {
+                if (!Array.isArray(r?.issues)) return;
+                setLines([]); // danh sách điểm hiện bên dưới, kèm nút "Đến"
+                setPoints(r.issues.map((x: any) => ({ i: Number(x.i), kind: String(x.kind), text: `${x.clause ? x.clause + ": " : ""}${x.message}${x.excerpt ? ` — “${x.excerpt}”` : ""}` })));
+              });
+            }}
+          />
+          {extra.style && (
+            <B
+              label="Sửa kiểu số chắc chắn"
+              title="Chỉ sửa số có đơn vị tiền hoặc đo lường đi kèm, giữ nguyên giá trị; ghi bằng Theo dõi thay đổi, có Hoàn tác"
+              onClick={() => previewThen("Thống nhất kiểu viết số", W, { action: "number_style" })}
+            />
+          )}
+        </div>
+        {points && points.length > 0 && (
+          <ul className={s.list}>
+            {points.slice(0, 60).map((x, k) => (
+              <li key={k}>
+                <span className={s.muted}>[¶{x.i}]</span> {x.text}{" "}
+                {x.i >= 0 && (
+                  <Button size="small" appearance="transparent" disabled={locked} onClick={() => navigateTo("Word", { kind: "para", index: x.i }).catch(() => undefined)}>
+                    Đến
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </>
   );

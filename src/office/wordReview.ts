@@ -98,6 +98,7 @@ const KIND_VI: Record<IssueKind, string> = {
   party: "tên các bên",
   blank: "chỗ trống",
   amount: "số và chữ",
+  style: "kiểu viết số",
   bracket: "ngoặc, dấu nháy",
   abbr: "chữ viết tắt",
 };

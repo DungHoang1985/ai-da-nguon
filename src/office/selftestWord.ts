@@ -813,6 +813,36 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
     }
   });
 
+  await step("Soát thêm (4.21): kiểu viết số, ngoặc, chữ viết tắt; xem trước sửa kiểu số", async () => {
+    const P = [
+      `Giá thử KIEUSO${code} là 1.250.000.000 đồng đã gồm thuế.`,
+      `Đặt cọc thử KIEUSO${code} là 250.000.000 đồng khi ký.`,
+      `Đợt hai thử KIEUSO${code} là 500.000.000 đồng trong ba mươi ngày.`,
+      `Phí bảo trì thử KIEUSO${code} là 25.000.000 đồng.`,
+      `Phí quản lý thử KIEUSO${code} là 15.000.000 đồng mỗi năm.`,
+      `Tiền phạt thử KIEUSO${code} là 10,000,000 đồng (chưa gồm thuế mỗi lần.`,
+      `Bên B nộp HSKTQ cho Bên A KIEUSO${code}.`,
+    ];
+    await addTemp(P);
+    try {
+      const r = await run("word_check_consistency", { checks: ["style", "bracket", "abbr"] });
+      const iPhat = await need(P[5].slice(0, 30));
+      const has = (kind: string, re: RegExp) => r.issues.some((x: any) => x.kind === kind && re.test(x.message));
+      expect(r.issues.every((x: any) => ["style", "bracket", "abbr"].includes(x.kind)), "Chỉ chạy phép đã nêu mà lại ra loại khác");
+      expect(r.issues.some((x: any) => x.kind === "style" && (x.i === iPhat || (x.also || []).includes(iPhat))), "Không báo số 10,000,000 viết lệch kiểu đa số");
+      expect(r.issues.some((x: any) => x.kind === "bracket" && x.i === iPhat), "Không báo ngoặc quên đóng");
+      expect(has("abbr", /HSKTQ/), "Không báo chữ viết tắt chưa giải nghĩa");
+      const dflt = await run("word_check_consistency", {});
+      expect(!dflt.issues.some((x: any) => ["style", "bracket", "abbr"].includes(x.kind)), "Phép thêm lọt vào mặc định");
+      const pv = await run("word_text_tools", { action: "number_style", preview: true });
+      const sample = (pv.samples || []).find((x: any) => x.index === iPhat);
+      expect(!!sample ? /10\.000\.000/.test(sample.after) : pv.skipped > 0, `Xem trước không đổi 10,000,000 → 10.000.000 (${pv.message})`);
+      return `Báo đủ 3 loại (kiểu số, ngoặc, viết tắt) chỉ khi được nêu tên; xem trước sửa kiểu số: ${pv.message}`;
+    } finally {
+      await removeTemp(["KIEUSO" + code]);
+    }
+  });
+
   await step("Đọc phần ngoài thân văn bản: chú thích, bookmark, ô điền mẫu, đầu và chân trang; sửa đoạn có chú thích không làm mất chú thích", async () => {
     if (!sup("1.5")) throw new Skip("Cần WordApi 1.5 để tạo và đọc chú thích");
     const PX = `Đoạn thử phần ngoài thân NGOAI${code} có thời hạn 10 ngày.`;
