@@ -114,6 +114,12 @@ Các điểm đã nhận (chi tiết, điểm không nhận và lý do: `_luu-cu
 3. Giao diện trang Tiện ích: ô tích ba phép mới, danh sách điểm có "Đến", "Sửa mọi chỗ chắc chắn" (hỏi trước). C (sửa / hoàn tác từng điểm): **hoãn**.
 4. Phát hành gộp một lần (quyết định 26/11).
 
+**Đã làm 4/12 (chỗ khác kế hoạch):**
+- A: không có chỉ số cột trong dữ liệu đoạn (`ParaRow` chỉ có `inTable`), nên bảng không chia nhóm theo cột mà giữ trần **3 phiếu mỗi bảng** (A.2 gốc); ô chỉ có số lấy ngôn ngữ chính của văn bản. Trục đơn vị tiền, ngày, "m2" chỉ số trên (A.7): **chưa làm** (chỉ có trục dấu phân cách và dấu %). Tự sửa chỉ số có đơn vị tiền / đo lường đi kèm; giờ ("lúc 10.30") được bảo vệ. `parseFigure` giữ nguyên.
+- B1: ngoặc tròn mang sang tối đa 12 đoạn liền kề, nháy cong tối đa 40 đoạn, đoạn rỗng không cắt chuỗi; nháy cong lồng được (ngăn xếp).
+- B2: thêm dạng "tên đầy đủ (VIẾT TẮT)" khớp chữ cái đầu sau khi bỏ dấu; giải nghĩa ở bảng hoặc dòng "GCN: …" không tính "dùng trước khi giải nghĩa"; tên doanh nghiệp bỏ qua trong 6 từ sau "Công ty / Ngân hàng / Tập đoàn…".
+- Mã: `src/core/numstyle.ts`, `brackets.ts`, `abbr.ts`; kiểm thử `test/unit/numstyle|brackets|abbr.test.ts`.
+
 Đã thăm dò, chưa làm: D — nối `listFormat` + đếm AUTONUM chỉ khi có văn bản thật cần.
 
 ## Phản biện (tác tử khác, 25 điểm) — đã đưa vào kế hoạch
