@@ -82,7 +82,7 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 ## 5. Bước tiếp theo
 
 0. Mức 3 xong (4.17.0). Để lại: chưa Chạy thật xem AI có ghi key_message và sửa theo style_warnings không; bỏ `sort` của biểu đồ. Bước tiếp theo cũ (rà soát kiến trúc, 4.13.x): `tasks/luu/HANDOFF-den-2026-12-02.md`. Từ 27/11 anh giao tự triển khai và tự quyết phát hành; chỉ hỏi khi đổi kiến trúc, đụng tiền, mật khẩu, lộ thông tin.
-1. Rà soát kiến trúc 20/11 đã xong hết (B8 không làm, B14 giữ nguyên). Để lại từ 4.18.0: `gateCut` tính trong hàm cập nhật trạng thái React (an toàn).
+1. Rà soát kiến trúc 20/11 đã xong hết (B8 không làm, B14 giữ nguyên).
 2. **Tiện ích chữ không AI**: đã phát hành trong 4.19.0 (anh chốt gộp và phát hành 2/12/2026).
    - Trình bày lại văn bản có sẵn: đã làm (`trinh-bay-lai.md`). Còn: Tự kiểm tra Word trượt 2 bước vùng cô lập khi văn bản đang có bảng và sửa đổi chờ duyệt (văn bản trống thì đạt), chưa tìm nguyên nhân; AI tự viết dòng bằng chữ thay vì gọi `word_text_tools`.
    - So sánh Miễn phí / Trả phí 3/12 (`tien-ich-khong-ai/so-sanh-tra-phi.md`, một lần mỗi bên): Word ngang nhau (10–11 lần gọi AI, bản in đạt). Excel: Sonnet 5.5 11 lần, bản in đạt; Nemotron free 26 lần, số liệu đúng nhưng bản in không đạt.
