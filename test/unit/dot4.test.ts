@@ -300,9 +300,9 @@ describe("Đợt 4 · Giải ngược và bảng nhạy cảm", () => {
 
 describe("Đợt 4 · Bộ công cụ Excel", () => {
   // 2/12/2026: 30 với excel_text_tools
-  it("30 công cụ, không trùng tên; 9 công cụ mới đều có mô tả tiếng Việt cho khung chat", () => {
-    assert.strictEqual(excelTools.specs.length, 30);
-    assert.strictEqual(new Set(excelTools.specs.map((s) => s.name)).size, 30);
+  it("31 công cụ (thêm excel_check_table 4/12/2026), không trùng tên; 9 công cụ mới đều có mô tả tiếng Việt cho khung chat", () => {
+    assert.strictEqual(excelTools.specs.length, 31);
+    assert.strictEqual(new Set(excelTools.specs.map((s) => s.name)).size, 31);
     assert.strictEqual(EXCEL_MODEL_SPECS.length, 9);
     for (const s of EXCEL_MODEL_SPECS) assert.notStrictEqual(describeCall({ id: "1", name: s.name, args: {} }), s.name, s.name);
     assert.match(describeCall({ id: "1", name: "excel_insert_delete", args: { action: "group_rows", at: "2", count: 3 } }), /^Nhóm 3 hàng/);
@@ -316,7 +316,7 @@ describe("Đợt 4 · Bộ công cụ Excel", () => {
 
   it("Bộ công cụ Excel của khung được bọc lớp nhật ký; lời nhắc Excel cố định, nhắc công cụ mới, không chứa thứ hay đổi", async () => {
     const t = (await loadHostTools("Excel", () => DEFAULT_SETTINGS))!;
-    assert.strictEqual(t.specs.length, 30);
+    assert.strictEqual(t.specs.length, 31);
     const p = t.systemPrompt();
     assert.strictEqual(p, t.systemPrompt());
     for (const n of ["excel_list_objects", "excel_edit_chart", "excel_edit_pivot", "excel_page_setup", "excel_audit_model", "excel_named_range", "excel_what_if", "excel_clean_data", "excel_protect"]) assert.ok(p.includes(n), n);

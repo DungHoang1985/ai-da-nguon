@@ -142,13 +142,26 @@
   },
   {
    "id": "lam_sach_khoa",
-   "label": "xóa trùng, thay hàng loạt, điền chuỗi, khóa ô công thức",
+   "label": "soát bảng, xóa trùng, thay hàng loạt, điền chuỗi, khóa ô công thức",
    "tools": [
+    "excel_check_table",
     "excel_clean_data",
     "excel_protect"
    ],
    "keywords": [
     "trùng",
+    "soat bang",
+    "soat du lieu",
+    "kiem tra du lieu",
+    "kiem tra bang",
+    "loi nhap",
+    "nhap sai",
+    "nhap lieu",
+    "so dang chu",
+    "mat so 0",
+    "cccd",
+    "so thu tu",
+    "stt",
     "lam sach",
     "don dep",
     "chuan hoa",
@@ -396,7 +409,8 @@
    "excel_sheet",
    "excel_list_objects",
    "excel_clean_data",
-   "excel_protect"
+   "excel_protect",
+   "excel_check_table"
   ],
   "chu_o": [
    "excel_get_overview",
@@ -484,6 +498,7 @@
   "excel_what_if",
   "excel_clean_data",
   "excel_protect",
-  "excel_text_tools"
+  "excel_text_tools",
+  "excel_check_table"
  ]
 }

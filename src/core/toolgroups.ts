@@ -120,9 +120,9 @@ export const EXCEL_TOOL_GROUPS: ToolGroup[] = [
   },
   {
     id: "lam_sach_khoa",
-    label: "xóa trùng, thay hàng loạt, điền chuỗi, khóa ô công thức",
-    tools: ["excel_clean_data", "excel_protect"],
-    keywords: ["trùng", "lam sach", "don dep", "chuan hoa", "thay the", "thay hang loat", "dien chuoi", "dien tiep", "dien ngay", "keo xuong", "khóa", "khoá", "bao ve", "protect", "lock"],
+    label: "soát bảng, xóa trùng, thay hàng loạt, điền chuỗi, khóa ô công thức",
+    tools: ["excel_check_table", "excel_clean_data", "excel_protect"],
+    keywords: ["trùng", "soat bang", "soat du lieu", "kiem tra du lieu", "kiem tra bang", "loi nhap", "nhap sai", "nhap lieu", "so dang chu", "mat so 0", "cccd", "so thu tu", "stt", "lam sach", "don dep", "chuan hoa", "thay the", "thay hang loat", "dien chuoi", "dien tiep", "dien ngay", "keo xuong", "khóa", "khoá", "bao ve", "protect", "lock"],
     skills: ["chuan-hoa-bang-tinh"],
   },
   {
@@ -210,10 +210,10 @@ export const WORD_SPECIAL_LINE_FREE =
 
 /** Dòng chỉ đường tới công cụ chuyên trong lời nhắc Excel (Đợt 11, chế độ Trả phí) */
 export const EXCEL_SPECIAL_LINE =
-  "- CÔNG CỤ CHUYÊN (làm theo mô tả của công cụ): lọc → excel_filter; tô màu theo điều kiện → excel_conditional_format; danh sách chọn → excel_data_validation; PivotTable → excel_create_pivot; sửa biểu đồ, PivotTable CÓ SẴN → excel_list_objects rồi excel_edit_chart, excel_edit_pivot (không tạo mới); in → MỘT lần excel_page_setup; soát mô hình tài chính → excel_audit_model (đọc ô được chỉ rồi mới kết luận); tên ô giả định → excel_named_range; giải ngược, bảng độ nhạy → excel_what_if (sổ tính không đổi; muốn ghi kết quả thì hỏi người dùng rồi mới ghi); xóa dòng trùng, thay hàng loạt, điền chuỗi → excel_clean_data; khóa ô công thức → excel_protect (không đặt mật khẩu); chữ trong ô (chuẩn hóa, hoa/thường, TCVN3/VNI, tách ghép họ tên, số thành chữ, chữ thành ngày) → excel_text_tools (mã làm, không tự ghi từng ô).";
+  "- CÔNG CỤ CHUYÊN (làm theo mô tả của công cụ): lọc → excel_filter; tô màu theo điều kiện → excel_conditional_format; danh sách chọn → excel_data_validation; PivotTable → excel_create_pivot; sửa biểu đồ, PivotTable CÓ SẴN → excel_list_objects rồi excel_edit_chart, excel_edit_pivot (không tạo mới); in → MỘT lần excel_page_setup; soát mô hình tài chính → excel_audit_model (đọc ô được chỉ rồi mới kết luận); tên ô giả định → excel_named_range; giải ngược, bảng độ nhạy → excel_what_if (sổ tính không đổi; muốn ghi kết quả thì hỏi người dùng rồi mới ghi); soát lỗi nhập liệu → excel_check_table; xóa dòng trùng, thay hàng loạt, điền chuỗi → excel_clean_data; khóa ô công thức → excel_protect (không đặt mật khẩu); chữ trong ô (chuẩn hóa, hoa/thường, TCVN3/VNI, tách ghép họ tên, số thành chữ, chữ thành ngày) → excel_text_tools (mã làm, không tự ghi từng ô).";
 
 export const EXCEL_SPECIAL_LINE_FREE =
-  "- CÔNG CỤ CHUYÊN (xem mục Nhóm công cụ chuyên): biểu đồ → nhóm bieu_do; PivotTable → nhóm pivot; lọc, tô màu theo điều kiện, danh sách chọn → nhóm loc_dinh_dang; in → nhóm in_an; soát mô hình tài chính, tên ô giả định, giải ngược, bảng độ nhạy → nhóm mo_hinh; xóa dòng trùng, thay hàng loạt, điền chuỗi, khóa ô công thức → nhóm lam_sach_khoa; chữ trong ô (chuẩn hóa, hoa/thường, TCVN3/VNI, tách ghép họ tên, số thành chữ, chữ thành ngày) → nhóm chu_o; ứng dụng Office khác → nhóm ngoai. Sửa biểu đồ, PivotTable CÓ SẴN: excel_list_objects rồi công cụ của nhóm, không tạo mới.";
+  "- CÔNG CỤ CHUYÊN (xem mục Nhóm công cụ chuyên): biểu đồ → nhóm bieu_do; PivotTable → nhóm pivot; lọc, tô màu theo điều kiện, danh sách chọn → nhóm loc_dinh_dang; in → nhóm in_an; soát mô hình tài chính, tên ô giả định, giải ngược, bảng độ nhạy → nhóm mo_hinh; soát bảng, xóa dòng trùng, thay hàng loạt, điền chuỗi, khóa ô công thức → nhóm lam_sach_khoa; chữ trong ô (chuẩn hóa, hoa/thường, TCVN3/VNI, tách ghép họ tên, số thành chữ, chữ thành ngày) → nhóm chu_o; ứng dụng Office khác → nhóm ngoai. Sửa biểu đồ, PivotTable CÓ SẴN: excel_list_objects rồi công cụ của nhóm, không tạo mới.";
 
 /** Dòng chỉ đường tới công cụ chuyên trong lời nhắc PowerPoint (Đợt 11, chế độ Trả phí) */
 export const PPT_SPECIAL_LINE =

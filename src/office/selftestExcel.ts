@@ -408,6 +408,42 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     return `Chuẩn hóa, chuyển mã, hoa mỗi từ, tách họ tên (có hỏi ghi đè), đọc số “${w}”, chữ thành ngày, chữ số thành số (CCCD giữ nguyên); ô công thức nguyên; hoàn tác ${steps} bước về y cũ`;
   });
 
+  await step("4/12/2026 · Soát bảng (excel_check_table): cài số dạng chữ, CCCD mất số 0, CCCD trùng, STT nhảy, tên viết khác — bắt đủ, không ghi gì; bảng sạch không báo", async () => {
+    await run("excel_format_range", { sheet: M, address: "BE1:BI7", number_format: "@" });
+    await run("excel_format_range", { sheet: M, address: "BH3", number_format: "General" });
+    await run("excel_format_range", { sheet: M, address: "BI2:BI7", number_format: "#,##0" });
+    await run("excel_write_range", {
+      sheet: M,
+      address: "BE1",
+      values: [
+        ["STT", "Họ và tên", "Số CCCD", "Ghi chú", "Số tiền"],
+        ["1", "Nguyễn Văn Hòa", "001085012345", "", "150000000"],
+        ["2", "Lê Văn An", "001086012346", "", "250000000"],
+        ["4", "nguyễn văn hoà", "001085012345", "", "98500000"],
+        ["5", "Trần Bình", "024190000123", "", "120000000"],
+        ["6", "Đỗ Châu", "036088001234", "", "75000000"],
+        ["7", "Phạm Dũng", "079201009999", "", "60000000"],
+      ],
+    });
+    // Số dạng chữ: ghi đè một ô tiền thành chữ; CCCD mất số 0: một ô CCCD thành số
+    await run("excel_format_range", { sheet: M, address: "BI4", number_format: "@" });
+    await run("excel_write_range", { sheet: M, address: "BI4", values: [["98.500.000"]] });
+    await run("excel_format_range", { sheet: M, address: "BG6", number_format: "General" });
+    await run("excel_write_range", { sheet: M, address: "BG6", values: [["36088001234"]] });
+    const before = await read("BE1:BI7", "formulas");
+    const mark = log.length;
+    const r = await run("excel_check_table", { sheet: M, address: "BE1:BI7" });
+    const ks = (r.findings || []).map((f: any) => f.kind);
+    for (const k of ["number_as_text", "lost_leading_zero", "duplicate_key", "stt", "name_variant"]) expect(ks.includes(k), `Soát bảng thiếu ${k}: ${JSON.stringify(r).slice(0, 600)}`);
+    expect(log.length === mark && JSON.stringify(await read("BE1:BI7", "formulas")) === JSON.stringify(before), "Soát bảng không được ghi gì vào sổ tính");
+    const at = (k: string) => (r.findings.find((f: any) => f.kind === k) || {}).cell || "";
+    expect(/BI4$/.test(at("number_as_text")) && /BG6$/.test(at("lost_leading_zero")) && /BG4$/.test(at("duplicate_key")) && /BE4$/.test(at("stt")), `Sai ô: ${JSON.stringify(r.findings.map((f: any) => [f.kind, f.cell]))}`);
+    // Bảng sạch: STT và họ tên dòng 5–7 (không tiêu đề) không báo gì
+    const clean = await run("excel_check_table", { sheet: M, address: "BE5:BF7", has_headers: false });
+    expect(!(clean.findings || []).length, `Bảng sạch bị báo: ${JSON.stringify(clean.findings)}`);
+    return `Bắt ${ks.length} điểm (${[...new Set(ks)].join(", ")}); sổ tính không đổi; bảng sạch không báo`;
+  });
+
   await step("Đợt 4 · Nhóm hàng rồi bỏ nhóm", async () => {
     const g = await run("excel_insert_delete", { sheet: M, action: "group_rows", at: "2", count: 2 });
     const lvl = await Excel.run(async (ctx) => {

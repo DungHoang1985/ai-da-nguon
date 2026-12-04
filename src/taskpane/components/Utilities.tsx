@@ -568,6 +568,13 @@ const Utilities: React.FC<Props> = ({ storage, host, aiBusy, onBack }) => {
           <B label="Tìm ô công thức lỗi" onClick={() => run("Tìm ô công thức lỗi", "excel_find_errors", {})} />
           <B label="Kiểm toán mô hình" title="Số gõ đè giữa dãy công thức, công thức lệch hàng, liên kết tệp khác" onClick={() => run("Kiểm toán mô hình", "excel_audit_model", {})} />
         </div>
+        <div className={s.row}>
+          <B
+            label="Soát lỗi nhập liệu của bảng"
+            title="Chỉ đọc: số / ngày dạng chữ, CCCD mất số 0, dòng và mã trùng, STT lệch, khoảng trắng thừa, tên viết khác nhau. Chọn một ô thì soát cả sheet."
+            onClick={() => onRange("Soát bảng", "excel_check_table", {})}
+          />
+        </div>
       </div>
     </>
   );

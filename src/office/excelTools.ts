@@ -10,6 +10,7 @@ import { bulkTrail, getRange, restoreFrom, snapshot } from "./excelCore";
 import { EXCEL_ADV_SPECS, excelRisk, executeExcelAdvanced } from "./excelAdvanced";
 import { EXCEL_TEXT_SPECS, EXCEL_TEXT_TOOL, excelTextRisk, executeExcelText } from "./excelText";
 import { EXCEL_MODEL_SPECS, excelModelRisk, executeExcelModel } from "./excelModel";
+import { EXCEL_CHECK_SPECS, EXCEL_CHECK_TOOL, executeExcelCheck } from "./excelCheck";
 import { EXCEL_SPECIAL_LINE } from "../core/toolgroups";
 
 export { getRange, restoreFrom, settableProps, snapshot } from "./excelCore";
@@ -738,8 +739,8 @@ async function shareSnapshot() {
 
 export const excelTools: HostToolSet = {
   host: "Excel",
-  // 2/12/2026: excel_text_tools (excelText.ts) — tiện ích chữ tiếng Việt chạy bằng mã
-  specs: [...EXCEL_SPECS, ...EXCEL_ADV_SPECS, ...EXCEL_MODEL_SPECS, ...EXCEL_TEXT_SPECS].map((sp) =>
+  // 2/12/2026: excel_text_tools (excelText.ts) — tiện ích chữ tiếng Việt chạy bằng mã; 4/12/2026: excel_check_table (excelCheck.ts) — soát bảng, chỉ đọc
+  specs: [...EXCEL_SPECS, ...EXCEL_ADV_SPECS, ...EXCEL_MODEL_SPECS, ...EXCEL_TEXT_SPECS, ...EXCEL_CHECK_SPECS].map((sp) =>
     RISKY_NAMES.has(sp.name)
       ? { ...sp, risky: (args: any) => excelRisk(sp.name, args) }
       : MODEL_RISKY.has(sp.name)
@@ -750,6 +751,7 @@ export const excelTools: HostToolSet = {
   ),
   execute: async (name, a, ctx) => {
     if (name === EXCEL_TEXT_TOOL) return executeExcelText(a || {}, ctx.log);
+    if (name === EXCEL_CHECK_TOOL) return executeExcelCheck(a || {});
     if (MODEL_NAMES.has(name)) return executeExcelModel(name, a || {}, ctx.log);
     const adv = EXCEL_ADV_SPECS.some((sp) => sp.name === name);
     return adv ? executeExcelAdvanced(name, a || {}, ctx.log) : execute(name, a || {}, ctx);

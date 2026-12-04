@@ -208,6 +208,8 @@ function describeBase(call: ToolCall): string {
       return a.action === "delete" ? `Xóa tên vùng ${a.name}` : `Đặt tên vùng ${a.name} cho ${a.address || ""}`;
     case "excel_audit_model":
       return `Kiểm toán mô hình${a.address ? ` ${where(a)}` : a.sheet ? ` sheet ${a.sheet}` : ""}: số gõ cứng, công thức lệch, liên kết ngoài`;
+    case "excel_check_table":
+      return `Soát bảng${a.address ? ` ${where(a)}` : a.sheet ? ` sheet ${a.sheet}` : ""}: số dạng chữ, mã mất số 0, trùng, STT, khoảng trắng`;
     case "excel_what_if":
       return a.mode === "sensitivity" ? `Bảng nhạy cảm của ${a.output_cell || ""} theo ${a.input_cell}${a.input_cell_2 ? ` và ${a.input_cell_2}` : ""}` : `Giải ngược: tìm ${a.input_cell} để ${a.target_cell || ""} = ${a.target_value ?? ""}`;
     case "excel_clean_data":
