@@ -303,10 +303,13 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
 
     // Số dạng chữ
     const numericShare = (nums.length + 0.0001) / cells.length;
+    // Cột mà phần lớn ô là chữ số và có ô viết kiểu số tiền ("120,5", "1.050") thì mọi ô chữ số đều là số dạng chữ (cả "98")
+    const numTexts = texts.filter((x) => numberText(String(x.v)));
+    const amountCol = numTexts.length >= MAJORITY * cells.length && numTexts.some((x) => /\d[.,]\d/.test(String(x.v)));
     const asText = texts.filter((x) => {
       const s = String(x.v);
       if (!numberText(s)) return false;
-      return plainNums.length >= 0.3 * cells.length || /\d[.,]\d|%\s*$|^\s*\(/.test(s);
+      return amountCol || plainNums.length >= 0.3 * cells.length || /\d[.,]\d|%\s*$|^\s*\(/.test(s);
     });
     if (asText.length && !(dates.length && !plainNums.length)) {
       push("number_as_text", c, asText.map((x) => x.a), `${label(c)}: ${asText.length} ô số lưu dạng chữ (${more(asText.map((x) => x.a))}, ví dụ “${String(asText[0].v).slice(0, 20)}”) — SUM, sắp xếp bỏ qua các ô này. Sửa: nút “Chữ số → số” (excel_text_tools text_to_number).`);

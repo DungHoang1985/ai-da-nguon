@@ -1,6 +1,6 @@
 # Bàn giao — AI Đa Nguồn
 
-Cập nhật 3/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa tại chỗ, gạch hoặc xóa mục đã xong. Chi tiết cũ vào `tasks/luu/`, chi tiết đợt vào tệp đợt, bài học vào `docs/bai-hoc.md`.
+Cập nhật 4/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa tại chỗ, gạch hoặc xóa mục đã xong. Chi tiết cũ vào `tasks/luu/`, chi tiết đợt vào tệp đợt, bài học vào `docs/bai-hoc.md`.
 
 - Bản đầy đủ tới 24/11/2026 (mọi quyết định nguyên văn, diễn biến từng đợt): `tasks/luu/HANDOFF-den-2026-11-24.md`; trước đó `tasks/luu/HANDOFF-den-2026-11-17.md`.
 - Bài học (Office.js, WebView2, bài thử, quy trình): `docs/bai-hoc.md`.
@@ -17,10 +17,8 @@ Cập nhật 3/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa t
 | Bản | Ngày | Nội dung | Chi tiết |
 |---|---|---|---|
 | 4.20.0 | 3/12 | Miễn phí: trần 40/50 bước, chặn lặp lệnh ghi; Excel soát bản in, giãn cột theo vùng, chuyển mã giữ Unicode, xóa hàng nêu nội dung | `test/unit/soat-ban-in.test.ts`, `chuyen-ma-nham.test.ts` |
-| 4.19.1 | 2/12 | Sửa lỗi bỏ quên ở nhánh `claude/nhom-4-bao-mat` (`d69e22b`, 27/11): model không nhận ảnh (Cohere, Cerebras) thì gửi lại bước đó không kèm ảnh thay vì hỏng cả lượt | `test/unit/anh-khong-nhan.test.ts` |
-| 4.19.0 | 2/12 | Tiện ích không AI: trang Tiện ích (nút cờ lê), `word_text_tools`, `excel_text_tools` (chuẩn hóa, chính tả, TCVN3, hoa thường, đọc số, ngày NĐ30, chữ → số); trình bày lại văn bản hành chính có sẵn bằng mã (`word_reformat_admin_document`); chặn lỗi ký tự thoát | `tasks/viec-le/tien-ich-khong-ai/` |
 
-Bản 4.13.2 → 4.18.0: cuối `tasks/luu/HANDOFF-den-2026-12-02.md`. Các bản cũ hơn (đợt 0A → 12, bản 3.6 → 4.12.0): bảng "Đã xong" trong `tasks/luu/HANDOFF-den-2026-11-24.md`; mỗi đợt có thư mục `tasks/dot/dot-<N>/`.
+Bản 4.13.2 → 4.19.1: cuối `tasks/luu/HANDOFF-den-2026-12-02.md`. Các bản cũ hơn (đợt 0A → 12, bản 3.6 → 4.12.0): bảng "Đã xong" trong `tasks/luu/HANDOFF-den-2026-11-24.md`; mỗi đợt có thư mục `tasks/dot/dot-<N>/`.
 
 ## 3. Quyết định còn hiệu lực
 
@@ -90,7 +88,10 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
    - So sánh Miễn phí / Trả phí 3/12 (`tien-ich-khong-ai/so-sanh-tra-phi.md`, một lần mỗi bên): Word ngang nhau (10–11 lần gọi AI, bản in đạt). Excel: Sonnet 5.5 11 lần, bản in đạt; Nemotron free 26 lần, số liệu đúng nhưng bản in không đạt.
    - Đã làm ở 4.20.0: add-in Excel bắt các lỗi bản in đó; Nemotron free lần 9 đạt. Còn (model tự chọn, chưa chặn): đổi hoa thường địa chỉ "Xóm/Xã", thêm đầu trang thừa; Word miễn phí giữ "UỶ". Mỗi bản mới chạy một lần, chưa đo dao động. Để sau: tiện ích chữ cho PowerPoint.
 2b. **Tư duy Excel cho model** (3–4/12, `tasks/viec-le/ky-nang-excel-van-phong/do-nguyen-tac.md`): trên 4 bài chưa nhìn nguyên tắc **không hơn** nền (14/20 so 15/20), token +5–7%; đề nghị không phát hành nguyên tắc như hiện tại. Ở nhánh cục bộ `claude/tien-ich-khong-ai` + `claude/do-nguyen-tac-phan-bien`, chưa lên main.
-2c. **Soát nhất quán mở rộng, không AI** (4/12, `tasks/viec-le/soat-nhat-quan-mo-rong/ke-hoach.md`; anh duyệt B1 → B2 → A, hoãn C): **đã làm** ba phép `style`, `bracket`, `abbr` (ngoài mặc định, không đổi enum công cụ), nút "Sửa kiểu số chắc chắn" (`number_style`, chỉ số có đơn vị), ô tích + nút "Đến" trên trang Tiện ích, bước Tự kiểm tra Word. Kiểm thử máy 1.359 đạt, mỗi phép có ca cố ý sai. Word thật (desktop ẩn, 4/12): bước Tự kiểm tra mới đạt; bấm nút trên trang Tiện ích (`kiem-thu/cdp-bai/soat-them-tien-ich.js`) báo đủ 3 loại, "Đến" chọn đúng đoạn, sửa kiểu số ghi có theo dõi, Hoàn tác về như cũ. Tự kiểm tra Word cả bộ: bước "Hợp đồng" trượt (chèn sát bảng, lỗi cũ đã biết) rồi Word ẩn treo, chưa có tổng kết. Nhánh `claude/do-nguyen-tac-phan-bien`, chưa lên main, chưa phát hành. Đối chứng Kutools đã qua ChatGPT + Gemini phản biện (`_luu-cuc-bo/phan-bien/`, ngoài Git).
+2c. **Soát nhất quán mở rộng, không AI** (4/12, `tasks/viec-le/soat-nhat-quan-mo-rong/ke-hoach.md`; anh duyệt B1 → B2 → A, hoãn C): đã làm phép `style`, `bracket`, `abbr` (ngoài mặc định, enum không đổi), nút "Sửa kiểu số chắc chắn", ô tích + nút "Đến" ở trang Tiện ích, bước Tự kiểm tra Word. Word thật (desktop ẩn): đạt cả bài nút (`kiem-thu/cdp-bai/soat-them-tien-ich.js`). Tự kiểm tra Word cả bộ: bước "Hợp đồng · chèn sát bảng" trượt (lỗi cũ) rồi Word ẩn treo.
+2d. **Soát bảng Excel, chỉ đọc** (4/12, học từ Kutools): `excel_check_table` (lõi `src/core/tablecheck.ts`, `src/office/excelCheck.ts`; nhóm Miễn phí `lam_sach_khoa`; nút "Soát lỗi nhập liệu của bảng"): số/ngày dạng chữ, chữ lẫn cột số, mã mất số 0 (CCCD, ĐT), khoảng trắng/ký tự ẩn, dòng trùng, mã trùng, STT, định dạng số lệch, số hiện bị làm tròn, tên viết khác (chỉ báo). Trần Trả phí Excel 31.450. Tác tử soát mã tìm 14 điểm (báo nhầm, chậm 60.000 ô): đã sửa hết, 12 ca mới trượt trên mã cũ (chi tiết: commit `a2ad571`). Excel thật (desktop ẩn): bài nút `soat-bang-tien-ich.js` đạt 7/7 loại, sổ tính không đổi; Tự kiểm tra Excel 49/49 (`kiem-thu/cdp-bai/tu-kiem-tra-chay.js`). Sửa cuối (cột toàn chữ số báo cả "98") chỉ có kiểm thử máy: máy cạn bộ nhớ, không đóng gói lại được.
+
+Cả 2c, 2d ở nhánh `claude/do-nguyen-tac-phan-bien`, chưa lên main, chưa phát hành. Đối chứng Kutools: `_luu-cuc-bo/` (ngoài Git).
 3. **Buổi kiểm bù** khi anh đã nạp tiền hoặc có key: chạy hết nhóm "chưa kiểm được" ở mục 4.
 4. Việc tùy chọn (mục D của `tasks/dot/dot-5/dot-5.md`), anh chọn: tải bản ghi hội thoại, gợi ý gạch chân bấm để chấp nhận trong Word, connectors (MCP), công cụ chạy mã Office.js do AI viết, phím tắt mở khung, đọc một trang web cụ thể, Outlook, Sign in with Poe, hàm `=AI(…)` trong ô Excel. Đã làm: điền mẫu (Đợt 8), bộ nhớ dài hạn (Đợt 12 E).
 

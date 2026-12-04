@@ -238,6 +238,9 @@ describe("Soát bảng Excel — các ca phản biện mã 4/12/2026 (không bá
     assert.deepStrictEqual(only(v, "text_in_numbers"), []);
     assert.deepStrictEqual(only(v, "number_as_text")[0]?.cells, ["B4", "B5", "B6"]);
   });
+  it("cột toàn chữ số có ô kiểu tiền: báo cả ô không dấu phân cách (\"98\" cùng \"120,5\"); cột năm toàn chữ vẫn không báo", () => {
+    assert.deepStrictEqual(only([["Tên", "Diện tích"], ["A", "120,5"], ["B", "98"], ["C", "75,25"], ["D", "210"]], "number_as_text")[0]?.cells, ["B2", "B3", "B4", "B5"]);
+  });
   it("#13 mã loại đất, địa chỉ viết hoa thường khác nhau không báo 'tên viết khác'", () => {
     const v: Grid = [["Loại đất", "Địa chỉ"], ["ONT", "Thôn Đông"], ["ont", "thôn Đông"], ["CLN", "Thôn Tây"], ["Cln", "Thôn Tây"]];
     assert.deepStrictEqual(only(v, "name_variant"), []);
