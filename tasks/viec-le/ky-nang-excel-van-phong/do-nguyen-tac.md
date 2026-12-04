@@ -44,6 +44,23 @@ Tự kiểm tra Excel trên bản cục bộ: 48/48 (`bang-chung/tu-kiem-tra-exc
 | Chi phí tăng ≈30% token, thời gian ≈+45% | Ghi nhận (model miễn phí: chấp nhận được) |
 | Nguyên tắc có thể cản ngoài bộ bài (né Pivot khi người dùng nhờ Pivot, TODAY() cho bảng chốt kỳ, cấm VLOOKUP) | Sửa câu chữ: "người dùng chỉ định cách làm thì theo cách đó", "tự chọn Pivot chỉ khi…", "ngày chốt kỳ dùng ô ngày cố định", VLOOKUP chỉ nêu giới hạn. **Câu sửa này chưa đo lại** |
 
+## Đo thêm trên bài mới chưa nhìn (4/12/2026)
+
+Tác tử khác dựng B7–BA, không xem nguyên tắc; bộ chấm kiểm trong Excel thật (chưa làm thì trượt, lời giải mẫu `loi-giai-3.js` đạt hết). Không chỉnh nguyên tắc theo kết quả. Nemotron free, 5 lượt.
+
+| Bài | Nền 4.20.0 | Nguyên tắc (câu chữ đã sửa) |
+|---|---|---|
+| B7 tiền bồi thường đất | 2/5 | 1/5 |
+| B8 làm sạch danh sách công chứng | 3/5 | 3/5 |
+| B9 yêu cầu rõ PivotTable | 5/5 | 5/5 |
+| BA yêu cầu rõ VLOOKUP | 5/5 | 5/5 |
+| **Tổng** | **15/20** | **14/20** |
+
+- Không thấy cải thiện trên bài mới; chênh 1 lượt là nhiễu.
+- Nguyên tắc **không cản** khi người dùng chỉ định PivotTable hay VLOOKUP (5/5 cả hai).
+- **Nghi bộ chấm B7 khắt khe:** 4/4 lượt trượt của bản nguyên tắc và 2/3 lượt trượt của bản nền chỉ trượt tiêu chí "dòng tổng". Lời AI báo tổng đúng 7.966.520.000 ở I14, nhưng bộ chấm đòi một ô nhãn đúng "Tổng cộng" trên cùng hàng. Chưa xác minh trên sheet; sheet bị dựng lại mỗi lượt. Cần chạy lại B7 có lưu bố cục dòng tổng.
+- Chưa phản biện bằng tác tử khác (hết hạn mức tuần).
+
 ## Còn yếu
 
 - B5 (chia theo tỷ lệ, làm tròn để tổng khớp đúng từng đồng) và B6 (thống kê chéo với chữ bẩn): model miễn phí vẫn hỏng phần lớn lượt.

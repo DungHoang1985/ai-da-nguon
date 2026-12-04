@@ -8,7 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dir = process.argv[2] || join(here, "..", "_luu-cuc-bo", "bo-bai-excel");
 const chon = process.argv[3] ? process.argv[3].split(",") : null;
 const runs = readdirSync(dir)
-  .map((f) => f.match(/^(.+)-(b\d)-(\d+)\.json$/))
+  .map((f) => f.match(/^(.+)-(b[0-9a-z])-(\d+)\.json$/))
   .filter(Boolean)
   .filter((m) => !chon || chon.includes(m[1]))
   .map((m) => ({ nhan: m[1], bai: m[2], lan: +m[3], ...JSON.parse(readFileSync(join(dir, m[0]), "utf8")) }));

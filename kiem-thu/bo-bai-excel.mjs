@@ -19,7 +19,7 @@ const tu = +arg("tu", "1"); // số thứ tự lần đầu (chạy bù thêm l�
 const ra = arg("ra", join(here, "..", "_luu-cuc-bo", "bo-bai-excel")); // có lời AI: ngoài Git
 const model = arg("model", "free");
 const dir = join(here, "cdp-bai", "bo-bai-excel");
-const baiFiles = Object.fromEntries(readdirSync(dir).filter((f) => /^b\d-.*\.js$/.test(f)).map((f) => [f.slice(0, 2), join(dir, f)]));
+const baiFiles = Object.fromEntries(readdirSync(dir).filter((f) => /^b[0-9a-z]-.*\.js$/.test(f)).map((f) => [f.slice(0, 2), join(dir, f)]));
 const bai = (arg("bai", Object.keys(baiFiles).sort().join(","))).split(",");
 mkdirSync(ra, { recursive: true });
 const tmp = join(tmpdir(), `aidn-bo-bai-${process.pid}`);
