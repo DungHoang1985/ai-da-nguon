@@ -29,3 +29,30 @@ describe("Cú pháp các tệp chạy bài thử (kiem-thu/*.mjs)", () => {
     }
   });
 });
+
+// 4/12/2026: lỗi đó lặp lại ở bài thử .js (cdp-bai/doi-chieu-tien-ich.js: "\n" trong biểu thức chính quy thành xuống dòng thật).
+// cdp.mjs ghép cdp-lib.js với bài thành thân một hàm async (có await, return ở ngoài cùng) nên không qua được node --check:
+// biên dịch bằng AsyncFunction, không chạy. Lấy AsyncFunction lúc chạy vì ts-node dịch "async function" của tệp này sang hàm thường.
+const AsyncFunction = new Function("return (async function () {}).constructor")() as new (body: string) => unknown;
+const compileError = (body: string): string | null => {
+  try {
+    new AsyncFunction(body);
+    return null;
+  } catch (e: any) {
+    return String(e?.message || e);
+  }
+};
+
+describe("Cú pháp bài thử trong khung add-in (kiem-thu/cdp-bai/*.js)", () => {
+  const kt = path.join(__dirname, "..", "..", "kiem-thu");
+  const lib = fs.readFileSync(path.join(kt, "cdp-lib.js"), "utf8");
+  const files = fs.readdirSync(path.join(kt, "cdp-bai")).filter((f) => f.endsWith(".js"));
+  it("có tệp để kiểm", () => assert.ok(files.length >= 20, String(files.length)));
+  it("cdp-lib.js ghép với từng bài biên dịch được", () => {
+    const bad = files.map((f) => [f, compileError(lib + "\n" + fs.readFileSync(path.join(kt, "cdp-bai", f), "utf8"))]).filter(([, e]) => e);
+    assert.deepStrictEqual(bad, []);
+  });
+  it("Ca cố ý sai: biểu thức chính quy bị xuống dòng giữa chừng phải trượt", () => {
+    assert.notStrictEqual(compileError(lib + "\nconst x = !/\nBên mua\n/.test(s);\nreturn x;"), null);
+  });
+});
