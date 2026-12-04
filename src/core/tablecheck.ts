@@ -112,13 +112,22 @@ const isFormula = (f: any) => typeof f === "string" && f.startsWith("=");
 const isErrorText = (v: any) => typeof v === "string" && /^#(N\/A|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|NULL!|SPILL!|CALC!|FIELD!|BLOCKED!|CONNECT!|BUSY!|UNKNOWN!|GETTING_DATA)$/.test(v);
 /** Chữ giữ chỗ hay gặp trong cột số: không tính là lỗi */
 const PLACEHOLDER = /^(?:[-–—x×\/.*]+|n\/?a|k|không|khong|ko|chưa có|chua co|trống|không có)$/i;
-const TOTAL_ROW = /^(tong|cong|tong cong|cong don|luy ke|total|sub ?total|grand total)\b/;
+/** Nhãn dòng tổng (đã bỏ dấu): chỉ khi đứng một mình, kèm dấu hai chấm, hoặc kèm số nhóm ("Cộng I", "Tổng cộng:").
+ *  "Công ty CP…", "Tổng công ty…", "Cộng đồng dân cư…" KHÔNG phải dòng tổng (phản biện 4/12 #1). */
+const TOTAL_ROW = /^(?:tong cong|tong so|cong don|luy ke|grand total|sub ?total|total|tong|cong)(?:\s*[:(-].*|\s+(?:[ivxlc]+|[a-d]|\d+|cac|chung|so)\.?)?$/;
 const STT_HEADER = /^(stt|tt|so tt|so thu tu|no\.?)$/;
-/** Tiêu đề cột mã riêng của từng người / căn / hợp đồng: so trùng, giữ số 0 đầu */
-const ID_HEADER = /(cccd|cmnd|can cuoc|chung minh|ho chieu|passport|ma so thue|\bmst\b|ma can|ma ho|ma khach|ma kh\b|ma nv|ma nhan vien|ma hd|so hop dong|so hd\b|\bma\b)/;
-/** Cột mã có thể trùng giữa các dòng (cả nhà một số điện thoại, một thửa nhiều hộ): chỉ giữ số 0 đầu, không so trùng */
-const CODE_HEADER = /(dien thoai|\bsdt\b|\bdt\b|so tai khoan|\bstk\b|so thua|thua dat so|to ban do|so to\b|ma so\b|ma buu)/;
-const ROMAN_OR_LETTER = /^(?:[IVXLC]+|[A-Z]|[a-zđ])[.)]?$/;
+/** Tiêu đề cột mã riêng của từng người / căn: so trùng, giữ số 0 đầu. Bỏ cột "Ngày cấp CCCD", "Nơi cấp CCCD" (phản biện #2) */
+const ID_HEADER = /(cccd|cmnd|can cuoc|chung minh|ho chieu|passport|ma so thue|\bmst\b|ma can|ma khach|ma kh\b|ma nv|ma nhan vien)/;
+const NOT_ID_HEADER = /(ngay|noi cap|\bnoi\b|cap ngay|\bcap\b)/;
+/** Cột mã có thể trùng giữa các dòng (cả nhà một số điện thoại, một hộ nhiều người, một hợp đồng nhiều người mua, một thửa nhiều hộ):
+ *  chỉ giữ số 0 đầu, không so trùng. Không nhận "DT" (thường là diện tích, doanh thu — phản biện #3); "ĐT" có Đ xét ở isPhoneHeader */
+const CODE_HEADER = /(dien thoai|\bsdt\b|so tai khoan|\bstk\b|so thua|thua dat so|to ban do|so to\b|ma so\b|ma buu|ma ho|ma hd|so hop dong|so hd\b|\bma\b)/;
+/** Cột số điện thoại: "Điện thoại", "SĐT", "ĐT" (chữ Đ), không nhận "DT" */
+const isPhoneHeader = (raw: string, folded: string) => /dien thoai|\bsdt\b/.test(folded) || /(^|[^\p{L}])đt([^\p{L}]|$)/u.test(raw.toLowerCase());
+/** Tiêu đề cột tên người (soát tên viết khác nhau chỉ ở các cột này — phản biện #13) */
+const NAME_HEADER = /(ho ten|ho va ten|\bten\b|ben mua|ben ban|chu ho|chu so huu|nguoi|khach hang|dai dien|hoc vien|nhan vien)/;
+/** Chữ hay gặp ở dòng tiêu đề, để phân biệt tiêu đề với dòng dữ liệu toàn chữ */
+const HEADER_WORD = /\b(stt|tt|ho|ten|ngay|so|ma|dia chi|ghi chu|dien tich|gia|tien|tong|loai|noi dung|don vi|thua|can|cccd|cmnd|nam|thang|ty le|trang thai|hang muc|chi tieu|ket qua)\b/;
 const INVISIBLE = /[\u00A0\u2007\u202F\u200B-\u200D\u2060\uFEFF]/;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F]/;
@@ -130,7 +139,18 @@ const isNum = (v: any) => typeof v === "number" && Number.isFinite(v);
 export const nameKey = (s: string): string => retone(String(s).normalize("NFC"), "new").toLowerCase().replace(/\s+/g, " ").trim();
 const tidy = (s: string) => String(s).normalize("NFC").replace(/\s+/g, " ").trim();
 
-/** Dòng tiêu đề trong 5 dòng đầu: dòng đầu tiên có ≥ 2 ô chữ (không phải số), không ô số nào, và có dòng dữ liệu bên dưới */
+/** Chữ trông như số: kiểu Việt, kiểu Anh "1,500.50", phần trăm "5%", số âm kế toán "(1.000)" (phản biện #12) */
+export function numberText(s: string): boolean {
+  const t = String(s).trim().replace(/%$/, "").replace(/^\((.+)\)$/, "$1");
+  return parseCellNumber(t) !== null || parseCellNumber(t, "dot") !== null;
+}
+
+const isWordText = (v: any) => typeof v === "string" && v.trim() !== "" && parseCellNumber(v) === null && dateTextToSerial(v) === null;
+const isYear = (v: any) => (isNum(v) && Number.isInteger(v) && v >= 1900 && v <= 2100) || (typeof v === "string" && /^\s*(19|20)\d\d\s*$/.test(v));
+
+/** Dòng tiêu đề trong 5 dòng đầu: dòng đầu tiên mà mọi ô là chữ (năm như "2024" cũng được khi có ô chữ — phản biện #7), có ≥ 2 ô.
+ *  Không có chữ quen của tiêu đề (Họ tên, Ngày, Số…) thì dòng đó không được trùng giá trị với dòng bên dưới cùng cột — bảng không tiêu đề,
+ *  toàn chữ, không bị nuốt dòng đầu (phản biện #10). */
 function findHeader(values: any[][], hasHeaders?: boolean): number {
   if (hasHeaders === false) return -1;
   const width = Math.max(0, ...values.map((r) => r.length));
@@ -138,11 +158,40 @@ function findHeader(values: any[][], hasHeaders?: boolean): number {
     const row = values[r] || [];
     const filled = row.filter((v) => !isEmpty(v));
     if (!filled.length) continue;
-    const textual = filled.every((v) => typeof v === "string" && parseCellNumber(v) === null && dateTextToSerial(v) === null);
-    if (textual && filled.length >= Math.min(2, width)) return r;
+    const words = filled.filter(isWordText);
+    const textual = words.length >= 1 && filled.every((v) => isWordText(v) || isYear(v));
     if (!textual) break;
+    if (filled.length < Math.min(2, width)) continue; // dòng tên bảng
+    if (hasHeaders) return r;
+    const known = words.some((v) => HEADER_WORD.test(foldVi(v)));
+    const repeats = values.slice(r + 1, r + 30).some((b) => row.some((v, c) => !isEmpty(v) && tidyKey(b?.[c]) === tidyKey(v)));
+    if (known || !repeats) return r;
+    break;
   }
   return hasHeaders ? 0 : -1;
+}
+const tidyKey = (v: any) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().toLowerCase() : String(v ?? ""));
+
+/** Các dòng tiêu đề phụ ngay dưới tiêu đề (phản biện #6): dòng tiêu đề hai tầng (ô trộn phía trên để trống, dòng dưới toàn chữ),
+ *  dòng đánh số cột "(1) (2) (3)" hay "1 2 3 4" của biểu mẫu. Trả chỉ số dòng dữ liệu đầu tiên. */
+function headerEnd(values: any[][], header: number): number {
+  let r = header + 1;
+  for (let k = 0; k < 3 && r < values.length; k++, r++) {
+    const row = values[r] || [];
+    const idx = row.map((v, c) => (isEmpty(v) ? -1 : c)).filter((c) => c >= 0);
+    if (!idx.length) break;
+    const nums = idx.map((c) => {
+      const v = row[c];
+      const m = typeof v === "string" ? /^\s*\(?\s*(\d{1,2})\s*\)?\s*$/.exec(v) : null;
+      return isNum(v) && Number.isInteger(v) ? v : m ? Number(m[1]) : NaN;
+    });
+    const numbering = idx.length >= 3 && nums.every((n, i) => n === nums[0] + i);
+    const above = values[r - 1] || [];
+    // Tiêu đề hai tầng: dòng toàn chữ nằm dưới ô trống của dòng trên (phần ô trộn "Diện tích" trải ngang)
+    const subHeader = idx.every((c) => isWordText(row[c])) && idx.some((c) => isEmpty(above[c]));
+    if (!(numbering || subHeader)) break;
+  }
+  return r;
 }
 
 export function checkTable(input: TableCheckInput): TableCheckResult {
@@ -156,13 +205,25 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
   const label = (c: number) => `cột ${colLetters(input.origin.col + c)}${names[c] ? ` “${names[c].slice(0, 40)}”` : ""}`;
   const folded = names.map(foldVi);
 
-  // Dòng dữ liệu: sau tiêu đề, bỏ dòng trống và dòng tổng
+  const start = header >= 0 ? headerEnd(V, header) : 0;
+
+  // Dòng dữ liệu: sau tiêu đề, bỏ dòng trống và dòng tổng. Dòng tổng: ô chữ ĐẦU TIÊN của dòng (trong 3 cột đầu) là nhãn tổng
+  // và cột đầu không phải số thứ tự (phản biện #1). breaks = dòng ngắt nhóm, cho STT được đánh lại từ 1 (phản biện #5).
   const dataRows: number[] = [];
-  for (let r = header + 1; r < V.length; r++) {
+  const breaks = new Set<number>();
+  for (let r = start; r < V.length; r++) {
     const row = V[r] || [];
-    if (row.every(isEmpty)) continue;
-    const isTotal = row.some((v, c) => typeof v === "string" && !isFormula(F[r]?.[c]) && TOTAL_ROW.test(foldVi(v)));
-    if (isTotal) continue;
+    if (row.every(isEmpty)) {
+      breaks.add(r);
+      continue;
+    }
+    const first = row.findIndex((v) => !isEmpty(v));
+    const firstText = row.findIndex((v, c) => typeof v === "string" && v.trim() !== "" && !isFormula(F[r]?.[c]));
+    const sttLike = isNum(row[0]) || (typeof row[0] === "string" && /^\s*\d+\s*$/.test(row[0]));
+    if (firstText >= 0 && firstText <= first + 2 && firstText < 3 && !sttLike && TOTAL_ROW.test(foldVi(row[firstText]))) {
+      breaks.add(r);
+      continue;
+    }
     dataRows.push(r);
   }
 
@@ -178,10 +239,10 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
   const codeCols = new Set<number>();
   for (let c = 0; c < width; c++) {
     if (STT_HEADER.test(folded[c])) sttCols.add(c);
-    else if (folded[c] && ID_HEADER.test(folded[c])) {
+    else if (folded[c] && ID_HEADER.test(folded[c]) && !NOT_ID_HEADER.test(folded[c])) {
       codeCols.add(c);
       if (!input.keyColumns) idCols.add(c);
-    } else if (folded[c] && CODE_HEADER.test(folded[c])) codeCols.add(c);
+    } else if (folded[c] && !NOT_ID_HEADER.test(folded[c]) && (CODE_HEADER.test(folded[c]) || isPhoneHeader(names[c], folded[c]))) codeCols.add(c);
   }
   // Không có tiêu đề: cột đầu là STT khi ≥ 80% ô là số nguyên và ô đầu là 1
   if (header < 0 && width > 1 && dataRows.length >= 3) {
@@ -224,7 +285,7 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
     if (isId || zeroTexts.length >= 3) {
       // Số điện thoại Việt Nam luôn bắt đầu bằng 0: ô số trong cột điện thoại là đã mất số 0. CCCD 12 chữ số bắt đầu "0xx" → còn 10–11 chữ số
       // (CMND cũ 9 chữ số là đúng, không báo).
-      const phone = /dien thoai|\bsdt\b|\bdt\b/.test(folded[c]);
+      const phone = isPhoneHeader(names[c], folded[c]);
       const len = /cccd|can cuoc/.test(folded[c]) ? 12 : mode(zeroTexts.map((x) => String(x.v).trim().length).concat(texts.filter((x) => /^\d{6,}$/.test(String(x.v).trim())).map((x) => String(x.v).trim().length)));
       const short = (n: number) => (phone ? n >= 1e7 : !!len && String(n).length < len && String(n).length >= len - 2);
       const lost = nums.filter((x) => Number.isInteger(x.v) && x.v > 0 && !isDateNumberFormat(x.nf) && (short(x.v) || x.v >= 1e15));
@@ -244,9 +305,8 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
     const numericShare = (nums.length + 0.0001) / cells.length;
     const asText = texts.filter((x) => {
       const s = String(x.v);
-      const p = parseCellNumber(s);
-      if (!p) return false;
-      return plainNums.length >= 0.3 * cells.length || /\d[.,]\d/.test(s);
+      if (!numberText(s)) return false;
+      return plainNums.length >= 0.3 * cells.length || /\d[.,]\d|%\s*$|^\s*\(/.test(s);
     });
     if (asText.length && !(dates.length && !plainNums.length)) {
       push("number_as_text", c, asText.map((x) => x.a), `${label(c)}: ${asText.length} ô số lưu dạng chữ (${more(asText.map((x) => x.a))}, ví dụ “${String(asText[0].v).slice(0, 20)}”) — SUM, sắp xếp bỏ qua các ô này. Sửa: nút “Chữ số → số” (excel_text_tools text_to_number).`);
@@ -254,7 +314,7 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
 
     // Chữ lẫn trong cột số
     if (plainNums.length >= 3 && plainNums.length / cells.length >= MAJORITY) {
-      const odd = texts.filter((x) => !parseCellNumber(String(x.v)) && dateTextToSerial(x.v) === null && !PLACEHOLDER.test(String(x.v).trim()));
+      const odd = texts.filter((x) => !numberText(String(x.v)) && dateTextToSerial(x.v) === null && !PLACEHOLDER.test(String(x.v).trim()));
       push("text_in_numbers", c, odd.map((x) => x.a), `${label(c)} là cột số nhưng có ${odd.length} ô chữ (${more(odd.map((x) => x.a))}, ví dụ “${String(odd[0]?.v ?? "").slice(0, 25)}”) — SUM bỏ qua. Xem lại: tách chữ sang cột Ghi chú, ô số chỉ để số.`);
     }
 
@@ -269,7 +329,9 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
       const groups = new Map<string, string[]>();
       for (const x of plainNums) {
         const k = x.nf || "General";
-        groups.set(k, [...(groups.get(k) || []), x.a]);
+        const g = groups.get(k);
+        if (g) g.push(x.a);
+        else groups.set(k, [x.a]); // không chép lại mảng mỗi lần thêm (phản biện #11: 60.000 ô mất 9,7 giây)
       }
       if (groups.size > 1) {
         const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
@@ -292,11 +354,12 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
     push("rounded_display", c, rounded.map((x) => x.a), `${label(c)}: ${rounded.length} ô số gõ tay hiện bị làm tròn (${more(rounded.map((x) => x.a))}, ví dụ giá trị ${rounded[0]?.v} hiện ít chữ số lẻ hơn) — bản in khác số thật. Sửa: tăng số chữ số thập phân của định dạng.`);
 
     // Cùng một tên viết khác nhau (cột chữ)
-    if (texts.length >= 2 && texts.length / cells.length >= MAJORITY && numericShare < 0.3) {
+    // Chỉ cột tên người (theo tiêu đề) hoặc bảng không tiêu đề; bỏ mã ngắn ≤ 4 ký tự như "ONT/ont" (phản biện #13)
+    if ((!names[c] || NAME_HEADER.test(folded[c])) && texts.length >= 2 && texts.length / cells.length >= MAJORITY && numericShare < 0.3) {
       const groups = new Map<string, { raw: Map<string, string>; cells: string[] }>();
       for (const x of texts) {
         const s = String(x.v);
-        if (!/\p{L}/u.test(s)) continue;
+        if (!/\p{L}/u.test(s) || tidy(s).length <= 4) continue;
         const k = nameKey(s);
         const g = groups.get(k) || { raw: new Map(), cells: [] };
         const t = tidy(s);
@@ -318,19 +381,27 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
     const notes: string[] = [];
     let prev: number | null = null;
     let afterMarker = true;
-    for (const r of dataRows) {
+    for (let r = start; r < V.length; r++) {
+      if (breaks.has(r)) {
+        afterMarker = true;
+        continue;
+      }
       const v = V[r]?.[c];
-      if (isEmpty(v)) continue;
+      if (isEmpty(v)) {
+        // STT trống ở dòng chỉ có chữ (tiêu đề nhóm "I. Đất ở" nằm ở cột khác) → ngắt nhóm; dòng nối của ô trộn (có số) thì không
+        if ((V[r] || []).every((x) => isEmpty(x) || isWordText(x))) afterMarker = true;
+        continue;
+      }
       const n = isNum(v) ? v : typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN;
       if (!Number.isInteger(n)) {
-        if (typeof v === "string" && ROMAN_OR_LETTER.test(v.trim())) afterMarker = true;
+        afterMarker = true; // dòng nhóm "I", "A", "Phần B", "1.1"… cho đánh lại từ 1
         continue;
       }
       if (prev !== null) {
-        if (n === prev) notes.push(`${at(r, c)}: số ${n} lặp lại`);
-        else if (n === 1 && afterMarker) {
-          /* đánh lại từ 1 sau dòng nhóm (I, II, A, B): đúng */
-        } else if (n > prev + 1) notes.push(`${at(r, c)}: nhảy từ ${prev} lên ${n} (thiếu ${prev + 1 === n - 1 ? prev + 1 : `${prev + 1}–${n - 1}`})`);
+        if (n === 1 && afterMarker) {
+          /* đánh lại từ 1 sau dòng nhóm, dòng cộng nhóm, dòng trống: đúng (xét trước "lặp lại" — phản biện #4) */
+        } else if (n === prev) notes.push(`${at(r, c)}: số ${n} lặp lại`);
+        else if (n > prev + 1) notes.push(`${at(r, c)}: nhảy từ ${prev} lên ${n} (thiếu ${prev + 1 === n - 1 ? prev + 1 : `${prev + 1}–${n - 1}`})`);
         else if (n < prev) notes.push(`${at(r, c)}: lùi từ ${prev} về ${n}`);
         if (notes.length > bad.length) bad.push(at(r, c));
       }
@@ -351,9 +422,19 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
   const rowCols = Array.from({ length: width }, (_, c) => c).filter((c) => !sttCols.has(c));
   const seen = new Map<string, number>();
   const dupRows: { r: number; first: number }[] = [];
+  // Phản biện #8: dòng nối của ô trộn (ô đầu để trống, ví dụ dòng loại đất thứ hai của cùng một hộ) không so trùng;
+  // cùng nội dung ở hai nhóm khác nhau (I, II) không phải trùng.
+  let section = 0;
+  const sectionOf = new Map<number, number>();
+  for (let r = start; r < V.length; r++) {
+    const sv = sttCols.size ? V[r]?.[[...sttCols][0]] : undefined;
+    if (breaks.has(r) || (typeof sv === "string" && sv.trim() && !/^\s*\d+\s*$/.test(sv)) || (isNum(sv) && !Number.isInteger(sv))) section++;
+    sectionOf.set(r, section);
+  }
   for (const r of dataRows) {
     if (rowCols.filter((c) => !isEmpty(V[r]?.[c])).length < 2) continue;
-    const k = keyOf(r, rowCols);
+    if (isEmpty(V[r]?.[rowCols[0]])) continue;
+    const k = `${sectionOf.get(r)}\u0001${keyOf(r, rowCols)}`;
     if (seen.has(k)) dupRows.push({ r, first: seen.get(k)! });
     else seen.set(k, r);
   }
@@ -371,8 +452,9 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
     for (const r of dataRows) {
       const v = V[r]?.[c];
       if (isEmpty(v) || isErrorText(v) || dupRowSet.has(r)) continue;
+      if (typeof v === "string" && PLACEHOLDER.test(v.trim())) continue; // xét trước khi bỏ dấu cách: "Chưa có" (phản biện #9)
       const k = typeof v === "string" ? v.replace(/\s+/g, "").toLowerCase() : String(v);
-      if (!k || PLACEHOLDER.test(k)) continue;
+      if (!k) continue;
       if (seenK.has(k)) hits.push({ r, first: seenK.get(k)!, v: String(v) });
       else seenK.set(k, r);
     }

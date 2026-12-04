@@ -150,3 +150,96 @@ describe("Soát bảng Excel — lỗi cài sẵn phải bắt", () => {
     assert.ok(/số dạng chữ: 1/.test(tableBrief(r.counts)) && /khoảng trắng, ký tự ẩn: 1/.test(tableBrief(r.counts)), tableBrief(r.counts));
   });
 });
+
+describe("Soát bảng Excel — các ca phản biện mã 4/12/2026 (không báo nhầm, không bỏ sót)", () => {
+  it("#1 dòng có tên công ty / Tổng công ty / Cộng đồng không bị bỏ như dòng tổng; 'Cộng I' và 'Tổng cộng:' vẫn bỏ", () => {
+    const v: Grid = [
+      ["STT", "Bên mua", "Mã căn", "Giá"],
+      [1, "Nguyễn Văn A", "A-01", 100],
+      [2, "Công ty CP ABC", "A-02", 200],
+      [3, "Tổng công ty XYZ", "A-01", "5 tỷ"],
+      [4, "Cộng đồng dân cư thôn 1", "A-04", 400],
+      [5, "Lê B", "A-05", 500],
+      ["", "Cộng I", "", 1200],
+      ["", "Tổng cộng:", "", 1200],
+    ];
+    const r = run(v);
+    assert.strictEqual(r.rows, 5);
+    const k = r.issues.map((i) => i.kind);
+    assert.ok(k.includes("duplicate_key") && k.includes("text_in_numbers") && !k.includes("stt"), JSON.stringify(r.issues));
+  });
+  it("#2 'Ngày cấp CCCD', 'Nơi cấp CCCD', 'Mã loại đất', 'Mã hộ', 'Số hợp đồng' không so trùng", () => {
+    const v: Grid = [
+      ["Họ tên", "Số CCCD", "Ngày cấp CCCD", "Nơi cấp CCCD", "Mã loại đất", "Mã hộ", "Số hợp đồng"],
+      ["A", "001085000001", 45000, "Cục CS QLHC về TTXH", "ONT", "H01", "01/2026/HĐMB"],
+      ["B", "001085000002", 45000, "Cục CS QLHC về TTXH", "ONT", "H01", "01/2026/HĐMB"],
+      ["C", "001085000003", 45001, "Cục CS QLHC về TTXH", "CLN", "H02", "02/2026/HĐMB"],
+    ];
+    assert.deepStrictEqual(kinds(v), []);
+  });
+  it("#3 cột 'DT' là diện tích: không coi là điện thoại, vẫn soát số; cột 'ĐT' (có Đ) là điện thoại", () => {
+    const v: Grid = [["Tên", "DT (m2)", "ĐT"], ["A", 150000000, "0912000001"], ["B", "1.500.000", 912000002], ["C", 230000000, "0912000003"], ["D", 120, "0912000004"]];
+    const k = kinds(v);
+    assert.ok(!only(v, "lost_leading_zero").some((i) => i.column === "B") && k.includes("number_as_text"), JSON.stringify(run(v).issues));
+    assert.deepStrictEqual(only(v, "lost_leading_zero").map((i) => i.cells), [["C3"]]);
+  });
+  it("#4 #5 STT đánh lại từ 1 sau dòng nhóm, nhóm ở cột khác, 'Phần B', dòng 'Cộng I'", () => {
+    const a: Grid = [["STT", "Hạng mục", "Tiền"], ["I", "Đất", ""], [1, "x", 1], ["II", "Nhà", ""], [1, "y", 2]];
+    const b: Grid = [["STT", "Hạng mục", "Tiền"], ["", "I. Đất ở", ""], [1, "x", 1], [2, "y", 2], ["", "II. Nhà", ""], [1, "z", 3]];
+    const c: Grid = [["STT", "Hạng mục", "Tiền"], ["Phần A", "Đất", ""], [1, "x", 1], [2, "y", 2], ["Phần B", "Nhà", ""], [1, "z", 3]];
+    const d: Grid = [["STT", "Hạng mục", "Tiền"], [1, "x", 1], [2, "y", 2], ["", "Cộng I", 3], [1, "z", 3], [2, "w", 4]];
+    for (const g of [a, b, c, d]) assert.deepStrictEqual(only(g, "stt"), [], JSON.stringify(g));
+  });
+  it("#6 tiêu đề hai tầng và dòng đánh số cột (1)(2)(3) / 1 2 3 4 không bị coi là dữ liệu", () => {
+    const two: Grid = [["Họ tên", "Thửa", "Diện tích", ""], ["", "", "Đất ở", "Đất NN"], ["A", "12", 100, 200], ["B", "13", 150, 250], ["C", "14", 120, 220]];
+    const r2 = run(two);
+    assert.ok(!r2.issues.length && r2.rows === 3, JSON.stringify(r2.issues));
+    const num: Grid = [["STT", "Họ tên", "Diện tích", "Tiền"], ["(1)", "(2)", "(3)", "(4)"], [1, "A", 100, 10], [2, "B", 120, 12], [3, "C", 130, 13]];
+    const num2: Grid = [["STT", "Họ tên", "Diện tích", "Tiền"], [1, 2, 3, 4], [1, "A", 100, 10], [2, "B", 120, 12], [3, "C", 130, 13]];
+    assert.deepStrictEqual(kinds(num), []);
+    assert.deepStrictEqual(kinds(num2), []);
+  });
+  it("#7 tiêu đề có cột năm (2023, 2024) vẫn nhận là tiêu đề", () => {
+    const v: Grid = [["Họ tên", "Năm 2023", 2024], ["A", 1, 2], ["B", 3, 4], ["C", 5, 6]];
+    const r = run(v);
+    assert.ok(r.headerRow === 0 && !r.issues.length, JSON.stringify(r));
+  });
+  it("#8 dòng nối của ô trộn và cùng hạng mục ở hai nhóm không báo trùng; trùng thật vẫn báo", () => {
+    const v: Grid = [
+      ["STT", "Họ tên", "Loại đất", "Diện tích"],
+      [1, "A", "ONT", 100],
+      ["", "", "CLN", 50],
+      [2, "B", "ONT", 120],
+      ["", "", "CLN", 50],
+    ];
+    assert.deepStrictEqual(only(v, "duplicate_row"), []);
+    const s: Grid = [["STT", "Hạng mục", "Tiền"], ["I", "Nhà A", ""], [1, "Cây xoài", 5], ["II", "Nhà B", ""], [1, "Cây xoài", 5]];
+    assert.deepStrictEqual(only(s, "duplicate_row"), []);
+    const t: Grid = [["STT", "Hạng mục", "Tiền"], [1, "Cây xoài", 5], [2, "Cây mít", 6], [3, "Cây xoài", 5]];
+    assert.strictEqual(only(t, "duplicate_row").length, 1);
+  });
+  it("#9 'Chưa có' trong cột CCCD không là mã trùng", () => {
+    assert.deepStrictEqual(only([["Họ tên", "Số CCCD"], ["A", "Chưa có"], ["B", "chưa có"], ["C", "001085000001"]], "duplicate_key"), []);
+  });
+  it("#10 bảng không tiêu đề, toàn chữ: dòng đầu không bị nuốt làm tiêu đề", () => {
+    const v: Grid = [["Nguyễn Văn A", "Hà Nội", "Kinh"], ["Lê Văn B", "Hà Nội", "Kinh"], ["Nguyễn Văn A", "Hà Nội", "Kinh"]];
+    const r = run(v);
+    assert.ok(r.headerRow === -1 && only(v, "duplicate_row").length === 1, JSON.stringify(r));
+  });
+  it("#11 60.000 ô một cột chạy dưới 1,5 giây", () => {
+    const v: Grid = [["Tiền"], ...Array.from({ length: 60000 }, (_, k) => [1000 + k])];
+    const nf: Grid = v.map((_, i) => [i % 7 === 0 ? "General" : "#,##0"]);
+    const t0 = Date.now();
+    run(v, { formats: nf });
+    assert.ok(Date.now() - t0 < 1500, `${Date.now() - t0} ms`);
+  });
+  it("#12 '5%', '(1.000)', '1,500.50' trong cột số là số dạng chữ, không phải chữ lẫn", () => {
+    const v: Grid = [["Tên", "Giá trị"], ["A", 1], ["B", 2], ["C", "5%"], ["D", "(1.000)"], ["E", "1,500.50"], ["F", 6], ["G", 7], ["H", 8], ["I", 9], ["J", 10], ["K", 11]];
+    assert.deepStrictEqual(only(v, "text_in_numbers"), []);
+    assert.deepStrictEqual(only(v, "number_as_text")[0]?.cells, ["B4", "B5", "B6"]);
+  });
+  it("#13 mã loại đất, địa chỉ viết hoa thường khác nhau không báo 'tên viết khác'", () => {
+    const v: Grid = [["Loại đất", "Địa chỉ"], ["ONT", "Thôn Đông"], ["ont", "thôn Đông"], ["CLN", "Thôn Tây"], ["Cln", "Thôn Tây"]];
+    assert.deepStrictEqual(only(v, "name_variant"), []);
+  });
+});
