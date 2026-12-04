@@ -66,6 +66,20 @@ Câu hỏi đo trên Word thật (desktop ẩn, tệp `aidn-thu-listnum.docx` đ
 4. Chuẩn so: PDF xuất ở chế độ **bản cuối** (không hiện sửa đổi).
 5. Luật cần cho tự tính (nếu làm): LISTNUM `\s n` = đặt số bắt đầu tại trường đó là n; nhiều LISTNUM không `\l` trong một đoạn → mỗi trường sau xuống một cấp; LISTNUM không tên trong đoạn đã đánh số dùng danh sách của đoạn, không có thì NumberDefault; kiểu hiện của NumberDefault "1)" "a)" "i)", LegalDefault "1." "1.1.", OutlineDefault; danh sách tên riêng trong `numbering.xml`. AUTONUM/AUTONUMLGL/AUTONUMOUT: `\s` là **ký tự phân cách**, AUTONUMLGL có `\e`.
 
+### Kết quả thăm dò D (4/12/2026, Word thật trên desktop ẩn, khung add-in 4.20.0; bằng chứng `bang-chung/listnum-*`)
+
+| Câu hỏi | Kết quả |
+|---|---|
+| `body.getOoxml()` trả gì | Chuỗi **Flat OPC** (`<pkg:package>`), 59 KB, 97 ms; có mã trường (`instrText`, `fldSimple`), có `numbering.xml`, `styles.xml`; **không có kết quả đã tính** (0 `separate`). jszip không cần |
+| Word có ghi số vào tệp khi lưu | **Không** (lưu bằng `document.save()` rồi mở tệp: 0 kết quả trường) |
+| `field.result` | Rỗng với mọi LISTNUM / AUTONUM (như 1A) |
+| `paragraph.fields` (WordApi 1.4) | Đọc **mã và loại trường của mọi đoạn trong một lần sync, 30 ms** → không cần `getOoxml` để biết đoạn nào có trường gì |
+| `listFormat.listString` (WordApiDesktop 1.3) | Đúng 9/9 đoạn LISTNUM so bản in ("1.", "1.1.", "1.2.", "2.", "2.1.", "5)", "6)", "7)"); đoạn có **hai** LISTNUM chỉ trả số của trường đầu ("b)", thiếu "c)") |
+| AUTONUM / AUTONUMLGL / AUTONUMOUT | Không API nào đọc được. Bản in: AUTONUM "1." "2." (đoạn thường xen giữa không đếm) "3."; AUTONUMLGL "1." / "1.1." theo cấp tiêu đề; AUTONUMOUT "1." |
+| Bất ngờ | Bộ đếm LISTNUM **dùng chung giữa các tên danh sách**: LISTNUM NumberDefault cấp 2 ngay sau "2.1." (LegalDefault) hiện "b)" "c)", không phải "a)" "b)". Tự tính theo tên danh sách sẽ sai ca này |
+
+**Kết luận D:** đọc được bằng cách khác, đơn giản hơn đề xuất gốc. LISTNUM: dùng `listFormat` (đã có sẵn đường đọc, chỉ cần nối vào mục lục điều khoản; Word web không có). AUTONUM: `paragraph.fields` biết đoạn nào có AUTONUM, tự đếm theo thứ tự đoạn (luật đơn giản, khớp bản in); AUTONUMLGL/OUT theo cấp tiêu đề. **Không dùng `getOoxml` + jszip.** Việc còn lại nhỏ (≈ nửa ngày) nhưng giá trị thấp → chỉ làm khi gặp văn bản thật có các trường này.
+
 ## Tiêu chí nghiệm thu
 
 | Tiêu chí | Cách kiểm |
@@ -85,7 +99,7 @@ Câu hỏi đo trên Word thật (desktop ẩn, tệp `aidn-thu-listnum.docx` đ
 1. B1 ngoặc (nhỏ, giá trị rõ) → B2 viết tắt.
 2. A kiểu viết số (lớn nhất).
 3. C sửa / hoàn tác từng điểm + giao diện trang Tiện ích.
-4. D thăm dò 1 giờ (khi Office rảnh); `fieldnum.ts` chỉ khi có văn bản thật cần.
+4. D: đã thăm dò (kết quả trên); nối `listFormat` + đếm AUTONUM chỉ khi có văn bản thật cần.
 5. Phát hành gộp một lần (quyết định 26/11).
 
 ## Phản biện (tác tử khác, 25 điểm) — đã đưa vào kế hoạch

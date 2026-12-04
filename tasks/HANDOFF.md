@@ -67,7 +67,7 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 
 ### Giới hạn đã biết, chưa định sửa
 
-- Word: không đọc số trường LISTNUM / AUTONUM; điều cuối kéo tới hết văn bản; chưa bấm được theo "Điều 5.3"; so sánh phiên bản để lại tài liệu ẩn tới khi thoát Word; cửa sổ Word thu nhỏ thì không chèn được nhận xét.
+- Word: số trường LISTNUM đọc được bằng `listFormat` (chưa nối vào mục lục; đoạn có hai LISTNUM chỉ ra số đầu), AUTONUM tự đếm được qua `paragraph.fields` (chưa làm) — thăm dò 4/12 ở `tasks/viec-le/soat-nhat-quan-mo-rong/`; điều cuối kéo tới hết văn bản; chưa bấm được theo "Điều 5.3"; so sánh phiên bản để lại tài liệu ẩn tới khi thoát Word; cửa sổ Word thu nhỏ thì không chèn được nhận xét.
 - PowerPoint: lần chèn biểu đồ đầu trên bài mới để lại một bố cục thừa; không có API ghi chú diễn giả, số liệu biểu đồ.
 - OpenRouter: không thu hồi được khóa, mỗi lần đăng nhập cấp thêm một khóa; sau Đăng xuất rồi đăng nhập lại, nguồn đang chọn không tự quay về OpenRouter.
 - Nguồn có danh sách model cố định (MiniMax, Kimi…): key chỉ được kiểm ở lượt gọi đầu.
@@ -90,6 +90,7 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
    - So sánh Miễn phí / Trả phí 3/12 (`tien-ich-khong-ai/so-sanh-tra-phi.md`, một lần mỗi bên): Word ngang nhau (10–11 lần gọi AI, bản in đạt). Excel: Sonnet 5.5 11 lần, bản in đạt; Nemotron free 26 lần, số liệu đúng nhưng bản in không đạt.
    - Đã làm ở 4.20.0: add-in Excel bắt các lỗi bản in đó; Nemotron free lần 9 đạt. Còn (model tự chọn, chưa chặn): đổi hoa thường địa chỉ "Xóm/Xã", thêm đầu trang thừa; Word miễn phí giữ "UỶ". Mỗi bản mới chạy một lần, chưa đo dao động. Để sau: tiện ích chữ cho PowerPoint.
 2b. **Tư duy Excel cho model** (3–4/12, `tasks/viec-le/ky-nang-excel-van-phong/do-nguyen-tac.md`): anh chốt add-in chỉ tìm lỗi và chuẩn hóa (Q1–Q6, dự toán: bỏ). Nguyên tắc 7 bước + soát lỗi trong `CORE_GUIDES.Excel`, phép kiểm dòng tổng lệch cột, bộ bài cố định 10 bài. Trên 4 bài mới chưa nhìn: nền 15/20, nguyên tắc 14/20 — **không hơn**, token +5–7% mỗi lần gọi (đã phản biện). Nằm ở nhánh cục bộ `claude/tien-ich-khong-ai` + `claude/do-nguyen-tac-phan-bien`, chưa lên main. Đề nghị không phát hành nguyên tắc như hiện tại; trước lần đo sau: runner lưu sheet mỗi lượt, chốt lại bộ chấm B7/B8, chạy xen kẽ hai bản.
+2c. **Soát nhất quán mở rộng, không AI** (4/12, `tasks/viec-le/soat-nhat-quan-mo-rong/ke-hoach.md`, đã phản biện 25 điểm, **chờ anh duyệt**): kiểu viết số chiếm đa số, ngoặc mở quên đóng, viết tắt chưa giải nghĩa, sửa / hoàn tác từng điểm không trượt. Ý tưởng từ nghiên cứu Kutools của Antigravity (`_luu-cuc-bo/antigravity-nghien-cuu/`, ngoài Git).
 3. **Buổi kiểm bù** khi anh đã nạp tiền hoặc có key: chạy hết nhóm "chưa kiểm được" ở mục 4.
 4. Việc tùy chọn (mục D của `tasks/dot/dot-5/dot-5.md`), anh chọn: tải bản ghi hội thoại, gợi ý gạch chân bấm để chấp nhận trong Word, connectors (MCP), công cụ chạy mã Office.js do AI viết, phím tắt mở khung, đọc một trang web cụ thể, Outlook, Sign in with Poe, hàm `=AI(…)` trong ô Excel. Đã làm: điền mẫu (Đợt 8), bộ nhớ dài hạn (Đợt 12 E).
 

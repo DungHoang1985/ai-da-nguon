@@ -1,0 +1,136 @@
+{
+ "ooxml": {
+  "ms": 97,
+  "len": 59077,
+  "head": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<?mso-application progid=\"Word.Document\"?>\r\n<pkg:package xmlns:",
+  "laFlatOpc": true,
+  "instr": [
+   " LISTNUM LegalDefault \\l 1 ",
+   " LISTNUM LegalDefault \\l 2 ",
+   " LISTNUM LegalDefault \\l 2 ",
+   " LISTNUM LegalDefault \\l 1 ",
+   " LISTNUM LegalDefault \\l 2 ",
+   " LISTNUM NumberDefault \\l 2 ",
+   " LISTNUM NumberDefault \\l 2 ",
+   " LISTNUM NumberDefault \\l 1 \\s 5 ",
+   " LISTNUM \\l 1 ",
+   " AUTONUM ",
+   " AUTONUM ",
+   " AUTONUM ",
+   " AUTONUMLGL ",
+   " AUTONUMLGL ",
+   " AUTONUMOUT "
+  ],
+  "fldSimple": [
+   "<w:fldSimple w:instr=\" LISTNUM NumberDefault \\l 1 \"/>"
+  ],
+  "separate": 0,
+  "coNumbering": true,
+  "coStyles": true
+ },
+ "rows": [
+  {
+   "i": 0,
+   "text": "THĂM DÒ TRƯỜNG ĐÁNH SỐ (AIDN)",
+   "lf": "\"\" lvl1 val0 ListNoNumbering"
+  },
+  {
+   "i": 1,
+   "text": "Điều  Phạm vi công việc",
+   "lf": "\"1.\" lvl1 val0 ListListNumOnly"
+  },
+  {
+   "i": 2,
+   "text": " Khoản thứ nhất của điều một",
+   "lf": "\"1.1.\" lvl1 val0 ListListNumOnly"
+  },
+  {
+   "i": 3,
+   "text": " Khoản thứ hai của điều một",
+   "lf": "\"1.2.\" lvl1 val0 ListListNumOnly"
+  },
+  {
+   "i": 4,
+   "text": "Điều  Giá và thanh toán",
+   "lf": "\"2.\" lvl1 val0 ListListNumOnly"
+  },
+  {
+   "i": 5,
+   "text": " Khoản thứ nhất của điều hai",
+   "lf": "\"2.1.\" lvl1 val0 ListListNumOnly"
+  },
+  {
+   "i": 6,
+   "text": "Bên B có nghĩa vụ:  giao hàng;  bảo hành.",
+   "lf": "\"b)\" lvl1 val0 ListListNumOnly"
+  },
+  {
+   "i": 7,
+   "text": " Bắt đầu từ năm",
+   "lf": "\"5)\" lvl1 val0 ListListNumOnly"
+  },
+  {
+   "i": 8,
+   "text": " Không ghi tên danh sách",
+   "lf": "\"6)\" lvl1 val0 ListListNumOnly"
+  },
+  {
+   "i": 9,
+   "text": " Trường dạng fldSimple",
+   "lf": "\"7)\" lvl1 val0 ListListNumOnly"
+  },
+  {
+   "i": 10,
+   "text": " Đoạn AUTONUM một",
+   "lf": "\"\" lvl1 val0 ListNoNumbering"
+  },
+  {
+   "i": 11,
+   "text": " Đoạn AUTONUM hai",
+   "lf": "\"\" lvl1 val0 ListNoNumbering"
+  },
+  {
+   "i": 12,
+   "text": "Đoạn thường xen giữa",
+   "lf": "\"\" lvl1 val0 ListNoNumbering"
+  },
+  {
+   "i": 13,
+   "text": " Đoạn AUTONUM ba",
+   "lf": "\"\" lvl1 val0 ListNoNumbering"
+  },
+  {
+   "i": 14,
+   "text": " Tiêu đề cấp một",
+   "lf": "\"\" lvl1 val0 ListNoNumbering"
+  },
+  {
+   "i": 15,
+   "text": " Tiêu đề cấp hai",
+   "lf": "\"\" lvl1 val0 ListNoNumbering"
+  },
+  {
+   "i": 16,
+   "text": " Đoạn AUTONUMOUT",
+   "lf": "\"\" lvl1 val0 ListNoNumbering"
+  }
+ ],
+ "fields": [
+  "ListNum: LISTNUM LegalDefault \\l 1 → \"\"",
+  "ListNum: LISTNUM LegalDefault \\l 2 → \"\"",
+  "ListNum: LISTNUM LegalDefault \\l 2 → \"\"",
+  "ListNum: LISTNUM LegalDefault \\l 1 → \"\"",
+  "ListNum: LISTNUM LegalDefault \\l 2 → \"\"",
+  "ListNum: LISTNUM NumberDefault \\l 2 → \"\"",
+  "ListNum: LISTNUM NumberDefault \\l 2 → \"\"",
+  "ListNum: LISTNUM NumberDefault \\l 1 \\s 5 → \"\"",
+  "ListNum: LISTNUM \\l 1 → \"\"",
+  "ListNum: LISTNUM NumberDefault \\l 1 → \"\"",
+  "Others: AUTONUM → \"\"",
+  "Others: AUTONUM → \"\"",
+  "Others: AUTONUM → \"\"",
+  "Others: AUTONUMLGL → \"\"",
+  "Others: AUTONUMLGL → \"\"",
+  "Others: AUTONUMOUT → \"\""
+ ]
+}
