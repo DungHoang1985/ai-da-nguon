@@ -408,12 +408,25 @@ export function createWordAdminTools(d: Deps) {
     let nextAt: Word.Paragraph | null = null;
     if (d.supports("1.6") && plan.blocks[plan.blocks.length - 1]?.kind === "table") {
       nextAt = where === "Before" ? anchor : anchor.getNextOrNullObject();
-      nextAt.load("uniqueLocalId");
+      nextAt.load("uniqueLocalId,tableNestingLevel");
       await ctx.sync();
     }
-    const nextId = nextAt && !nextAt.isNullObject ? nextAt.uniqueLocalId : "";
     /** Đoạn rỗng Word sinh để ngăn bảng ký với một bảng có sẵn đứng ngay sau (giữ lại, Hoàn tác gỡ) */
     let sepId = "";
+    // Chỗ chèn đứng ngay trước một bảng có sẵn: tự chèn đoạn ngăn TRƯỚC khi dựng, rồi dựng vào trước nó. Trông vào đoạn rỗng Word tự
+    // sinh sau bảng ký là không chắc: Tự kiểm tra trên văn bản dựng bằng kiem-thu/soat-thu.mjs (5/12/2026) Word không sinh, bảng ký
+    // dính vào bảng có sẵn ("số bảng tăng 1"); văn bản mới thì có sinh.
+    if (where === "After" && nextAt && !nextAt.isNullObject && nextAt.tableNestingLevel > 0) {
+      const sep = anchor.insertParagraph("", "After");
+      sep.load("uniqueLocalId,isListItem");
+      await ctx.sync();
+      if (sep.isListItem) sep.detachFromList();
+      sep.styleBuiltIn = "Normal" as any;
+      await ctx.sync();
+      sepId = sep.uniqueLocalId;
+      nextAt = sep;
+    }
+    const nextId = nextAt && !nextAt.isNullObject ? nextAt.uniqueLocalId : "";
     let prev: Word.Paragraph | Word.Table | null = null;
     for (const b of plan.blocks) {
       if (b.kind === "table") {
