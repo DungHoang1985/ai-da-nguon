@@ -1401,7 +1401,7 @@
    "type": "function",
    "function": {
     "name": "excel_compare_ranges",
-    "description": "Read-only reconcile of two tables by key: missing keys, keys differing by case/space/type (lookups fail), repeated keys, differing cells.",
+    "description": "Read-only reconcile of two tables by key: missing/repeated/blank keys, keys differing by space/type/leading 0 (lookups fail), cell diffs.",
     "parameters": {
      "type": "object",
      "properties": {
@@ -1414,7 +1414,7 @@
       },
       "key_column": {
        "type": "string",
-       "description": "Letter; default by header."
+       "description": "Letter or A+B; default by header."
       },
       "key_column_b": {
        "type": "string"

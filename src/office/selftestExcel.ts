@@ -475,8 +475,11 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     for (const k of ["loose_match", "only_a", "only_b", "multi", "diff"]) expect(ks.includes(k), `Đối chiếu thiếu ${k}: ${JSON.stringify(r).slice(0, 700)}`);
     const f = (k: string) => r.findings.find((x: any) => x.kind === k) || {};
     expect(/BK3$/.test(f("loose_match").cell) && /BK5$/.test(f("only_a").cell) && /BO6$/.test(f("only_b").cell) && /BL4$/.test(f("diff").cell), `Sai ô: ${JSON.stringify(r.findings.map((x: any) => [x.kind, x.cell, x.cell_b]))}`);
+    // Cả cột (cắt theo vùng đã dùng), address_b không ghi sheet = sheet của bảng thứ nhất, khóa ghép "BK+BL" (phản biện #5, #15)
+    const r2 = await run("excel_compare_ranges", { address: `${M}!BK:BM`, address_b: "BO1:BQ6", key_column: "BK+BL", key_column_b: "BO+BP" });
+    expect(r2.ok && /BK\+BL/.test(r2.key) && r2.rows?.a === 4 && !r2.note, `Khóa ghép / cả cột / sheet mặc định sai: ${JSON.stringify(r2).slice(0, 600)}`);
     expect(log.length === mark && JSON.stringify(await read("BK1:BQ6", "formulas")) === before, "Đối chiếu không được ghi gì vào sổ tính");
-    return `Bắt ${ks.length} điểm (${[...new Set(ks)].join(", ")}); sổ tính không đổi`;
+    return `Bắt ${ks.length} điểm (${[...new Set(ks)].join(", ")}); khóa ghép ${r2.key}; sổ tính không đổi`;
   });
 
   await step("Đợt 4 · Nhóm hàng rồi bỏ nhóm", async () => {
