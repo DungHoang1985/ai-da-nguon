@@ -836,7 +836,7 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
       expect(!dflt.issues.some((x: any) => ["style", "bracket", "abbr"].includes(x.kind)), "Phép thêm lọt vào mặc định");
       const pv = await run("word_text_tools", { action: "number_style", preview: true });
       const sample = (pv.samples || []).find((x: any) => x.index === iPhat);
-      expect(!!sample ? /10\.000\.000/.test(sample.after) : pv.skipped > 0, `Xem trước không đổi 10,000,000 → 10.000.000 (${pv.message})`);
+      expect(sample ? /10\.000\.000/.test(sample.after) : pv.skipped > 0, `Xem trước không đổi 10,000,000 → 10.000.000 (${pv.message})`);
       return `Báo đủ 3 loại (kiểu số, ngoặc, viết tắt) chỉ khi được nêu tên; xem trước sửa kiểu số: ${pv.message}`;
     } finally {
       await removeTemp(["KIEUSO" + code]);
