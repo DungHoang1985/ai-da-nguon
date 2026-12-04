@@ -94,13 +94,27 @@ Câu hỏi đo trên Word thật (desktop ẩn, tệp `aidn-thu-listnum.docx` đ
 | Nút trang Tiện ích không gọi mạng | Bấm nút thật trong Word ẩn: 0 yêu cầu mạng |
 | Không vỡ cái cũ | `npm test`, `tsc`, lint 0 lỗi, `npm run build`; Tự kiểm tra Word, Excel, PowerPoint không giảm; golden không đổi (vì phép mới không vào mặc định) |
 
+## Sửa theo phản biện ngoài (ChatGPT, Gemini, 4/12/2026)
+
+Các điểm đã nhận (chi tiết, điểm không nhận và lý do: `_luu-cuc-bo/phan-bien/2026-12-04-kutools-doi-chung/XU-LY.md`, không đưa lên kho công khai). Các điểm này **đè lên** chỗ tương ứng ở A, B, C:
+
+- **A**: nhóm phiếu theo cột bảng dùng ngưỡng ≥ 3 phiếu (lời văn giữ ≥ 70% và ≥ 5); ô chỉ có số lấy ngôn ngữ theo hàng hoặc cả tài liệu. Chặn số lẫn hai dấu phân cách; sửa hàng loạt phải đổi đồng bộ dấu nghìn và dấu thập phân. Ca sai cố ý bắt buộc từ chối: CCCD, số thửa, số tài khoản, MST, tỷ lệ bản đồ "1:500", địa chỉ nhiều gạch chéo. "m2": đọc chỉ số trên của riêng ký tự "2" ở tầng `office/`, truyền cờ vào hàm thuần.
+- **B1**: ngăn xếp riêng cho từng loại ngoặc; nháy thẳng xét trong một đoạn; trích nhiều đoạn chỉ tính đoạn liền kề; mỗi ô bảng là một phạm vi riêng. Ca thêm: ngoặc mở ở ô này, đóng ở ô kia.
+- **B2**: chữ hoa Unicode tiếng Việt; bỏ tiêu đề viết hoa toàn đoạn; trần độ dài viết tắt. Danh sách miễn chỉ dùng trong mã, không vào lời nhắc; giữ enum của `checks`.
+- **Chung**: lọc mục lục theo kiểu TOC 1–9 trước, `paragraph.fields` làm dự phòng; đo thời gian trên hợp đồng 50 trang.
+- **C**: hoàn tác từng điểm chỉ khi chữ hiện tại khớp đúng phần đã áp, không thì từ chối; báo "đã được sửa" chỉ khi giữa ngữ cảnh là chuỗi đề xuất. Không chép hằng số định vị lại của Kutools (cấp story) sang cấp đoạn mà tự hiệu chuẩn bằng kiểm thử máy.
+- **Tiêu chí nghiệm thu**: bộ mẫu cố định; đếm đúng / báo nhầm / bỏ sót theo số điểm; bắt 100% lỗi cài sẵn xác định; có trần thời gian cho 50 trang; lời nhắc hệ thống không đổi (kiểm thử `dot0b`).
+
 ## Thứ tự làm
+
+Đề xuất mới sau phản biện (chờ anh duyệt): làm B1 → B2 → A chỉ với "Đến" + "Sửa mọi chỗ chắc chắn" (đọc lại một lần) + Hoàn tác đang có; **hoãn C** tới khi dùng thật thấy cần sửa từng điểm sau khi đã sửa tay.
 
 1. B1 ngoặc (nhỏ, giá trị rõ) → B2 viết tắt.
 2. A kiểu viết số (lớn nhất).
-3. C sửa / hoàn tác từng điểm + giao diện trang Tiện ích.
-4. D: đã thăm dò (kết quả trên); nối `listFormat` + đếm AUTONUM chỉ khi có văn bản thật cần.
-5. Phát hành gộp một lần (quyết định 26/11).
+3. (Hoãn nếu anh duyệt đề xuất trên) C sửa / hoàn tác từng điểm + giao diện trang Tiện ích.
+4. Phát hành gộp một lần (quyết định 26/11).
+
+Đã thăm dò, chưa làm: D — nối `listFormat` + đếm AUTONUM chỉ khi có văn bản thật cần.
 
 ## Phản biện (tác tử khác, 25 điểm) — đã đưa vào kế hoạch
 
