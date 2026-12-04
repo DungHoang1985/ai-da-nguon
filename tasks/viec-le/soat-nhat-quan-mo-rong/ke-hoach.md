@@ -1,4 +1,4 @@
-# Mở rộng soát nhất quán Word không dùng AI — kế hoạch (4/12/2026, đã phản biện, chờ anh duyệt)
+# Mở rộng soát nhất quán Word không dùng AI — kế hoạch (4/12/2026, đã phản biện; anh duyệt 4/12: B1 → B2 → A, hoãn C)
 
 Nguồn ý tưởng: nghiên cứu một add-in thương mại đã cài trên máy (ghi chú chi tiết ngoài Git, `_luu-cuc-bo/`). Ở đây chỉ ghi cách làm của add-in mình, không chép mã hay tài sản của bên khác.
 
@@ -107,11 +107,11 @@ Các điểm đã nhận (chi tiết, điểm không nhận và lý do: `_luu-cu
 
 ## Thứ tự làm
 
-Đề xuất mới sau phản biện (chờ anh duyệt): làm B1 → B2 → A chỉ với "Đến" + "Sửa mọi chỗ chắc chắn" (đọc lại một lần) + Hoàn tác đang có; **hoãn C** tới khi dùng thật thấy cần sửa từng điểm sau khi đã sửa tay.
+**Anh duyệt 4/12/2026**: làm B1 → B2 → A chỉ với "Đến" + "Sửa mọi chỗ chắc chắn" (đọc lại một lần) + Hoàn tác đang có; **hoãn C** tới khi dùng thật thấy cần sửa từng điểm sau khi đã sửa tay.
 
 1. B1 ngoặc (nhỏ, giá trị rõ) → B2 viết tắt.
 2. A kiểu viết số (lớn nhất).
-3. (Hoãn nếu anh duyệt đề xuất trên) C sửa / hoàn tác từng điểm + giao diện trang Tiện ích.
+3. Giao diện trang Tiện ích: ô tích ba phép mới, danh sách điểm có "Đến", "Sửa mọi chỗ chắc chắn" (hỏi trước). C (sửa / hoàn tác từng điểm): **hoãn**.
 4. Phát hành gộp một lần (quyết định 26/11).
 
 Đã thăm dò, chưa làm: D — nối `listFormat` + đếm AUTONUM chỉ khi có văn bản thật cần.

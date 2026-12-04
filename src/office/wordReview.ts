@@ -4,7 +4,7 @@
  *  Căn cứ kỹ thuật: bảng thăm dò trong tasks/dot/dot-1b/dot-1b.md (đo trong Word ngày 15/11/2026). */
 import { ToolSpec } from "../core/agent/types";
 import { OutlineItem, ParaRow, buildOutline, clauseAt, clauseLabel } from "../core/outline";
-import { ALL_CHECKS, IssueKind, checkConsistency } from "../core/consistency";
+import { ALL_CHECKS, EXTRA_CHECKS, IssueKind, checkConsistency } from "../core/consistency";
 import { PageSetupInfo, ParaFont, VAN_BAN_HANH_CHINH, checkPageFormat, customStandard } from "../core/pageformat";
 import { compareVersions } from "../core/compare";
 import { findAttachedFile, listAttachedFiles } from "../core/attachedFiles";
@@ -98,6 +98,7 @@ const KIND_VI: Record<IssueKind, string> = {
   party: "tên các bên",
   blank: "chỗ trống",
   amount: "số và chữ",
+  bracket: "ngoặc, dấu nháy",
 };
 
 /** Bỏ ký tự mốc mà Word đặt ở đầu chữ của chú thích */
@@ -137,7 +138,8 @@ export function createWordReviewTools(deps: ReviewDeps) {
       const { rows } = await deps.loadRows(ctx);
       const outline = buildOutline(rows);
       const asked: string[] = Array.isArray(a.checks) ? a.checks.map(String) : [];
-      const checks = ALL_CHECKS.filter((k) => !asked.length || asked.includes(k));
+      // Phép thêm (EXTRA_CHECKS) chỉ chạy khi được nêu tên; mặc định vẫn là ALL_CHECKS
+      const checks: IssueKind[] = [...ALL_CHECKS.filter((k) => !asked.length || asked.includes(k)), ...EXTRA_CHECKS.filter((k) => asked.includes(k))];
       if (!checks.length) throw new Error(`checks không hợp lệ. Dùng: ${ALL_CHECKS.join(", ")}.`);
       const res = checkConsistency(rows, { checks, outline });
       const issues = res.issues.map((x) => ({ kind: x.kind, i: x.p, ...(x.clause ? { clause: x.clause } : {}), message: x.message, ...(x.excerpt ? { excerpt: x.excerpt } : {}), ...(x.also?.length ? { also: x.also } : {}) }));

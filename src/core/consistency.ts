@@ -3,11 +3,16 @@
  *  số bằng số không khớp bằng chữ. Hàm thuần, không cần Office — kiểm thử bằng npm test (test/unit/dot1b.test.ts).
  *  Đây là các phép dò theo mẫu: kết quả là điểm CẦN XEM, người đọc (hoặc AI) quyết định có phải lỗi không. */
 import { accentTypos } from "./adminDoc";
+import { checkBrackets } from "./brackets";
 import { legalThresholds } from "./legalcheck";
 import { expiredLaws, isVietSyllable, strangeWords, weekdayIssues } from "./textcheck";
 import { OutlineItem, ParaRow, buildOutline, clauseAt, clauseKey, clauseLabel, clauseName, findClause, outlineByParagraph, romanValue } from "./outline";
 
-export type IssueKind = "numbering" | "reference" | "term" | "party" | "blank" | "amount" | "fact";
+export type IssueKind = "numbering" | "reference" | "term" | "party" | "blank" | "amount" | "fact" | ExtraCheck;
+/** Phép soát thêm (4.21): KHÔNG nằm trong mặc định và không nằm trong enum của công cụ (giữ mô tả công cụ, bộ nhớ đệm lời nhắc);
+ *  chạy khi người dùng tích trên trang Tiện ích. Kế hoạch: tasks/viec-le/soat-nhat-quan-mo-rong/ke-hoach.md */
+export type ExtraCheck = "bracket";
+export const EXTRA_CHECKS: ExtraCheck[] = ["bracket"];
 
 export interface Issue {
   kind: IssueKind;
@@ -808,7 +813,9 @@ export function checkConsistency(rows: ParaRow[], opts: { checks?: IssueKind[]; 
   if (want.has("blank")) issues.push(...checkBlanks(rows, outline));
   if (want.has("amount")) issues.push(...checkAmounts(rows, outline));
   if (want.has("fact")) issues.push(...checkFacts(rows, outline));
-  const order = (k: IssueKind) => ALL_CHECKS.indexOf(k);
+  if (want.has("bracket")) issues.push(...checkBrackets(rows, outline).map((x) => ({ kind: "bracket" as const, ...x })));
+  const ORDER: IssueKind[] = [...ALL_CHECKS, ...EXTRA_CHECKS];
+  const order = (k: IssueKind) => ORDER.indexOf(k);
   issues.sort((a, b) => order(a.kind) - order(b.kind) || a.p - b.p);
   return { issues, terms, parties };
 }
