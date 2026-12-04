@@ -52,8 +52,8 @@ interface Chain {
   paren: Open[];
   /** Nháy cong “ còn mở (lồng được: “Điều 5 sửa thành: “Giá là …”” trong phụ lục sửa đổi) */
   quote: Open[];
-  /** Nháy « còn mở */
-  guil: Open | null;
+  /** Nháy « còn mở (lồng được: «Điều 5 sửa thành: «Giá là …»» — 4/12/2026) */
+  guil: Open[];
   /** Số đoạn đã đi qua trong chuỗi liền kề hiện tại */
   len: number;
 }
@@ -63,13 +63,13 @@ export function checkBrackets(rows: ParaRow[], outline: OutlineItem[] = buildOut
   const add = (p: number, text: string, at: number, message: string) => {
     out.push({ p, clause: clauseLabel(outline, clauseAt(outline, p)), message, excerpt: around(text, at) });
   };
-  const fresh = (): Chain => ({ paren: [], quote: [], guil: null, len: 0 });
+  const fresh = (): Chain => ({ paren: [], quote: [], guil: [], len: 0 });
   let chain = fresh();
   /** Đóng chuỗi: mọi dấu còn mở là thiếu dấu đóng */
   const flush = () => {
     for (const o of chain.paren) add(o.p, o.text, o.at, "Thiếu ngoặc đóng “)”: ngoặc mở ở đây không có ngoặc đóng.");
     for (const o of chain.quote) add(o.p, o.text, o.at, "Thiếu dấu nháy đóng “””: dấu nháy mở ở đây không có dấu đóng.");
-    if (chain.guil) add(chain.guil.p, chain.guil.text, chain.guil.at, "Thiếu dấu » đóng: dấu « ở đây không có dấu đóng.");
+    for (const o of chain.guil) add(o.p, o.text, o.at, "Thiếu dấu » đóng: dấu « ở đây không có dấu đóng.");
     chain = fresh();
   };
 
@@ -125,10 +125,9 @@ export function checkBrackets(rows: ParaRow[], outline: OutlineItem[] = buildOut
           chain.quote.push({ p: r.i, at: k, text });
         } else add(r.i, text, k, "Dấu nháy đóng “”” thừa: không có dấu nháy mở tương ứng.");
       } else if (c === "«") {
-        if (chain.guil) add(chain.guil.p, chain.guil.text, chain.guil.at, "Thiếu dấu » trước dấu « tiếp theo.");
-        chain.guil = { p: r.i, at: k, text };
+        chain.guil.push({ p: r.i, at: k, text });
       } else if (c === "»") {
-        if (chain.guil) chain.guil = null;
+        if (chain.guil.length) chain.guil.pop();
         else add(r.i, text, k, "Dấu » thừa: không có dấu « tương ứng.");
       } else if (c === '"') {
         straight.push(k);
@@ -144,7 +143,7 @@ export function checkBrackets(rows: ParaRow[], outline: OutlineItem[] = buildOut
     // Đoạn mở trích dẫn kết thúc bằng ":" ("Điều 6 được sửa như sau: “…:") — các đoạn sau là phần trích
     if (/:\s*$/.test(text)) chain.quote.forEach((o) => o.p === r.i && (o.multi = true));
     if (own) flush();
-    else if (!chain.paren.length && !chain.quote.length && !chain.guil) chain.len = 0;
+    else if (!chain.paren.length && !chain.quote.length && !chain.guil.length) chain.len = 0;
   }
   flush();
   out.sort((a, b) => a.p - b.p);
