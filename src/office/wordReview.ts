@@ -99,6 +99,7 @@ const KIND_VI: Record<IssueKind, string> = {
   blank: "chỗ trống",
   amount: "số và chữ",
   bracket: "ngoặc, dấu nháy",
+  abbr: "chữ viết tắt",
 };
 
 /** Bỏ ký tự mốc mà Word đặt ở đầu chữ của chú thích */
