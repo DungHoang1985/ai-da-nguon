@@ -621,13 +621,14 @@ export function createWordReviewTools(deps: ReviewDeps) {
             return { sec, parts };
           });
           await ctx.sync();
-          const scan: PageFieldScan = { headerAny: false, footerPage: false, footerAny: false, headerShapes: false, footerShapes: false };
+          const scan: PageFieldScan = { headerAny: false, headerPage: false, footerPage: false, footerAny: false, headerShapes: false, footerShapes: false };
           for (const x of list) {
             const st = x.sec.pageSetup;
             for (const q of x.parts) {
               if (q.t === "FirstPage" && !st.differentFirstPageHeaderFooter) continue;
               if (q.t === "EvenPages" && !st.oddAndEvenPagesHeaderFooter) continue;
               if (q.h.fields.items.some((f) => isPageFieldCode(String(f.code || "")))) scan.headerAny = true;
+              if (q.h.fields.items.some((f) => isPageNumberCode(String(f.code || "")))) scan.headerPage = true;
               if (q.f.fields.items.some((f) => isPageNumberCode(String(f.code || "")))) scan.footerPage = true;
               if (q.f.fields.items.some((f) => isPageFieldCode(String(f.code || "")))) scan.footerAny = true;
               if ((q.hs?.items.length || 0) > 0) scan.headerShapes = true;

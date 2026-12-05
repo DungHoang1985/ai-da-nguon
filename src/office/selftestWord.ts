@@ -1815,6 +1815,47 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
         if (kept && wide) expect(undoNotes.some((m) => /hàng tiêu đề lặp của bảng \d+ vẫn giữ/.test(m)), `Hoàn tác fit_objects không nhắn phần giữ lặp hàng tiêu đề: ${JSON.stringify(undoNotes).slice(0, 200)}`);
         else expect(t2.header === 0, `Hoàn tác fit_objects (kiểu dáng hàng đầu tắt): còn ${t2.header} hàng lặp tiêu đề`);
         tableMsg = `; bảng 12 hàng: báo thiếu hàng tiêu đề${wide ? `, tràn lề ${Math.round(t0.width)} > ${Math.round(t0.content)} pt → thu còn ${Math.round(t1.width)} pt` : " (ghi columnWidth không làm bảng rộng ra — không thử được thu nhỏ)"}, hoàn tác trả bề rộng${kept ? ", giữ lặp hàng tiêu đề (có báo)" : " và hàng tiêu đề"}`;
+        // Kiểm toán nhóm 2 (Gemini N4; ChatGPT phản biện phát hành, 6/12/2026) — GÂY LỖI CÓ CHỦ ĐÍCH: đổi lề KÈM thu bảng trong một lệnh,
+        // xóa bảng (Hoàn tác phần bảng chắc chắn lỗi), rồi Hoàn tác. Lề vẫn phải về đúng cũ (bản cũ dừng ở bước lỗi, lề giữ giá trị mới)
+        // và Hoàn tác phải BÁO lỗi nêu phần không trả được (không im lặng như đã xong).
+        if (wide) {
+          const margins = () =>
+            Word.run(async (ctx) => {
+              const p = ctx.document.sections.getFirst().pageSetup;
+              p.load("topMargin,bottomMargin,leftMargin,rightMargin");
+              await ctx.sync();
+              return { top: p.topMargin, bottom: p.bottomMargin, left: p.leftMargin, right: p.rightMargin };
+            });
+          const mmOf = (pt: number) => Math.round(((pt * 25.4) / 72) * 10) / 10;
+          const m0 = await margins();
+          const mark3 = log.length;
+          let undoErr = "";
+          try {
+            const both = await run("word_set_page_format", { top_mm: Math.round(mmOf(m0.top)), bottom_mm: Math.round(mmOf(m0.bottom)), left_mm: Math.round(mmOf(m0.left)) + 4, right_mm: Math.round(mmOf(m0.right)), a4: false, fit_objects: true, from: await need(START), to: await need(END) });
+            expect(both.changed === true, `Đổi lề kèm thu bảng: ${JSON.stringify(both).slice(0, 200)}`);
+            await untracked(async (ctx) => {
+              const ps = ctx.document.body.paragraphs;
+              ps.load("items/text");
+              await ctx.sync();
+              const p = ps.items.find((x) => x.text.startsWith(T));
+              if (p) p.parentTable.delete();
+              await ctx.sync();
+            });
+          } finally {
+            for (const u of log.slice(mark3).reverse()) {
+              try {
+                await u.undo();
+              } catch (e) {
+                undoErr += String((e as Error)?.message || e);
+              }
+            }
+            log.length = mark3;
+          }
+          const m1 = await margins();
+          expect(Math.abs(m1.left - m0.left) < 0.3 && Math.abs(m1.top - m0.top) < 0.3 && Math.abs(m1.right - m0.right) < 0.3, `Bảng không trả được mà lề cũng không về (bước lề bị bỏ dở): ${JSON.stringify(m1)} so với ${JSON.stringify(m0)}`);
+          expect(/Không trả lại được bảng/.test(undoErr), `Hoàn tác phần bảng đã xóa phải báo lỗi: "${undoErr.slice(0, 200)}"`);
+          tableMsg += "; gây lỗi có chủ đích (xóa bảng rồi Hoàn tác lệnh đổi lề + thu bảng): lề vẫn trả về cũ, có báo bảng không trả được";
+        }
       }
       const after = await countAll();
       expect(after.changes === before.changes, `Sửa đổi sau hoàn tác: ${after.changes} (trước ${before.changes})`);
@@ -1857,6 +1898,7 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
     await addTemp([MARK, H1, H3]);
     let tocMade = false;
     let pageMade = false;
+    let footMade = false;
     const msgs: string[] = [];
     try {
       await untracked(async (ctx) => {
@@ -1939,6 +1981,44 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
         const pf3 = await run("word_check_page_format", {});
         expect(!!pageWarn(pf3) === !!pageWarn(pf1), `Gỡ trường PAGE thử mà cảnh báo số trang không như lúc đầu (${!!pageWarn(pf1)} → ${!!pageWarn(pf3)})`);
         msgs.push(`số trang: ${pageWarn(pf1) ? "văn bản thử chưa có → báo; thêm trường PAGE thì hết" : "văn bản thử đã có số trang hoặc ngắn → không báo; thêm trường PAGE vẫn không báo"}`);
+        // Phản biện phát hành 4.23.0 (Gemini): số trang ở chân trang trên Word thật. PAGE ở chân trang, đầu trang chỉ có NUMPAGES →
+        // báo “đặt ở chân trang” kèm mã WT; chân trang chỉ có NUMPAGES → không báo “chân trang”. Chỉ đo được khi văn bản thử nhiều trang
+        // (pf1 báo thiếu số trang, nghĩa là đầu / chân trang phần 1 chưa có trường PAGE, NUMPAGES nào: dọn được hết khi xong).
+        if (pageWarn(pf1)) {
+          const footWarn = (pf: any) => (pf.warnings || []).find((w: any) => w.element === "Số trang" && /chân trang/.test(w.actual));
+          const edit = (fn: (s: Word.Section) => void) =>
+            untracked(async (ctx) => {
+              const ss = ctx.document.sections;
+              ss.load("items");
+              await ctx.sync();
+              fn(ss.items[0]);
+              await ctx.sync();
+            });
+          footMade = true;
+          await edit((s) => {
+            s.getFooter("Primary" as any).getRange("End").insertField("End" as any, "Page" as any);
+            s.getHeader("Primary" as any).getRange("End").insertField("End" as any, "NumPages" as any);
+          });
+          const pf4 = await run("word_check_page_format", { nd30: true });
+          const fw = footWarn(pf4);
+          expect(fw && /^WT\d\d$/.test(String(fw.code)), `PAGE ở chân trang (đầu trang chỉ có NUMPAGES), văn bản nhiều trang mà không báo “chân trang” kèm mã: ${JSON.stringify(pf4.warnings).slice(0, 400)}`);
+          await untracked(async (ctx) => {
+            const ss = ctx.document.sections;
+            ss.load("items");
+            await ctx.sync();
+            const fs = ss.items[0].getFooter("Primary" as any).fields;
+            fs.load("items/code");
+            await ctx.sync();
+            fs.items.filter((f) => /^\s*PAGE\b/i.test(f.code)).forEach((f) => f.delete());
+            await ctx.sync();
+          });
+          await edit((s) => {
+            s.getFooter("Primary" as any).getRange("End").insertField("End" as any, "NumPages" as any);
+          });
+          const pf5 = await run("word_check_page_format", { nd30: true });
+          expect(!footWarn(pf5), `Chân trang chỉ có NUMPAGES mà báo “số trang ở chân trang”: ${JSON.stringify(footWarn(pf5))}`);
+          msgs.push(`chân trang: PAGE (đầu trang chỉ NUMPAGES) → ${fw.code}; chỉ NUMPAGES → không báo`);
+        }
       }
       return msgs.join("; ");
     } finally {
@@ -1972,6 +2052,17 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
           fs.load("items/code");
           await ctx.sync();
           fs.items.filter((f) => /^\s*PAGE\b/i.test(f.code)).slice(-1).forEach((f) => f.delete());
+          await ctx.sync();
+        }
+        if (footMade) {
+          // Chỉ đặt khi phần 1 chưa có trường PAGE / NUMPAGES nào ở đầu, chân trang: gỡ hết những trường thử đã đặt
+          const ss = ctx.document.sections;
+          ss.load("items");
+          await ctx.sync();
+          const hf = [ss.items[0].getHeader("Primary" as any).fields, ss.items[0].getFooter("Primary" as any).fields];
+          hf.forEach((x) => x.load("items/code"));
+          await ctx.sync();
+          hf.forEach((x) => x.items.filter((f) => /^\s*(PAGE|NUMPAGES)\b/i.test(f.code)).forEach((f) => f.delete()));
           await ctx.sync();
         }
       }).catch(() => undefined);

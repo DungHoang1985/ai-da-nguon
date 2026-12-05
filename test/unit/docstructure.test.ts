@@ -237,4 +237,12 @@ describe("Cấu trúc văn bản — kiểm toán nhóm 2 (6/12/2026, Gemini/Cha
     assert.strictEqual(pageFieldPlace({ ...none, headerShapes: true }), "unknown");
     assert.strictEqual(pageFieldPlace({ ...none, footerShapes: true }), "unknown");
   });
+
+  it("4d. đầu trang chỉ có NUMPAGES không che lỗi PAGE ở chân trang (Gemini, phản biện phát hành 4.23.0)", () => {
+    const none = { headerAny: false, headerPage: false, footerPage: false, footerAny: false, headerShapes: false, footerShapes: false };
+    assert.strictEqual(pageFieldPlace({ ...none, headerAny: true, footerPage: true, footerAny: true }), "footer");
+    assert.strictEqual(pageFieldPlace({ ...none, headerAny: true, headerPage: true, footerPage: true, footerAny: true }), "header");
+    // Chỉ NUMPAGES ở đầu trang, không có PAGE nào: không kết luận
+    assert.strictEqual(pageFieldPlace({ ...none, headerAny: true }), "unknown");
+  });
 });

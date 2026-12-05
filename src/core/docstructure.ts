@@ -175,6 +175,8 @@ export const isPageNumberCode = (code: string) => /^\s*PAGE(?=\s|\\|$)/i.test(cl
 export interface PageFieldScan {
   /** Đầu trang có trường PAGE hoặc NUMPAGES */
   headerAny: boolean;
+  /** Đầu trang có trường PAGE (Gemini, phản biện phát hành 4.23.0: đầu trang chỉ có NUMPAGES không che lỗi PAGE ở chân trang) */
+  headerPage?: boolean;
   /** Chân trang có trường PAGE */
   footerPage: boolean;
   /** Chân trang có trường PAGE hoặc NUMPAGES */
@@ -189,9 +191,10 @@ export interface PageFieldScan {
  *  có hình / hộp chữ (số trang có thể nằm trong hình ở đầu trang → "unknown"). Chân trang chỉ có NUMPAGES: có trường số trang nhưng
  *  không phải đánh số trang ở chân → "unknown" (không báo thiếu, không báo sai chỗ). */
 export function pageFieldPlace(s: PageFieldScan): PageNumberInput["found"] {
-  if (s.headerAny) return "header";
+  // headerPage không khai (bản quét cũ): coi headerAny là có PAGE như trước
+  if (s.headerPage ?? s.headerAny) return "header";
   if (s.footerPage) return s.headerShapes ? "unknown" : "footer";
-  if (s.footerAny || s.headerShapes || s.footerShapes) return "unknown";
+  if (s.headerAny || s.footerAny || s.headerShapes || s.footerShapes) return "unknown";
   return "none";
 }
 

@@ -126,6 +126,20 @@ async function testMode(port, state) {
   }
 }
 
+/** Tên gói có mã băm (vd. cong-cu-word.db89f6e1.js) khung đang nạp mà dist/ không có, trong khi dist/ có gói cùng tên khác mã băm
+ *  (khung chạy bản build trước). dist/ chưa có (chưa build) thì không xét. */
+async function goiCu(c) {
+  const dir = path.join(here, "..", "dist");
+  if (!fs.existsSync(dir)) return [];
+  const co = new Set(fs.readdirSync(dir).filter((f) => f.endsWith(".js")));
+  const r = await c.send("Runtime.evaluate", {
+    expression: `[...document.scripts].map((s) => s.src).concat(performance.getEntriesByType("resource").map((e) => e.name))`,
+    returnByValue: true,
+  }).catch(() => null);
+  const ten = new Set((r?.result?.value || []).map((u) => /\/([\w-]+\.[0-9a-f]{6,}\.js)(?:[?#]|$)/.exec(String(u))?.[1]).filter(Boolean));
+  return [...ten].filter((f) => !co.has(f) && [...co].some((d) => d.replace(/\.[0-9a-f]{6,}\.js$/, "") === f.replace(/\.[0-9a-f]{6,}\.js$/, "")));
+}
+
 async function evalFile(port, list) {
   // Mọi bài thử chạy trong khung add-in đều tự bật chế độ thử (không lưu Lịch sử) — có hiệu lực ngay, không cần tải lại.
   // Bài cần kiểm chính việc lưu lịch sử thì tự gỡ cờ trong mã của bài, hoặc chạy `cdp.mjs thu <cổng> off` trước và thêm tham số --luu.
@@ -164,6 +178,23 @@ async function evalFile(port, list) {
           console.log(JSON.stringify({ LOI: loi }, null, 1));
           process.exitCode = 1;
           return;
+        }
+        // Khung còn chạy gói cũ sau `npm run build` (cùng số phiên bản nên phép trên không bắt): 6/12/2026 ca cố ý sai của Hoàn tác
+        // Word "đạt" vì khung chưa tải lại — lần thứ hai gặp (bài học "giữ taskpane cũ trong bộ nhớ tạm"). Gói trong khung phải có
+        // trong dist/; lệch thì tự tải lại một lần, vẫn lệch thì không chạy bài. Thử bản đã phát hành (gói khác dist/): --ban-khac.
+        const cu = await goiCu(c);
+        if (cu.length) {
+          console.error(`Khung đang chạy gói không có trong dist/ (${cu.join(", ")}): tải lại khung (bỏ bộ nhớ tạm).`);
+          await c.send("Network.setCacheDisabled", { cacheDisabled: true }).catch(() => null);
+          await c.send("Page.reload", { ignoreCache: true });
+          await new Promise((r) => setTimeout(r, 3000));
+          const ok = await ve(45000);
+          const con = ok ? await goiCu(c) : cu;
+          if (con.length) {
+            console.log(JSON.stringify({ LOI: `Khung vẫn chạy gói không có trong dist/ (${con.join(", ")}) sau khi tải lại: chưa chạy \`serve\`, hoặc đang thử bản phát hành (thêm --ban-khac).` }, null, 1));
+            process.exitCode = 1;
+            return;
+          }
         }
       }
     }

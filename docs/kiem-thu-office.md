@@ -6,7 +6,8 @@ Không cần điều khiển màn hình, dùng được cả khi anh không ng�
 
 - `kiem-thu/cdp.mjs`: điều khiển khung add-in qua cổng gỡ lỗi (cách dùng ở đầu tệp). Bài thử mẫu ở `kiem-thu/cdp-bai/`.
 - Nạp lại khung: `node kiem-thu/cdp.mjs reload 9229` (tay: con trỏ trong khung rồi Ctrl+F5). Số phiên bản hiện ở đầu khung.
-- **Thử mã mới trước khi phát hành**: `npm run build` rồi `node kiem-thu/cdp.mjs serve 9229 dist` (chạy nền) nạp bản cục bộ vào khung add-in, không đẩy gì lên `main`.
+- **Thử mã mới trước khi phát hành**: `npm run build` rồi `node kiem-thu/cdp.mjs serve 9229 dist` (chạy nền) nạp bản cục bộ vào khung add-in, không đẩy gì lên `main`. Build lại khi `serve` đang chạy: `eval` tự thấy khung còn gói cũ (tên gói có mã băm không có trong `dist/`) và tải lại trước khi chạy bài. Thử bản đã phát hành: thêm `--ban-khac`.
+- Chạy thật các phép kiểm chỉ báo (Word, Excel, PowerPoint theo khung đang mở): `kiem-thu/cdp-bai/n2-chay-that.js`. Bài đo ba điều: model có gọi công cụ soát, câu trả lời có mã phát hiện, tài liệu không đổi.
 - Mở và đóng Office thử: `kiem-thu/mo-office.ps1` — **mặc định mở trên desktop ẩn** (`kiem-thu/desktop-rieng.ps1`), không hiện lên màn hình của anh; tự dừng nếu anh đang mở Office ở desktop chính; `-HienLen` chỉ dùng khi anh đã đồng ý.
 - Lệnh COM tới Office thử phải chạy bên trong desktop ẩn (`desktop-rieng.ps1 -Lenh powershell.exe -ThamSo …`).
 - Ba ứng dụng cùng lúc: mở Word bằng `mo-office.ps1`, rồi `Start-Process excel.exe` / `powerpnt.exe` kèm biến môi trường cổng gỡ lỗi; mỗi khung một tiến trình `cdp.mjs serve 9229/<Ứng dụng> dist`.

@@ -137,6 +137,14 @@ describe("PowerPoint · kiểm bài nhóm 2: chữ dày, chuỗi dày, chữ b�
       assert.match(r[0].message, /“Che A”.*“Che B”|“Che B”.*“Che A”/);
       assert.match(r[0].message, /tổng cộng \d+% vùng chữ bị che/);
     });
+    it("hình chỉ sượt mép (dưới 0,5% vùng chữ) ghi “dưới 1%”, không ghi “0%” (Gemini, phản biện phát hành 4.23.0)", () => {
+      const a: DeckShape = { name: "Che lớn", type: "GeometricShape", z: 2, fill: solid("#4472C4"), box: [100, 190, 150, 60] };
+      const b: DeckShape = { name: "Che mép", type: "GeometricShape", z: 3, fill: solid("#4472C4"), box: [399, 190, 30, 60] };
+      const r = kinds([slide(1, [text(), a, b])], "covered_text");
+      assert.strictEqual(r.length, 1);
+      assert.match(r[0].message, /“Che mép” \(dưới 1% vùng chữ\)/);
+      assert.doesNotMatch(r[0].message, /\(0% vùng chữ\)/);
+    });
     it("ca cố ý sai: hai hình 20% CHỒNG LÊN NHAU (cùng chỗ) → hợp vẫn 20% → không báo (không đếm trùng)", () => {
       const a: DeckShape = { name: "Che A", type: "GeometricShape", z: 2, fill: solid("#4472C4"), box: [340, 190, 60, 60] };
       const b: DeckShape = { name: "Che B", type: "GeometricShape", z: 3, fill: solid("#4472C4"), box: [340, 190, 60, 60] };

@@ -370,7 +370,7 @@ export function checkDeck(slides: DeckSlide[], o: DeckOptions): DeckReport {
         kind: "covered_text",
         slide: s.slide,
         shape: t.name,
-        message: `Slide ${s.slide}: chữ của ${q(t)} bị ${tops.map((x) => `${what(x.u)} ${q(x.u)} (${Math.round(x.share * 100)}% vùng chữ)`).join(", ")} nằm đè lên che mất${sum}.`,
+        message: `Slide ${s.slide}: chữ của ${q(t)} bị ${tops.map((x) => `${what(x.u)} ${q(x.u)} (${x.share < 0.005 ? "dưới 1%" : `${Math.round(x.share * 100)}%`} vùng chữ)`).join(", ")} nằm đè lên che mất${sum}.`,
         fix: "ppt_update_shape dời hoặc thu nhỏ hình đang che, hoặc dời khung chữ ra chỗ trống; rồi chụp lại slide để xem",
       });
     }

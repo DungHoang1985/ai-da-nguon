@@ -39,3 +39,30 @@ Bản chọn phương án Q1–Q12, gói gửi kiểm toán và câu trả lời
   - Ô giữ chỗ Content chứa ảnh, bảng nằm trên khung chữ chưa tính là che.
   - Hình tô chuyển sắc, hoa văn, nhóm không tính là che (cố ý, để không báo nhầm).
   - `textOrientation` mới qua được Tự kiểm tra (phép kiểm chữ bị cắt vẫn chạy); chưa đo riêng ô xoay chữ.
+
+## Phản biện quyết định phát hành 4.23.0 (6/12/2026)
+
+- **Kết luận hai bên:**
+  - Gemini: "Phát hành được" (0 Nặng).
+  - ChatGPT web: "Chưa phát hành", chặn ở 2 điểm Nặng: chưa Chạy thật với model; Hoàn tác Word chưa thử gây lỗi.
+- **Bảng xử lý:** `_luu-cuc-bo/phoi-hop-ai/2026-12-06-phat-hanh-4-23/XU-LY.md`.
+- **Đã làm:**
+  - Chạy thật (bài `kiem-thu/cdp-bai/n2-chay-that.js`, OpenRouter · Nemotron 3 Ultra, giao việc "soát, chỉ báo, kèm mã"):
+
+    | Ứng dụng | Mã trong câu trả lời | Tài liệu sau khi soát |
+    |---|---|---|
+    | Word | WN11, WT01 | 0 sửa đổi |
+    | Excel | XB14, XB15 | Vùng không đổi |
+    | PowerPoint | PP10, PP01 | Slide không đổi |
+
+  - Tự kiểm tra Word gây lỗi Hoàn tác: xóa bảng giữa lệnh đổi lề kèm thu bảng, rồi Hoàn tác. Lề vẫn về như cũ, có báo bảng không trả được. Ca cố ý sai (vòng Hoàn tác cũ) trượt.
+  - Ca âm tính mới:
+    - Excel: ô xoay chữ 90° không báo cắt chữ; `freezeAt("A1")` không báo chưa cố định.
+    - Word: chân trang chỉ có NUMPAGES không báo "số trang ở chân trang". PAGE ở chân trang, đầu trang chỉ có NUMPAGES thì báo WT02.
+  - Sửa nhỏ theo Gemini:
+    - Đầu trang chỉ có NUMPAGES không còn che lỗi PAGE ở chân trang (`headerPage`).
+    - Câu báo che chữ ghi "dưới 1%" thay cho "0%".
+  - Chặn bằng máy lỗi "khung còn chạy gói build trước" trong `cdp.mjs eval`.
+- **Kiểm sau sửa:**
+  - `npm test`: 1.709 đạt; tsc 0 lỗi; lint 0 lỗi.
+  - Tự kiểm tra bản cục bộ: Word 48/48, Excel 53/53, PowerPoint 30/30.

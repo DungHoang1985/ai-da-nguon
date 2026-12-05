@@ -767,10 +767,33 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
       expect(nf && /35 dòng dữ liệu nhưng chưa cố định/.test(nf.message), `Bảng ${rows} dòng chưa cố định mà không báo: ${JSON.stringify(c.findings).slice(0, 600)}`);
       expect(cl && (cl.cells || [cl.cell]).some((x: string) => /B2$/.test(x)) && !(cl.cells || [cl.cell]).some((x: string) => /B3$/.test(x)), `Chữ bị cắt ở B2 (B3 ngắn không được báo): ${JSON.stringify(cl)}`);
       expect(log.length === mark, "Soát bảng không được ghi gì");
+      // Phản biện phát hành 4.23.0 (Gemini): cùng ô B2 vừa bị báo cắt chữ, xoay chữ 90° thì không báo (textOrientation đọc được, khác 0)
+      const orient = (deg: number) =>
+        Excel.run(async (ctx) => {
+          ctx.workbook.worksheets.getItem(N2).getRange("B2").format.textOrientation = deg;
+          await ctx.sync();
+        });
+      await orient(90);
+      const cr = await run("excel_check_table", { sheet: N2 });
+      await orient(0);
+      const clr = (cr.findings || []).find((f: any) => f.kind === "clipped_text");
+      expect(!clr || !(clr.cells || [clr.cell]).some((x: string) => /B2$/.test(x)), `Ô B2 xoay 90° mà vẫn báo chữ bị cắt: ${JSON.stringify(clr)}`);
       await run("excel_sheet", { sheet: N2, action: "freeze_rows", count: 1 });
       const c2 = await run("excel_check_table", { sheet: N2 });
       expect(!kinds(c2).includes("not_frozen"), `Đã cố định dòng tiêu đề mà vẫn báo: ${JSON.stringify(c2.findings).slice(0, 400)}`);
       await log.pop()!.undo();
+      // Cố định bằng freezeAt một ô (số đo 6/12/2026: freezeAt("A1") giữ hàng 1) → hàng tiêu đề đã cố định, không báo
+      await Excel.run(async (ctx) => {
+        const ws = ctx.workbook.worksheets.getItem(N2);
+        ws.freezePanes.freezeAt(ws.getRange("A1"));
+        await ctx.sync();
+      });
+      const c3 = await run("excel_check_table", { sheet: N2 });
+      await Excel.run(async (ctx) => {
+        ctx.workbook.worksheets.getItem(N2).freezePanes.unfreeze();
+        await ctx.sync();
+      });
+      expect(!kinds(c3).includes("not_frozen"), `freezeAt("A1") (giữ hàng 1) mà vẫn báo chưa cố định: ${JSON.stringify(c3.findings).slice(0, 400)}`);
       // In: A4 dọc, 10 cột (9 × 78pt + 30pt = 732pt) → tràn sang trang 2; co vừa 1 trang ngang thì không báo tràn
       const p1 = await run("excel_page_setup", { sheet: N2, paper: "A4", orientation: "portrait", scale: 100 });
       expect(/tràn sang trang in thứ 2/.test(p1.message) && /fit_width 1/.test(p1.message), `Cột tràn trang mà không báo: ${p1.message}`);
@@ -778,7 +801,7 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
       const p2 = await run("excel_page_setup", { sheet: N2, paper: "A4", orientation: "portrait", fit_width: 1 });
       expect(!/tràn sang trang/.test(p2.message), `Đã co vừa 1 trang ngang mà vẫn báo tràn: ${p2.message}`);
       await log.pop()!.undo();
-      return `Soát bảng: ${nf.message.slice(0, 60)}…; chữ bị cắt ${cl.cell}; cố định 1 hàng thì hết báo. In: ${p1.message.slice(p1.message.indexOf("cột"), p1.message.indexOf("cột") + 60)}…; co vừa trang thì không báo`;
+      return `Soát bảng: ${nf.message.slice(0, 60)}…; chữ bị cắt ${cl.cell}, xoay 90° thì không báo; cố định 1 hàng, freezeAt A1 thì hết báo. In: ${p1.message.slice(p1.message.indexOf("cột"), p1.message.indexOf("cột") + 60)}…; co vừa trang thì không báo`;
     } finally {
       await Excel.run(async (ctx) => {
         ctx.workbook.worksheets.getItem(N2).delete();
