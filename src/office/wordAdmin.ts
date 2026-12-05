@@ -13,6 +13,7 @@ import {
 } from "../core/adminDoc";
 import { PT_PER_MM, ptToMm } from "../core/pageformat";
 import { SrcLine, reformatAdminDocument } from "../core/adminReformat";
+import { fitObjects } from "./wordObjects";
 import { guessLegacy, isUpperVariantFont, legacyFontEncoding, legacyToUnicode } from "../core/vn/vnlegacy";
 
 const mm = (v: number) => v * PT_PER_MM;
@@ -112,7 +113,7 @@ export const WORD_ADMIN_SPECS: ToolSpec[] = [
   {
     name: "word_set_page_format",
     description:
-      "Set paper and margins for the whole document (not tracked; undoable). Default: administrative standard, A4 portrait, top 20, bottom 20, left 30, right 20 mm. Use after word_check_page_format reports deviations.",
+      "Set paper and margins for the whole document (not tracked; undoable). Default: A4 portrait, top 20, bottom 20, left 30, right 20 mm.",
     parameters: {
       type: "object",
       properties: {
@@ -123,8 +124,9 @@ export const WORD_ADMIN_SPECS: ToolSpec[] = [
         a4: { type: "boolean", description: "A4 portrait. Default true." },
         page_number: {
           type: "boolean",
-          description: "Page number at top centre, hidden on page 1. Default false.",
+          description: "Top centre, hidden on page 1. Default false.",
         },
+        fit_objects: { type: "boolean", description: "Fit wide tables/pictures to text width; header row on long tables. Alone: margins kept." },
       },
     },
     write: true,
@@ -855,14 +857,22 @@ export function createWordAdminTools(d: Deps) {
   }
 
   async function setPage(a: any, extra: UndoStep[]) {
+    // fit_objects (5/12/2026): thu bảng, ảnh tràn lề về vừa vùng trình bày, lặp hàng tiêu đề bảng dài (wordObjects.ts). Chỉ nêu
+    // fit_objects mà không nêu lề, khổ giấy, số trang thì GIỮ thể thức trang (không tự đặt về chuẩn hành chính).
+    const fit = asBool(a?.fit_objects) === true;
+    const onlyFit = fit && ["top_mm", "bottom_mm", "left_mm", "right_mm", "a4", "page_number"].every((k) => a?.[k] === undefined || a?.[k] === null || a?.[k] === "");
     return Word.run(async (ctx) => {
-      const pg = await applyPage(ctx, pageOptions(a || {}, asBool(a?.page_number) === true));
+      const pg = onlyFit ? { note: "", undo: null, changed: false } : await applyPage(ctx, pageOptions(a || {}, asBool(a?.page_number) === true));
       if (pg.undo) extra.push(pg.undo);
+      // from / to (không công bố cho model): Tự kiểm tra chỉ thu đối tượng trong vùng thử
+      const fo = fit ? await fitObjects(ctx, d.supports, { from: a?.from, to: a?.to }) : null;
+      if (fo?.undo) extra.push(fo.undo);
+      const changed = pg.changed || !!fo?.changed;
       return {
         ok: true,
-        changed: pg.changed,
-        brief: pg.changed ? "đã đặt lại thể thức trang" : "thể thức trang đã đúng từ trước",
-        message: `Thể thức trang: ${pg.note} Thay đổi này không ghi thành sửa đổi được theo dõi; hoàn tác bằng nút Hoàn tác của khung.`,
+        changed,
+        brief: [pg.changed ? "đã đặt lại thể thức trang" : onlyFit ? "" : "thể thức trang đã đúng từ trước", fo ? (fo.changed ? `đã chỉnh ${fo.changed} bảng/ảnh` : "không có bảng, ảnh cần chỉnh") : ""].filter(Boolean).join("; "),
+        message: `${onlyFit ? "" : `Thể thức trang: ${pg.note} `}${fo ? `${fo.note} ` : ""}${changed ? "Thay đổi này không ghi thành sửa đổi được theo dõi; hoàn tác bằng nút Hoàn tác của khung." : ""}`.trim(),
       };
     });
   }
@@ -885,6 +895,8 @@ export function createWordAdminTools(d: Deps) {
       word_set_page_format: (a: any) =>
         Word.run(async (ctx) => {
           if (!d.supports("1.3", "WordApiDesktop")) return null;
+          // Chỉ thu bảng, ảnh (fit_objects, không nêu lề, khổ giấy): không đổi thể thức trang, có Hoàn tác — không hỏi
+          if (asBool(a?.fit_objects) === true && ["top_mm", "bottom_mm", "left_mm", "right_mm", "a4", "page_number"].every((k) => a?.[k] === undefined || a?.[k] === null || a?.[k] === "")) return null;
           const secs = ctx.document.sections;
           secs.load("items");
           await ctx.sync();

@@ -2,8 +2,9 @@
 /** Công cụ Excel nâng cao: tìm kiếm, quét lỗi, lần công thức, lọc, PivotTable, định dạng có điều kiện, danh sách chọn, nhận xét ô, chèn/xóa hàng cột, thao tác sheet. */
 import { ToolSpec, UndoEntry } from "../core/agent/types";
 import { getRange, restoreFrom, snapshot } from "./excelCore";
-import { cellAddress, lettersToCol, MAX_UNDO_CELLS, normalize2D, noUndoSuffix, OVERWRITE_UNCHECKED, sanitizeSheetName, splitAddress, topLeft, truncate, undoNote } from "./util";
+import { cellAddress, lettersToCol, MAX_UNDO_CELLS, normalize2D, noUndoSuffix, OVERWRITE_UNCHECKED, sanitizeSheetName, splitAddress, splitAreas, topLeft, truncate, undoNote } from "./util";
 import { formulaRiskMessage } from "../core/formularisk";
+import { formatsBesides } from "../core/mergedcells";
 
 const addressProp = { type: "string", description: "e.g. 'Sheet1!A1:D20'." };
 const sheetProp = { type: "string", description: "Default: active sheet." };
@@ -297,6 +298,17 @@ export async function excelRisk(name: string, a: any): Promise<string | null> {
   if (name === "excel_insert_delete" && String(a.action).startsWith("delete")) {
     const what = await readLines(a);
     return `Xóa ${a.count || 1} ${String(a.action).includes("rows") ? "hàng" : "cột"} từ ${a.at}${a.sheet ? " ở sheet " + a.sheet : ""}${what ? ` — đang chứa: ${what}` : ""}. Công thức đang tham chiếu tới đó sẽ báo #REF!; Hoàn tác chỉ khôi phục nội dung.`;
+  }
+  // 5/12/2026: bỏ trộn ô (center_across) — vùng lớn không chụp được để Hoàn tác thì hỏi, như sắp xếp
+  if (name === "excel_format_range") {
+    // Chỉ bỏ trộn: Hoàn tác chụp riêng từng vùng trộn (nhỏ) nên không hỏi; kèm định dạng khác thì bản chụp là cả vùng
+    if (!a.center_across || !formatsBesides(a)) return null;
+    for (const p of splitAreas(a.address)) {
+      const cells = await rangeCells({ ...a, address: p });
+      if (cells === null) return `Bỏ trộn ô ở ${a.sheet ? a.sheet + "!" : ""}${p}: không kiểm được cỡ vùng; vùng trên 10.000 ô thì KHÔNG hoàn tác được.`;
+      if (cells > MAX_UNDO_CELLS) return `Bỏ trộn ô, căn giữa qua vùng chọn ở ${a.sheet ? a.sheet + "!" : ""}${p}${undoNote(cells)}.`;
+    }
+    return null;
   }
   if (name === "excel_sheet" && a.action === "delete") return `Xóa sheet "${a.sheet || "đang mở"}" — KHÔNG hoàn tác được.`;
   return null;

@@ -679,6 +679,24 @@ export async function runSelfTest(tools: HostToolSet, onProgress: (steps: TestSt
         return `Tìm đủ 5/5: ${r.brief}; phông mẫu ${r.template_fonts.join(", ")}`;
       });
 
+      // 5/12/2026: chữ tương phản thấp với nền (WCAG 2.x) — chỉ báo, gợi ý màu; nền đọc từ nền tô của hình / hình đặc phía sau / nền slide
+      await step("Kiểm bài: chữ trắng trên khối vàng bị báo tương phản thấp (gợi ý màu chữ), chữ trắng trên khối xanh đậm thì không", async () => {
+        if (!Office.context.requirements.isSetSupported("PowerPointApi", "1.8")) throw new Skip("PowerPoint chưa đọc được thứ tự vẽ của hình (cần PowerPointApi 1.8)");
+        const lay = theme.layouts.find((l: any) => l.placeholders.some((p: string) => p === "Title")) || theme.layouts[0];
+        const n = (await go("ppt_add_slide", { layout: lay.name, title: `Slide T ${tag}` })).slide;
+        const bottom = theme.slide_size.height - 80;
+        await go("ppt_add_shape", { slide: n, shape_type: "rectangle", text: `Nền vàng ${tag}`, left: 40, top: bottom, width: 260, height: 60, fill_color: "#FFFF00", font_color: "#FFFFFF", font_size: 16 });
+        await go("ppt_add_shape", { slide: n, shape_type: "rectangle", text: `Nền xanh ${tag}`, left: 340, top: bottom, width: 260, height: 60, fill_color: "#1F3864", font_color: "#FFFFFF", font_size: 16 });
+        const yellow = (await shapeInfo(n, `Nền vàng ${tag}`)).name;
+        const blue = (await shapeInfo(n, `Nền xanh ${tag}`)).name;
+        const r = await go("ppt_check_deck", { slides: [n] });
+        // Chỉ xét hai khối thử (tiêu đề theo mẫu của người dùng có thể tương phản thấp thật)
+        const low = r.issues.filter((x: any) => x.kind === "contrast" && (x.shape === yellow || x.shape === blue));
+        expect(low.length === 1 && low[0].shape === yellow && /#FFFF00/.test(low[0].message), `Tương phản thấp: ${JSON.stringify(low.map((x: any) => x.message))}`);
+        expect(/font_color "#[0-9A-F]{6}"/.test(low[0].fix || ""), `Thiếu gợi ý màu chữ: ${low[0].fix}`);
+        return `${low[0].message} Gợi ý: ${low[0].fix}`;
+      });
+
       await step("Định dạng chữ theo đoạn (có Hoàn tác); sửa bảng có sẵn; đổi bố cục; đọc vùng chọn", async () => {
         const lay = theme.layouts.find((l: any) => l.placeholders.some((p: string) => p === "Title")) || theme.layouts[0];
         const n = (await go("ppt_add_slide", { layout: lay.name, title: `Slide D ${tag}` })).slide;

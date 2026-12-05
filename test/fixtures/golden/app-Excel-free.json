@@ -153,6 +153,10 @@
        "type": "number",
        "description": "Points."
       },
+      "center_across": {
+       "type": "boolean",
+       "description": "Unmerge one-row merges, keep look (Center Across Selection)."
+      },
       "more": {
        "type": "array",
        "items": {

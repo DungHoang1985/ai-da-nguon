@@ -1697,6 +1697,128 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
     }
   });
 
+  // 5/12/2026 (đợt kiểm định văn phòng): dấu cách không ngắt; cảnh báo thể thức (bảng tràn lề, bảng dài thiếu hàng tiêu đề, NĐ30);
+  // fit_objects chỉ thu đối tượng trong vùng thử (from / to). Ghi cell.columnWidth có làm bảng hẹp lại thật không: bước này đo lại.
+  await step("5/12/2026 · Dấu cách không ngắt (word_text_tools nonbreak) và báo ở soát nhất quán; kiểm thể thức: bảng tràn lề, bảng dài thiếu hàng tiêu đề, NĐ30 theo yêu cầu; fit_objects thu bảng rồi hoàn tác", async () => {
+    const tag = `${code}-NB`;
+    const NB = String.fromCharCode(160);
+    const raw = `Hợp đồng ${tag} giá 100 tỷ đồng, ký ngày 05 tháng 12 năm 2026 theo Điều 5; số 15/2023/NĐ-CP, điện thoại 0912 345 678, giai đoạn 2024-2030.`;
+    const T = `${code}-BANG`;
+    await addTemp([raw]);
+    const before = await countAll();
+    const mark = log.length;
+    let tableMsg = "";
+    let made = false;
+    /** Bảng thử: bề rộng các ô theo hàng, hàng tiêu đề lặp, vùng trình bày của phần chứa nó */
+    const readT = () =>
+      Word.run(async (ctx) => {
+        const ps = ctx.document.body.paragraphs;
+        ps.load("items/text");
+        await ctx.sync();
+        const p = ps.items.find((x) => x.text.startsWith(T));
+        expect(!!p, "Không thấy bảng thử");
+        const t = (p as Word.Paragraph).parentTable;
+        t.load("headerRowCount");
+        t.rows.load("items");
+        const st = (p as Word.Paragraph).getRange("Whole").sections.getFirst().pageSetup;
+        st.load("pageWidth,leftMargin,rightMargin");
+        await ctx.sync();
+        const cs = t.rows.items.map((r) => {
+          r.cells.load("items/columnWidth");
+          return r.cells;
+        });
+        await ctx.sync();
+        const cells = cs.map((c) => c.items.map((x) => x.columnWidth));
+        return { header: t.headerRowCount, cells, width: Math.max(...cells.map((r) => r.reduce((a, b) => a + b, 0))), content: st.pageWidth - st.leftMargin - st.rightMargin };
+      });
+    try {
+      const i = await need(tag);
+      const cons = await run("word_check_consistency", {});
+      expect(cons.nonbreak && cons.nonbreak.missing >= 5 && /nonbreak/.test(String(cons.nonbreak.fix)), `Soát nhất quán không báo chỗ thiếu dấu cách không ngắt: ${JSON.stringify(cons.nonbreak)}`);
+      await Word.run(async (ctx) => {
+        const ps = ctx.document.body.paragraphs;
+        ps.load("items");
+        await ctx.sync();
+        ps.items[i].select();
+        await ctx.sync();
+      });
+      const pv = await run("word_text_tools", { action: "nonbreak", scope: "selection", preview: true });
+      expect(pv.would_change === 1 && (await inspect(i)).current === raw, `Xem trước phải báo 1 đoạn và không ghi: ${JSON.stringify(pv).slice(0, 200)}`);
+      const r = await run("word_text_tools", { action: "nonbreak", scope: "selection" });
+      const info = await inspect(i);
+      const want = raw.replace("100 tỷ", `100${NB}tỷ`).replace("ngày 05", `ngày${NB}05`).replace("tháng 12", `tháng${NB}12`).replace("năm 2026", `năm${NB}2026`).replace("Điều 5", `Điều${NB}5`);
+      expect(r.changed === 1 && info.current === want, `Sau khi nối: ${JSON.stringify(info.current)} — cần ${JSON.stringify(want)}`);
+      expect(info.original === raw && info.changes.length > 0, `Phải ghi bằng Theo dõi thay đổi (bản gốc: ${info.original}; sửa đổi: ${info.changes.join(" · ")})`);
+      for (const u of log.slice(mark).reverse()) await u.undo();
+      log.length = mark;
+      const back = await inspect(await need(tag));
+      expect(back.current === raw, `Hoàn tác dấu cách không ngắt: ${JSON.stringify(back.current)}`);
+
+      // NĐ30: nd30=true chạy được (vùng thử ở cuối văn bản nên không có Quốc hiệu ở đầu); nd30=false thì không chạy
+      const nd = await run("word_check_page_format", { nd30: true });
+      expect(Array.isArray(nd.nd30_found), `nd30=true mà không chạy phép kiểm thành phần: ${JSON.stringify(nd).slice(0, 200)}`);
+      const off = await run("word_check_page_format", { nd30: false });
+      expect(off.nd30_found === undefined, "nd30=false mà vẫn chạy phép kiểm thành phần");
+
+      if (!sup("1.3", "WordApiDesktop") || !sup("1.6")) tableMsg = "; bỏ phần bảng (cần WordApiDesktop 1.3 và WordApi 1.6)";
+      else {
+        // Bảng thử 12 hàng có viền, chưa lặp hàng tiêu đề; nới các ô ra 1,6 lần cho tràn lề
+        await untracked(async (ctx) => {
+          const ps = ctx.document.body.paragraphs;
+          ps.load("items/text");
+          await ctx.sync();
+          const end = ps.items.find((p) => p.text === END) as Word.Paragraph;
+          const t = end.insertTable(12, 3, "Before", Array.from({ length: 12 }, (_, k) => [k ? `Hàng ${k}` : T, "x", "y"]));
+          await ctx.sync();
+          made = true;
+          t.rows.load("items");
+          await ctx.sync();
+          const cs = t.rows.items.map((row) => {
+            row.cells.load("items/columnWidth");
+            return row.cells;
+          });
+          await ctx.sync();
+          cs.forEach((c) => c.items.forEach((x) => (x.columnWidth = x.columnWidth * 1.6)));
+          await ctx.sync();
+        });
+        const t0 = await readT();
+        const wide = t0.width > t0.content + 2;
+        const ti = await need(T);
+        const pf = await run("word_check_page_format", {});
+        const ws = (pf.warnings || []).filter((w: any) => w.i === ti);
+        expect(ws.some((w: any) => /tiêu đề/.test(w.actual)), `Bảng 12 hàng chưa lặp hàng tiêu đề mà không báo: ${JSON.stringify(pf.warnings || []).slice(0, 300)}`);
+        expect(ws.some((w: any) => /^rộng/.test(w.actual)) === wide, `Bảng ${wide ? "tràn" : "không tràn"} lề (ô cộng lại ${Math.round(t0.width)} pt, vùng trình bày ${Math.round(t0.content)} pt) mà cảnh báo bề rộng ${wide ? "không có" : "vẫn có"}`);
+        const s = await need(START);
+        const e = await need(END);
+        const mark2 = log.length;
+        const fit = await run("word_set_page_format", { fit_objects: true, from: s, to: e });
+        const t1 = await readT();
+        expect(fit.changed === true && t1.header === 1, `fit_objects: ${JSON.stringify(fit).slice(0, 200)}; hàng tiêu đề ${t1.header}`);
+        if (wide) expect(t1.width <= t1.content + 2, `fit_objects ghi bề rộng ô nhưng bảng vẫn rộng ${Math.round(t1.width)} pt > ${Math.round(t1.content)} pt`);
+        for (const u of log.slice(mark2).reverse()) await u.undo();
+        log.length = mark2;
+        const t2 = await readT();
+        expect(t2.header === 0 && Math.abs(t2.width - t0.width) < 1, `Hoàn tác fit_objects: hàng tiêu đề ${t2.header}, bề rộng ${Math.round(t2.width)} pt (trước ${Math.round(t0.width)} pt)`);
+        tableMsg = `; bảng 12 hàng: báo thiếu hàng tiêu đề${wide ? `, tràn lề ${Math.round(t0.width)} > ${Math.round(t0.content)} pt → thu còn ${Math.round(t1.width)} pt` : " (ghi columnWidth không làm bảng rộng ra — không thử được thu nhỏ)"}, hoàn tác về y cũ`;
+      }
+      const after = await countAll();
+      expect(after.changes === before.changes, `Sửa đổi sau hoàn tác: ${after.changes} (trước ${before.changes})`);
+      return `Nối 5 cặp bằng U+00A0, giữ nguyên số hiệu, điện thoại, dải năm; soát nhất quán báo ${cons.nonbreak.missing} chỗ; nd30 bật / tắt theo tham số${tableMsg}`;
+    } finally {
+      log.length = Math.min(log.length, mark);
+      if (made)
+        await untracked(async (ctx) => {
+          const ps = ctx.document.body.paragraphs;
+          ps.load("items/text");
+          await ctx.sync();
+          const p = ps.items.find((x) => x.text.startsWith(T));
+          if (p) p.parentTable.delete();
+          await ctx.sync();
+        }).catch(() => undefined);
+      await removeTemp([tag]);
+    }
+  });
+
   // Công cụ thay CẢ văn bản nên ở đây chỉ kiểm phần không ghi (vùng thử luôn có một sửa đổi chờ duyệt “24” → “12”);
   // dựng lại thật + Hoàn tác kiểm trên văn bản trống bằng kiem-thu/cdp-bai/trinh-bay-lai.js
   await step("2/12/2026 · Trình bày lại văn bản hành chính (word_reformat_admin_document): xem trước không hỏi, ghi thì hỏi; văn bản đang có sửa đổi chờ duyệt thì từ chối và không ghi gì", async () => {

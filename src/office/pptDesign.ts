@@ -4,7 +4,7 @@
  *  Các API dùng ở đây đã thăm dò trong PowerPoint 16/11/2026 (kiem-thu/cdp-bai/tham-do-3-ppt.js, bảng ở tasks/dot/dot-3/dot-3.md).
  *  Không có API cho ghi chú diễn giả và phông chủ đề: phông chủ đề đọc từ gói tệp của một slide xuất ra (chỉ đọc). */
 import { ToolSpec, UndoEntry } from "../core/agent/types";
-import { DeckPara, DeckShape, DeckSlide, checkDeck, deckBrief } from "../core/deckcheck";
+import { DeckFill, DeckPara, DeckShape, DeckSlide, checkDeck, deckBrief } from "../core/deckcheck";
 import { exportSlide, fitTableToSlide, restoreSlideUndo, slideSizePt } from "./pptAdvanced";
 import { themeColors } from "./pptCore";
 import { shapeOn, slideAt, supports } from "./pptCore";
@@ -26,7 +26,7 @@ export const PPT_DESIGN_SPECS: ToolSpec[] = [
   {
     name: "ppt_check_deck",
     description:
-      "Check the whole deck against its template by code: off-template fonts, text below min size, slides without title, overflowing text, shapes off the slide, overlapping text boxes, leftover placeholder text. Returns each finding with slide, shape and fix.",
+      "Check the whole deck against its template by code: off-template fonts, text below min size, slides without title, overflowing text, shapes off the slide, overlapping text boxes, leftover placeholder text, low text/background contrast. Returns each finding with slide, shape and fix.",
     parameters: {
       type: "object",
       properties: {
@@ -120,6 +120,8 @@ async function readSlides(ctx: PowerPoint.RequestContext, only?: number[]): Prom
   await ctx.sync();
   const picks = (only && only.length ? only.map((n) => Number(n) - 1) : slides.items.map((_, i) => i)).filter((i) => Number.isInteger(i) && i >= 0 && i < slides.items.length).slice(0, 60);
   const out: DeckSlide[] = [];
+  /** Giữ lại slide, hình đã nạp để đọc thứ tự vẽ, nền tô, nền slide của CẢ bài trong một lần sync (phép kiểm tương phản) */
+  const kept: { s: PowerPoint.Slide; shapes: PowerPoint.Shape[]; deck: DeckSlide }[] = [];
   for (const i of picks) {
     const s = slides.items[i];
     s.layout.load("name");
@@ -169,7 +171,7 @@ async function readSlides(ctx: PowerPoint.RequestContext, only?: number[]): Prom
       for (const p of splitParagraphs(f.text)) {
         if (!p.text.trim()) continue;
         const r = sh.textFrame.textRange.getSubstring(p.start, p.text.length);
-        r.font.load("name,size,color");
+        r.font.load("name,size,color,bold");
         subs.push({ id: sh.id, text: p.text, r });
       }
     }
@@ -178,7 +180,8 @@ async function readSlides(ctx: PowerPoint.RequestContext, only?: number[]): Prom
     for (const x of subs) {
       const list = paras.get(x.id) || [];
       const size = typeof x.r.font.size === "number" && x.r.font.size > 0 ? x.r.font.size : null;
-      list.push({ text: x.text, font: x.r.font.name ? String(x.r.font.name) : null, size, color: x.r.font.color || null });
+      const bold = typeof x.r.font.bold === "boolean" ? x.r.font.bold : null;
+      list.push({ text: x.text, font: x.r.font.name ? String(x.r.font.name) : null, size, color: x.r.font.color || null, bold });
       paras.set(x.id, list);
     }
     const list: DeckShape[] = shapes.map((sh, k) => {
@@ -191,9 +194,59 @@ async function readSlides(ctx: PowerPoint.RequestContext, only?: number[]): Prom
       const f = frames.get(sh.id);
       return { name: sh.name, n: k + 1, type: String(sh.type), isTitle, box: [sh.left, sh.top, sh.width, sh.height], paragraphs: paras.get(sh.id) || (f ? [] : undefined), autoSize: f?.auto, wordWrap: f?.wrap };
     });
-    out.push({ slide: i + 1, layout: s.layout.name, shapes: list });
+    const deck: DeckSlide = { slide: i + 1, layout: s.layout.name, shapes: list };
+    out.push(deck);
+    kept.push({ s, shapes, deck });
   }
+  await readContrastData(ctx, kept);
   return out;
+}
+
+/** Thứ tự vẽ (zOrderPosition, PowerPointApi 1.8), nền tô của hình có chữ, nền slide (PowerPointApi 1.10) cho phép kiểm tương phản.
+ *  Cả bài một lần sync; lô hỏng thì đọc lại từng slide; slide vẫn hỏng thì để trống (phép kiểm tương phản bỏ qua slide đó).
+ *  Chỉ đọc nền tô của hình loại chữ: ảnh, biểu đồ, bảng, nhóm để trống nền tô → phép kiểm coi là "không biết" và bỏ qua. */
+async function readContrastData(ctx: PowerPoint.RequestContext, kept: { s: PowerPoint.Slide; shapes: PowerPoint.Shape[]; deck: DeckSlide }[]) {
+  if (!kept.length || !supports("1.8")) return;
+  const withBg = supports("1.10");
+  const queue = (k: (typeof kept)[number]) => {
+    k.shapes.forEach((sh) => {
+      sh.load("zOrderPosition");
+      if (TEXTY.has(String(sh.type))) sh.fill.load("type,foregroundColor,transparency");
+    });
+    if (!withBg) return null;
+    const f = k.s.background.fill;
+    f.load("type");
+    const solid = f.getSolidFillOrNullObject();
+    solid.load("color,transparency");
+    return { f, solid };
+  };
+  const apply = (k: (typeof kept)[number], bg: ReturnType<typeof queue>) => {
+    k.shapes.forEach((sh, n) => {
+      const d = k.deck.shapes[n];
+      if (typeof sh.zOrderPosition === "number") d.z = sh.zOrderPosition;
+      if (TEXTY.has(String(sh.type))) d.fill = { type: String(sh.fill.type), color: sh.fill.foregroundColor || null, transparency: typeof sh.fill.transparency === "number" ? sh.fill.transparency : null };
+    });
+    if (bg) {
+      const b: DeckFill = { type: String(bg.f.type) };
+      if (b.type === "Solid" && !bg.solid.isNullObject) Object.assign(b, { color: bg.solid.color || null, transparency: typeof bg.solid.transparency === "number" ? bg.solid.transparency : null });
+      k.deck.background = b;
+    }
+  };
+  try {
+    const bgs = kept.map(queue);
+    await ctx.sync();
+    kept.forEach((k, n) => apply(k, bgs[n]));
+  } catch {
+    for (const k of kept) {
+      try {
+        const bg = queue(k);
+        await ctx.sync();
+        apply(k, bg);
+      } catch {
+        /* slide này không đọc được: bỏ qua phép kiểm tương phản */
+      }
+    }
+  }
 }
 
 
@@ -320,7 +373,7 @@ export async function executePptDesign(name: string, a: any, log: UndoEntry[]): 
         const o = await deckOptions(ctx, a);
         const data = await readSlides(ctx, Array.isArray(a.slides) ? a.slides : undefined);
         const min = Number(a.min_font_size) > 0 && Number(a.min_font_size) < 100 ? Number(a.min_font_size) : 12;
-        const rep = checkDeck(data, { slideW: o.size.w, slideH: o.size.h, themeFonts: o.fonts, minSize: min });
+        const rep = checkDeck(data, { slideW: o.size.w, slideH: o.size.h, themeFonts: o.fonts, minSize: min, suggestColors: ["Dark1", "Dark2", "Light1", "Light2"].map((k) => o.colors[k]).filter(Boolean) });
         return {
           ok: true,
           brief: deckBrief(rep),

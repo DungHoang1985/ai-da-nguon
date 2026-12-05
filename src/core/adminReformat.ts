@@ -38,21 +38,21 @@ const noAccent = (s: string) =>
     .replace(/[̀-ͯ]/g, "")
     .replace(/đ/g, "d")
     .replace(/Đ/g, "D");
-const key = (s: string) =>
+export const key = (s: string) =>
   noAccent(s)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 const up = (s: string) => s.toLocaleUpperCase("vi-VN");
 /** Dòng viết hoa toàn bộ (có ít nhất 3 chữ cái, không chữ thường) */
-const isCaps = (s: string) => /\p{L}.*\p{L}.*\p{L}/u.test(s) && s === up(s);
+export const isCaps = (s: string) => /\p{L}.*\p{L}.*\p{L}/u.test(s) && s === up(s);
 
-const TITLE_OF = new Map<string, DocType>(
+export const TITLE_OF = new Map<string, DocType>(
   (DOC_TYPES as readonly DocType[]).filter((t) => TYPE_TITLE[t]).map((t) => [key(TYPE_TITLE[t]), t] as [string, DocType])
 );
 TITLE_OF.set("giay uy quyen", "giay_uy_quyen");
 
-const RE = {
+export const RE = {
   // "Số: 12/QĐ-UBND", "Số: …/TB", "Số: 12" (không ký hiệu: số phải có chữ số)
   so: /^Số\s*:?\s*([^/\s]*)\s*(?:\/\s*(\S+))?\s*$/iu,
   placeDate: /^([^,\d]{2,40}),\s*((?:ngày\s+)?(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})|(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4}))\s*\.?$/iu,
@@ -68,8 +68,8 @@ const RE = {
 };
 
 /** Quốc hiệu, Tiêu ngữ (mọi kiểu viết HÒA / HOÀ, gạch nối) */
-const isQuocHieu = (s: string) => key(s) === "cong hoa xa hoi chu nghia viet nam";
-const isTieuNgu = (s: string) => key(s) === "doc lap tu do hanh phuc";
+export const isQuocHieu = (s: string) => key(s) === "cong hoa xa hoi chu nghia viet nam";
+export const isTieuNgu = (s: string) => key(s) === "doc lap tu do hanh phuc";
 
 /** Chuẩn hóa một dòng: khoảng trắng, dấu câu, ngoặc kép, Unicode; sửa lỗi chính tả chắc chắn sai (COMMON_ERRORS) */
 function cleanLine(s: string, fixes: string[]): string {
@@ -85,10 +85,10 @@ function cleanLine(s: string, fixes: string[]): string {
 }
 
 /** Tên người ký: 2–5 từ, mỗi từ viết hoa chữ đầu, không chữ số; `caps`: nhận cả tên viết HOA toàn bộ (chỉ khi đã biết chức vụ ngay trên) */
-const isPersonName = (s: string, caps = false) =>
+export const isPersonName = (s: string, caps = false) =>
   !/\d/.test(s) && (/^(\p{Lu}[\p{Ll}\p{M}]*\s+){1,4}\p{Lu}[\p{Ll}\p{M}]*$/u.test(s) || (caps && /^(\p{Lu}[\p{Lu}\p{M}]*\s+){1,4}\p{Lu}[\p{Lu}\p{M}]*$/u.test(s)));
 /** Dòng ghi chú chỗ ký tay: "(Đã ký)", "(Ký tên, đóng dấu)" */
-const isSignNote = (s: string) => /^\(.{1,40}\)$/u.test(s);
+export const isSignNote = (s: string) => /^\(.{1,40}\)$/u.test(s);
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 /** Ngày có thật */
 const realDate = (d: number, m: number, y: number) => {

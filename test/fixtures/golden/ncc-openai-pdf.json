@@ -893,7 +893,7 @@
     "type": "function",
     "function": {
      "name": "word_check_page_format",
-     "description": "<292 ký tự #4a40c3cc>",
+     "description": "<357 ký tự #85e53a1c>",
      "parameters": {
       "type": "object",
       "properties": {
@@ -915,6 +915,9 @@
        "font_size": {
         "type": "number",
         "description": "Body size in points."
+       },
+       "nd30": {
+        "type": "boolean"
        }
       }
      }
@@ -1081,7 +1084,7 @@
     "type": "function",
     "function": {
      "name": "word_set_page_format",
-     "description": "<210 ký tự #58f0d1d7>",
+     "description": "<132 ký tự #970249d1>",
      "parameters": {
       "type": "object",
       "properties": {
@@ -1103,7 +1106,11 @@
        },
        "page_number": {
         "type": "boolean",
-        "description": "Page number at top centre, hidden on page 1. Default false."
+        "description": "Top centre, hidden on page 1. Default false."
+       },
+       "fit_objects": {
+        "type": "boolean",
+        "description": "Fit wide tables/pictures to text width; header row on long tables. Alone: margins kept."
        }
       }
      }
@@ -1206,7 +1213,7 @@
     "type": "function",
     "function": {
      "name": "word_text_tools",
-     "description": "<642 ký tự #dc5b8dc6>",
+     "description": "<561 ký tự #7cc09ea>",
      "parameters": {
       "type": "object",
       "properties": {
@@ -1220,7 +1227,8 @@
          "spell_check",
          "spell_fix",
          "number_to_words",
-         "insert_date_line"
+         "insert_date_line",
+         "nonbreak"
         ]
        },
        "scope": {
@@ -1280,11 +1288,11 @@
        },
        "quotes": {
         "type": "boolean",
-        "description": "normalize: straight quotes → “ ”. Default true."
+        "description": "normalize: \" → “ ”. Default true."
        },
        "ellipsis": {
         "type": "boolean",
-        "description": "normalize: ... → …. Default false."
+        "description": "normalize: ... → …"
        }
       },
       "required": [

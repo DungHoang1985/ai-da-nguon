@@ -315,6 +315,14 @@ const Utilities: React.FC<Props> = ({ storage, host, aiBusy, onBack }) => {
         </div>
       </div>
       <div className={s.card}>
+        <Text className={s.title}>Dấu cách không ngắt</Text>
+        <Text className={s.muted}>Nối số với đơn vị (100 tỷ, 500 m²) và nhãn với số (Điều 5, ngày 05 tháng 12 năm 2026) để không bị tách xuống dòng. Không đụng số hiệu văn bản, dải năm, số điện thoại, tài khoản.</Text>
+        <div className={s.row}>
+          {scopeSelect}
+          <B primary label="Xem trước" onClick={() => previewThen("Dấu cách không ngắt", W, { action: "nonbreak", scope })} />
+        </div>
+      </div>
+      <div className={s.card}>
         <Text className={s.title}>Soát chính tả</Text>
         <Text className={s.muted}>Theo luật ghép vần tiếng Việt và danh sách lỗi hay gặp (không cần mạng, không gửi văn bản đi đâu). Tên riêng, chữ viết tắt được bỏ qua.</Text>
         <div className={s.row}>
@@ -469,7 +477,10 @@ const Utilities: React.FC<Props> = ({ storage, host, aiBusy, onBack }) => {
               run("Soát nhất quán", "word_check_consistency", more.length ? { checks: [...ALL_CHECKS, ...more] } : {}, (r) => {
                 if (!Array.isArray(r?.issues)) return;
                 setLines([]); // danh sách điểm hiện bên dưới, kèm nút "Đến"
-                setPoints(r.issues.map((x: any) => ({ i: Number(x.i), kind: String(x.kind), text: `${x.clause ? x.clause + ": " : ""}${x.message}${x.excerpt ? ` — “${x.excerpt}”` : ""}` })));
+                const pts = r.issues.map((x: any) => ({ i: Number(x.i), kind: String(x.kind), text: `${x.clause ? x.clause + ": " : ""}${x.message}${x.excerpt ? ` — “${x.excerpt}”` : ""}` }));
+                // Dấu cách không ngắt: chỉ báo tổng số kèm ví dụ đầu; sửa ở thẻ “Dấu cách không ngắt”
+                if (r.nonbreak?.missing) pts.push({ i: Number(r.nonbreak.examples?.[0]?.i ?? -1), kind: "nonbreak", text: `${r.nonbreak.missing} chỗ thiếu dấu cách không ngắt (ví dụ “${r.nonbreak.examples?.[0]?.pair ?? ""}”) — sửa ở thẻ “Dấu cách không ngắt”` });
+                setPoints(pts);
               });
             }}
           />

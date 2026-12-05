@@ -1,7 +1,7 @@
 /* global Word */
 /** Tiện ích chữ tiếng Việt cho Word chạy bằng mã, không cần AI (2/12/2026, `tasks/viec-le/tien-ich-khong-ai/ke-hoach.md`):
  *  chuẩn hóa văn bản, đổi kiểu chữ, chuyển mã TCVN3/VNI → Unicode, đổi kiểu bỏ dấu, soát và sửa chính tả, đọc số thành chữ,
- *  chèn dòng địa danh, ngày tháng theo NĐ30. Một công cụ `word_text_tools` (tham số action) cho cả trang Tiện ích lẫn AI.
+ *  chèn dòng địa danh, ngày tháng theo NĐ30, dấu cách không ngắt giữa số – đơn vị và nhãn – số (nonbreak, 5/12/2026). Một công cụ `word_text_tools` (tham số action) cho cả trang Tiện ích lẫn AI.
  *  Quy tắc (docs/quy-tac/word.md, phản biện kế hoạch #4, #5): đọc văn bản MỘT lần, tính chữ mới bằng hàm thuần, chỉ ghi đoạn khác đi,
  *  sửa đúng phần khác (planParagraphEdit + applyPlan, giữ định dạng), luôn Track Changes; bỏ qua đoạn có sửa đổi chờ duyệt, chú thích,
  *  trường (field) và liệt kê số đoạn bị bỏ. Hoàn tác do lớp wordTools.ts (từ chối đúng các sửa đổi mới) + restoreText dự phòng. */
@@ -13,18 +13,19 @@ import { numberToWords } from "../core/vn/vnnumber";
 import { SpellIssue, spellCheck } from "../core/vn/vnspell";
 import { ndDate } from "../core/adminDoc";
 import { applyStyleFixes, checkNumberStyle } from "../core/numstyle";
+import { applyNonBreak } from "../core/vn/nonbreak";
 import { NOTE_MARK, Row, applyPlan, loadRows, restoreText, supports, tracked, withNoteSpans } from "./wordCore";
 import type { Undo } from "./wordCore";
 import { truncate } from "./util";
 
 export const WORD_TEXT_TOOL = "word_text_tools";
-const ACTIONS = ["normalize", "change_case", "convert_legacy", "retone", "spell_check", "spell_fix", "number_to_words", "insert_date_line"] as const;
+const ACTIONS = ["normalize", "change_case", "convert_legacy", "retone", "spell_check", "spell_fix", "number_to_words", "insert_date_line", "nonbreak"] as const;
 /** Thao tác chỉ trang Tiện ích gọi, KHÔNG nằm trong enum của công cụ (giữ mô tả công cụ và bộ nhớ đệm lời nhắc):
  *  number_style = sửa chắc chắn các số viết lệch kiểu đa số (src/core/numstyle.ts) */
 const INTERNAL_ACTIONS = ["number_style"] as const;
 type Action = (typeof ACTIONS)[number] | (typeof INTERNAL_ACTIONS)[number];
 /** Thao tác sửa chữ theo đoạn (đi qua cùng một đường ghi hàng loạt) */
-const BULK = new Set<Action>(["normalize", "change_case", "convert_legacy", "retone", "spell_fix", "number_style"]);
+const BULK = new Set<Action>(["normalize", "change_case", "convert_legacy", "retone", "spell_fix", "number_style", "nonbreak"]);
 /** Nhiều hơn chừng này đoạn sẽ đổi thì hỏi trước (lệnh của AI khi bật hỏi rủi ro; nút bấm luôn hỏi) */
 const MANY_PARAS = 20;
 /** compareLocationWith: phần chữ của đoạn nằm trọn trong vùng chọn */
@@ -35,7 +36,7 @@ export const WORD_TEXT_SPECS: ToolSpec[] = [
   {
     name: WORD_TEXT_TOOL,
     description:
-      "Vietnamese text utilities run by code (do not rewrite text yourself for these): normalize (spaces, punctuation spacing, straight quotes → “ ”, Unicode), change_case, convert_legacy (TCVN3 .Vn* / VNI fonts → Unicode + Times New Roman), retone (tone mark style), spell_check (read-only list), spell_fix (apply only certain fixes), number_to_words (selection or `number` → words; insert=true adds “(Bằng chữ: …)” after the selection), insert_date_line (“<place>, ngày dd tháng mm năm yyyy” at the cursor, NĐ30; replaces selected text). Tracked; skips paragraphs with pending revisions, notes or fields. preview=true: count + samples, no writing.",
+      "Vietnamese text utilities run by code (never retype text yourself): normalize (spaces, punctuation, quotes → “ ”, Unicode), change_case, convert_legacy (TCVN3/VNI → Unicode, Times New Roman), retone, spell_check (list only), spell_fix (certain fixes only), number_to_words (selection or `number`; insert=true adds “(Bằng chữ: …)”), insert_date_line (NĐ30 “<place>, ngày … tháng … năm …” at cursor; replaces selection), nonbreak (no-break space: 100 tỷ, Điều 5). Tracked; skips paragraphs with revisions, notes, fields. preview=true: count + samples, no writing.",
     parameters: {
       type: "object",
       properties: {
@@ -50,8 +51,8 @@ export const WORD_TEXT_SPECS: ToolSpec[] = [
         unit: { type: "string", description: "number_to_words, default 'đồng'." },
         place: { type: "string", description: "insert_date_line, e.g. 'Hà Nội'." },
         date: { type: "string", description: "insert_date_line, dd/mm/yyyy; default today." },
-        quotes: { type: "boolean", description: "normalize: straight quotes → “ ”. Default true." },
-        ellipsis: { type: "boolean", description: "normalize: ... → …. Default false." },
+        quotes: { type: "boolean", description: "normalize: \" → “ ”. Default true." },
+        ellipsis: { type: "boolean", description: "normalize: ... → …" },
       },
       required: ["action"],
     },
@@ -150,6 +151,7 @@ function transform(action: Action, a: any, s: string, font: string, fixes?: Spel
     const o: NormalizeOptions = { quotes: a.quotes !== false, spacing: true, ellipsis: a.ellipsis === true };
     n = normalizeText(s, o);
   } else if (action === "change_case") n = changeCase(s, a.case as CaseMode);
+  else if (action === "nonbreak") n = applyNonBreak(s);
   else if (action === "retone") n = retone(s, a.style);
   else if (action === "convert_legacy") {
     const enc: LegacyEncoding | null = resolveLegacyEncoding(a.encoding, font, s);
@@ -301,7 +303,7 @@ export function createWordTextTools() {
             if (back.length) u.after = [...(u.after || []), restoreFonts(back)];
           }
         }
-        const label: Record<string, string> = { normalize: "Chuẩn hóa", change_case: "Đổi kiểu chữ", convert_legacy: "Chuyển mã sang Unicode", retone: "Đổi kiểu bỏ dấu", spell_fix: "Sửa chính tả", number_style: "Thống nhất kiểu viết số" };
+        const label: Record<string, string> = { normalize: "Chuẩn hóa", change_case: "Đổi kiểu chữ", convert_legacy: "Chuyển mã sang Unicode", retone: "Đổi kiểu bỏ dấu", spell_fix: "Sửa chính tả", number_style: "Thống nhất kiểu viết số", nonbreak: "Dấu cách không ngắt (số – đơn vị, nhãn – số)" };
         return {
           ok: failed.length === 0,
           changed: done,

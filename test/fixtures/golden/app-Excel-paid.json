@@ -153,6 +153,10 @@
        "type": "number",
        "description": "Points."
       },
+      "center_across": {
+       "type": "boolean",
+       "description": "Unmerge one-row merges, keep look (Center Across Selection)."
+      },
       "more": {
        "type": "array",
        "items": {
@@ -1104,7 +1108,7 @@
    "type": "function",
    "function": {
     "name": "excel_audit_model",
-    "description": "Audit a model by code (no reading first): hard-coded numbers among formulas, formulas differing from neighbours, rates typed in formulas (*0.05), links to other files. Read the flagged cells before telling the user.",
+    "description": "Audit a model by code (no reading first): hard-coded numbers among formulas, formulas differing from neighbours, rates typed in formulas (*0.05), links to other files, NPV discounting year 0. Read the flagged cells before telling the user.",
     "parameters": {
      "type": "object",
      "properties": {
@@ -1372,7 +1376,7 @@
    "type": "function",
    "function": {
     "name": "excel_check_table",
-    "description": "Read-only data-entry check of a table: numbers/dates as text, text in number columns, IDs lost leading 0, stray spaces, duplicates, STT gaps, mixed formats, name variants.",
+    "description": "Read-only data-entry check of a table: numbers/dates as text, text in number columns, IDs lost leading 0, stray spaces, duplicates, STT gaps, mixed formats, name variants, merged cells.",
     "parameters": {
      "type": "object",
      "properties": {

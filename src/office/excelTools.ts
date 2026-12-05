@@ -5,13 +5,15 @@ import { checkDisplay, narrowNote, roundingNote } from "../core/exceldisplay";
 import { neededWidth, shrinkTo } from "../core/printcheck";
 import { misalignedTotals } from "../core/totalcheck";
 import { HostToolSet, ToolSpec, UndoEntry } from "../core/agent/types";
-import { cellAddress, lettersToCol, noUndoSuffix, normalize2D, sanitizeSheetName, splitAddress, splitAreas, topLeft, truncate } from "./util";
-import { bulkTrail, getRange, restoreFrom, snapshot } from "./excelCore";
+import { cellAddress, lettersToCol, MAX_UNDO_CELLS, noUndoSuffix, normalize2D, sanitizeSheetName, splitAddress, splitAreas, topLeft, truncate } from "./util";
+import { bulkTrail, getRange, restoreFrom, Snapshot, snapshot } from "./excelCore";
 import { EXCEL_ADV_SPECS, excelRisk, executeExcelAdvanced } from "./excelAdvanced";
 import { EXCEL_TEXT_SPECS, EXCEL_TEXT_TOOL, excelTextRisk, executeExcelText } from "./excelText";
 import { EXCEL_MODEL_SPECS, excelModelRisk, executeExcelModel } from "./excelModel";
 import { EXCEL_CHECK_SPECS, EXCEL_CHECK_TOOL, EXCEL_COMPARE_TOOL, executeExcelCheck, executeExcelCompare } from "./excelCheck";
 import { EXCEL_SPECIAL_LINE } from "../core/toolgroups";
+import { areaAddress, formatsBesides, MergeArea, planCenterAcross } from "../core/mergedcells";
+import { readMergedAreas } from "./excelMerge";
 
 export { getRange, restoreFrom, settableProps, snapshot } from "./excelCore";
 export type { Snapshot } from "./excelCore";
@@ -84,6 +86,7 @@ export const EXCEL_SPECS: ToolSpec[] = [
         borders: { type: "string", enum: ["all", "outside", "none"] },
         autofit_columns: { type: "boolean" },
         column_width: { type: "number", description: "Points." },
+        center_across: { type: "boolean", description: "Unmerge one-row merges, keep look (Center Across Selection)." },
         more: {
           type: "array",
           items: {
@@ -415,9 +418,33 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
       }
       return Excel.run(async (ctx) => {
         const { range } = getRange(ctx, a.address, a.sheet);
-        range.load("address,rowCount,columnCount");
+        range.load("address,rowCount,columnCount,rowIndex,columnIndex");
         await ctx.sync();
-        const snap = await snapshot(ctx, range, !!(a.autofit_columns || a.column_width));
+        // 5/12/2026 (Q5): center_across = bỏ trộn ô trộn ngang MỘT hàng rồi "Căn giữa qua vùng chọn" (đo trong Excel: giá trị ở lại ô đầu,
+        // hình thức như cũ). Vùng trộn dọc / khối thì từ chối (bỏ trộn rồi chép xuống làm SUM cộng trùng); vùng trộn vượt ra ngoài thì bỏ qua.
+        let fixMerges: MergeArea[] = [];
+        let mergeNote = "";
+        let onlyMerge = false;
+        if (a.center_across) {
+          const mg = await readMergedAreas(ctx, range);
+          const plan = planCenterAcross(mg.areas, { row: range.rowIndex, col: range.columnIndex, rows: range.rowCount, cols: range.columnCount });
+          fixMerges = plan.fix;
+          const list = (ms: MergeArea[]) => ms.slice(0, 5).map(areaAddress).join(", ") + (ms.length > 5 ? ", …" : "");
+          if (plan.vertical.length) mergeNote += `; KHÔNG bỏ trộn ${plan.vertical.length} vùng trộn dọc / khối (${list(plan.vertical)}): bỏ trộn rồi chép giá trị xuống sẽ làm SUM cộng trùng — chỉ người dùng tự quyết`;
+          if (plan.outside.length) mergeNote += `; bỏ qua ${plan.outside.length} vùng trộn vượt ra ngoài ${range.address} (${list(plan.outside)}): nêu vùng bao trọn vùng trộn`;
+          if (mg.note) mergeNote += `; ${mg.note}`;
+          onlyMerge = !formatsBesides(a);
+          if (!fixMerges.length && onlyMerge) return { ok: false, message: `Không có ô trộn ngang một hàng nào trong ${range.address} để bỏ trộn${mergeNote}.` };
+        }
+        // Chỉ bỏ trộn: chụp riêng từng vùng trộn để Hoàn tác (không ghi lại cả vùng — vùng có thể còn ô trộn dọc không đụng tới)
+        const snap = onlyMerge ? null : await snapshot(ctx, range, !!(a.autofit_columns || a.column_width));
+        const mergeSnaps: Snapshot[] = [];
+        if (onlyMerge && fixMerges.reduce((n, m) => n + m.cols, 0) <= MAX_UNDO_CELLS)
+          for (const m of fixMerges) {
+            const one = await snapshot(ctx, range.worksheet.getRangeByIndexes(m.row, m.col, 1, m.cols));
+            if (one) mergeSnaps.push(one);
+          }
+        const hasUndo = onlyMerge ? mergeSnaps.length === fixMerges.length : !!snap;
         const f = range.format;
         if (a.bold !== undefined) f.font.bold = !!a.bold;
         if (a.italic !== undefined) f.font.italic = !!a.italic;
@@ -482,6 +509,15 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
           }
         }
         if (a.column_width) f.columnWidth = Number(a.column_width);
+        if (fixMerges.length) {
+          const ws = range.worksheet;
+          for (const m of fixMerges) {
+            const r = ws.getRangeByIndexes(m.row, m.col, 1, m.cols);
+            r.unmerge();
+            r.format.horizontalAlignment = "CenterAcrossSelection";
+          }
+          mergeNote = `; bỏ trộn ${fixMerges.length} vùng (${fixMerges.slice(0, 5).map(areaAddress).join(", ")}${fixMerges.length > 5 ? ", …" : ""}), căn giữa qua vùng chọn — hình thức như cũ${mergeNote}`;
+        }
         if (a.autofit_columns) f.autofitColumns();
         await ctx.sync();
         // Office.js tự giãn theo CẢ cột (đo 3/12/2026: tự giãn A3:C5 mà tiêu đề dài ở A1 kéo cột A lên 493pt): thu cột về vừa chữ
@@ -518,7 +554,25 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
             /* không đọc được: giữ kết quả tự giãn của Excel */
           }
         }
-        const undo = restoreFrom(snap, `Định dạng ${range.address}`);
+        const label = `Định dạng ${range.address}`;
+        const parts = (onlyMerge ? mergeSnaps : [snap]).map((x) => restoreFrom(x, label)).filter((x): x is UndoEntry => !!x);
+        // Hoàn tác bỏ trộn: trả nội dung, định dạng từng ô rồi trộn lại đúng các vùng cũ
+        const sheetOfSnap = (snap || mergeSnaps[0])?.sheet || "";
+        const undo: UndoEntry | null = !hasUndo
+          ? null
+          : fixMerges.length
+            ? {
+                label,
+                undo: async () => {
+                  for (const p of parts) await p.undo();
+                  await Excel.run(async (c) => {
+                    const w = sheetOfSnap ? c.workbook.worksheets.getItem(sheetOfSnap) : c.workbook.worksheets.getActiveWorksheet();
+                    for (const m of fixMerges) w.getRangeByIndexes(m.row, m.col, 1, m.cols).merge(false);
+                    await c.sync();
+                  });
+                },
+              }
+            : parts[0] || null;
         if (undo) log.push(undo);
         // Mức 2 việc 5 (26/11/2026): định dạng làm đổi cách hiện thì trả chữ người dùng thấy + ô số có thể hiện "####" (ước, vì Office.js
         // không trả "####") — coi như đã đọc lại.
@@ -552,7 +606,7 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
             /* không đọc được chữ hiển thị: bỏ phần xem trước */
           }
         }
-        return { ok: true, message: `Đã định dạng ${range.address}${dateNote}${fitNote}${wide}`, ...shown };
+        return { ok: true, message: `Đã định dạng ${range.address}${mergeNote}${dateNote}${fitNote}${wide}${fixMerges.length ? noUndoSuffix(hasUndo) : ""}`, ...shown };
       });
     }
 
@@ -702,7 +756,8 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
   throw new Error(`Không có công cụ ${name}`);
 }
 
-const RISKY_NAMES = new Set(["excel_write_range", "excel_clear_range", "excel_sort_range", "excel_insert_delete", "excel_sheet"]);
+// excel_format_range: chỉ hỏi khi center_across trên vùng quá 10.000 ô (không Hoàn tác được); định dạng thường không hỏi
+const RISKY_NAMES = new Set(["excel_write_range", "excel_clear_range", "excel_sort_range", "excel_insert_delete", "excel_sheet", "excel_format_range"]);
 const MODEL_RISKY = new Set(["excel_edit_chart", "excel_named_range", "excel_clean_data", "excel_protect"]);
 const MODEL_NAMES = new Set(EXCEL_MODEL_SPECS.map((sp) => sp.name));
 

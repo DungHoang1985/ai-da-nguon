@@ -669,7 +669,7 @@
    "type": "function",
    "function": {
     "name": "ppt_check_deck",
-    "description": "Check the whole deck against its template by code: off-template fonts, text below min size, slides without title, overflowing text, shapes off the slide, overlapping text boxes, leftover placeholder text. Returns each finding with slide, shape and fix.",
+    "description": "Check the whole deck against its template by code: off-template fonts, text below min size, slides without title, overflowing text, shapes off the slide, overlapping text boxes, leftover placeholder text, low text/background contrast. Returns each finding with slide, shape and fix.",
     "parameters": {
      "type": "object",
      "properties": {

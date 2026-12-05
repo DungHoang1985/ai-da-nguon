@@ -5,6 +5,8 @@
  *  - retone: đặt dấu thanh kiểu cũ (hoà, khoẻ, thuỷ) hay kiểu mới (hòa, khỏe, thủy) cho vần oa, oe, uy.
  *  Lưu ý: tsconfig nhắm es6 nên KHÔNG dùng \p{…}, lookbehind hay cờ s trong biểu thức chính quy; nhận diện chữ cái bằng so hoa/thường. */
 
+import { NBSP, nonBreakPositions } from "./nonbreak";
+
 /** Đổi chuỗi sang dạng dựng sẵn (NFC): "á" → "á". */
 export function toNFC(s: string): string {
   return s.normalize("NFC");
@@ -35,7 +37,7 @@ const isSpace = (c: string | undefined): boolean => !!c && /\s/.test(c);
 /** Ký tự rác bỏ hẳn: khoảng trắng độ rộng 0, BOM, word joiner */
 const JUNK_RE = /[​﻿⁠]/g;
 /** Khoảng trắng không ngắt và các khoảng trắng hẹp → dấu cách thường */
-const NBSP_RE = /[   ]/g;
+const NBSP_RE = /[\u00A0\u202F\u2007]/g;
 
 /** Địa chỉ web, email, đường dẫn: che lại trước khi sửa dấu câu để không đụng vào bên trong.
  *  Đường dẫn Unix chỉ nhận khi các đoạn là chữ Latin/số (nên "và/hoặc" không bị coi là đường dẫn). */
@@ -142,14 +144,18 @@ function fixQuotes(s: string): string {
 }
 
 /** Chuẩn hóa MỘT đoạn văn (không chứa xuống dòng \r \n; \t và \v ngắt dòng mềm được giữ nguyên).
- *  Thứ tự luật: NFC → bỏ ký tự rác, khoảng trắng không ngắt → dấu cách → (tùy chọn) "..." → "…" → khoảng trắng quanh dấu câu
+ *  Thứ tự luật: NFC → bỏ ký tự rác, khoảng trắng không ngắt → dấu cách (trừ chỗ số – đơn vị, nhãn – số: giữ U+00A0) → (tùy chọn) "..." → "…" → khoảng trắng quanh dấu câu
  *  (giữ dấu cách đầu dòng, bỏ dấu cách cuối dòng) → ngoặc kép. Địa chỉ web, email, đường dẫn được che lại, không bị sửa.
  *  Idempotent: normalizeText(normalizeText(x)) === normalizeText(x). */
 export function normalizeText(s: string, o: NormalizeOptions = {}): string {
   const quotes = o.quotes !== false;
   const spacing = o.spacing !== false;
   const ellipsis = o.ellipsis === true;
-  let t = toNFC(s).replace(JUNK_RE, "").replace(NBSP_RE, " ");
+  let t = toNFC(s).replace(JUNK_RE, "");
+  // Khoảng trắng không ngắt: GIỮ (dạng U+00A0) ở chỗ bảng dùng chung nói phải không ngắt (số – đơn vị, nhãn – số: nonbreak.ts),
+  // còn lại thành dấu cách thường như trước
+  const keep = nonBreakPositions(t);
+  t = t.replace(NBSP_RE, (_m: string, at: number) => (keep.has(at) ? NBSP : " "));
   const { text, tokens } = maskProtected(t);
   t = text;
   if (ellipsis) t = fixEllipsis(t);

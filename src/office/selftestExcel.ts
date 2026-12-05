@@ -626,6 +626,95 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     return `Thay 3 ô → 3 dòng (W2, W4, W6: “Cty A” → “Công ty A”); xóa 2 dòng trùng → ${r2.length} dòng có giá trị cũ; Hoàn tác trả đủ; khóa ô: sheet mặc định không hỏi, sheet có ô mở khóa riêng thì hỏi, bố trí cũ còn nguyên`;
   });
 
+  await step("5/12/2026 · Kiểm toán mô hình: NPV chiết khấu cả năm 0 (cột dọc, hàng ngang) bị bắt, công thức gợi ý tính đúng; dạng đã cộng năm 0 và *(1+r) không bị báo", async () => {
+    await run("excel_write_range", {
+      sheet: M,
+      address: "CA1",
+      values: [
+        ["Năm", "Dòng tiền", "", "Lãi suất", "0.1", ""],
+        ["0", "-1000", "", "=NPV(CE1,CB2:CB6)", "", ""],
+        ["1", "300", "", "=CB2+NPV(CE1,CB3:CB6)", "", ""],
+        ["2", "400", "", "=NPV(CE1,CB2:CB6)*(1+CE1)", "", ""],
+        ["3", "500", "", "", "", ""],
+        ["4", "200", "", "", "", ""],
+        ["", "", "", "", "", ""],
+        ["Kỳ", "0", "1", "2", "3", "4"],
+        ["Dòng tiền", "-1000", "300", "400", "500", "200"],
+        ["NPV", "=NPV(CE1,CB9:CF9)", "", "", "", ""],
+      ],
+    });
+    const r = await run("excel_audit_model", { sheet: M, address: "CA1:CF10" });
+    const npv = (r.findings || []).filter((f: any) => f.kind === "npv_year0");
+    const at = (c: string) => npv.find((f: any) => f.cell.split("!").pop() === c);
+    const cells = npv.map((f: any) => f.cell.split("!").pop()).sort();
+    expect(cells.join(",") === "CB10,CD2", `NPV năm 0 tìm được: ${cells.join(",") || "không có"} (cần CB10, CD2): ${JSON.stringify(r.findings).slice(0, 600)}`);
+    const sv = at("CD2").suggestion;
+    const sh = at("CB10").suggestion;
+    expect(sv === "=CB2+NPV(CE1,CB3:CB6)" && sh === "=CB9+NPV(CE1,CC9:CF9)", `Gợi ý sai chiều: ${sv} | ${sh}`);
+    // Công thức gợi ý tính ra đúng bằng dạng đã cộng năm 0 (CD3); dạng *(1+r) (CD4) cũng bằng — nên không báo là đúng
+    await run("excel_write_range", { sheet: M, address: "CG2", values: [[sv], [sh]] });
+    const v = await read("CD2:CD4");
+    const g = await read("CG2:CG3");
+    const same = (x: number, y: number) => Math.abs(x - y) < 1e-6;
+    expect(same(g[0][0], v[1][0]) && same(g[1][0], v[1][0]), `Gợi ý tính ra ${g[0][0]} / ${g[1][0]}, dạng đúng ${v[1][0]}`);
+    expect(same(v[2][0], v[1][0]) && same(v[0][0] * 1.1, v[1][0]), `NPV*(1+r) = ${v[2][0]}, dạng sai = ${v[0][0]}, dạng đúng = ${v[1][0]}`);
+    return `Bắt CD2 (dọc) và CB10 (ngang); gợi ý ${sv} / ${sh} ra ${Math.round(v[1][0] * 100) / 100} (dạng sai ${Math.round(v[0][0] * 100) / 100}); CD3, CD4 không báo`;
+  });
+
+  await step("5/12/2026 · Ô trộn: soát bảng báo trộn dọc trong thân bảng (chỉ báo) và trộn ngang ở tên bảng; center_across bỏ trộn tên bảng, giữ chữ ở ô đầu, từ chối trộn dọc; Hoàn tác trộn lại", async () => {
+    await run("excel_write_range", {
+      sheet: M,
+      address: "CA20",
+      values: [
+        ["BẢNG KÊ ĐỀN BÙ", "", "", ""],
+        ["STT", "Họ và tên", "Diện tích", "Số tiền"],
+        ["1", "Nguyễn Văn An", "100", "1000000"],
+        ["", "Nguyễn Văn An", "20", "200000"],
+        ["2", "Lê Văn Bình", "80", "800000"],
+      ],
+    });
+    await Excel.run(async (ctx) => {
+      const ws = ctx.workbook.worksheets.getItem(M);
+      ws.getRange("CA20:CD20").merge(false);
+      ws.getRange("CA20:CD20").format.horizontalAlignment = "Center";
+      ws.getRange("CA22:CA23").merge(false);
+      await ctx.sync();
+    });
+    const state = () =>
+      Excel.run(async (ctx) => {
+        const ws = ctx.workbook.worksheets.getItem(M);
+        const t = ws.getRange("CA20:CD20").getMergedAreasOrNullObject();
+        const b = ws.getRange("CA22:CA23").getMergedAreasOrNullObject();
+        const c = ws.getRange("CA20");
+        c.load("values");
+        c.format.load("horizontalAlignment");
+        await ctx.sync();
+        return { title: !t.isNullObject, body: !b.isNullObject, value: c.values[0][0], align: c.format.horizontalAlignment };
+      });
+    const before = await read("CA20:CD24", "formulas");
+    const mark = log.length;
+    const c = await run("excel_check_table", { sheet: M, address: "CA20:CD24" });
+    const head = (c.findings || []).find((f: any) => f.kind === "merged_header");
+    const body = (c.findings || []).find((f: any) => f.kind === "merged_cells");
+    expect(head && /CA20:CD20/.test(head.message), `Không báo trộn ở tên bảng (độ rộng vùng trộn đọc sai?): ${JSON.stringify(c.findings).slice(0, 600)}`);
+    expect(body && /CA22:CA23/.test(body.message) && /cộng trùng/.test(body.message) && !/center_across/.test(body.message), `Trộn dọc trong thân bảng báo sai: ${JSON.stringify(body)}`);
+    expect(log.length === mark && JSON.stringify(await read("CA20:CD24", "formulas")) === JSON.stringify(before), "Soát bảng không được ghi gì vào sổ tính");
+    const ask = await riskOf("excel_format_range", { sheet: M, address: "CA20:CD24", center_across: true });
+    expect(ask === null, `Vùng nhỏ có Hoàn tác mà vẫn hỏi: ${ask}`);
+    const f = await run("excel_format_range", { sheet: M, address: "CA20:CD24", center_across: true });
+    expect(/bỏ trộn 1 vùng \(CA20:CD20\)/.test(f.message) && /KHÔNG bỏ trộn 1 vùng trộn dọc/.test(f.message), `Kết quả bỏ trộn: ${f.message}`);
+    const s1 = await state();
+    expect(!s1.title && s1.body && s1.value === "BẢNG KÊ ĐỀN BÙ" && s1.align === "CenterAcrossSelection", `Sau khi bỏ trộn: ${JSON.stringify(s1)}`);
+    const only = await run("excel_format_range", { sheet: M, address: "CA22:CA23", center_across: true });
+    expect(only.ok === false && /dọc/.test(only.message), `Chỉ có trộn dọc mà không từ chối: ${JSON.stringify(only)}`);
+    const undo = log.pop();
+    expect(undo, "Bỏ trộn không có Hoàn tác");
+    await undo!.undo();
+    const s2 = await state();
+    expect(s2.title && s2.body && s2.value === "BẢNG KÊ ĐỀN BÙ" && s2.align === "Center", `Hoàn tác chưa trộn lại như cũ: ${JSON.stringify(s2)}`);
+    return `Soát bảng: tên bảng ${head.cells?.[0] || head.cell} (sửa được), thân bảng CA22:CA23 (chỉ báo); bỏ trộn tên bảng → căn giữa qua vùng chọn, chữ ở CA20; trộn dọc bị từ chối; Hoàn tác trộn lại`;
+  });
+
   await step("Mức 2 · Định dạng trả chữ hiển thị; cột hẹp thì báo ô ####", async () => {
     await run("excel_write_range", { sheet: M, address: "H20", values: [[1234.5, 123456789]] });
     const r1: any = await run("excel_format_range", { sheet: M, address: "H20", number_format: "#,##0.00" });

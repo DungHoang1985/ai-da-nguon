@@ -11,8 +11,11 @@
  *  - rounded_display: ô hiện số làm tròn khác giá trị thật (75,25 hiện 75);
  *  - name_variant: cùng một tên viết khác (hoa/thường, khoảng trắng, kiểu bỏ dấu hoà/hòa) — chỉ báo, KHÔNG gộp
  *    (tên khác chữ cái như "An" / "Ân" là hai người, không báo).
+ *  - merged_cells: ô trộn trong thân bảng (dưới dòng tiêu đề) — sắp xếp, lọc, dán, SUM sai; chỉ báo (5/12/2026);
+ *  - merged_header: ô trộn ngang một hàng ở dòng tên bảng / tiêu đề — sửa được bằng "Căn giữa qua vùng chọn" (excel_format_range center_across).
  *  Bỏ qua: dòng trống, dòng tổng ("Tổng", "Cộng"), ô lỗi công thức. Ưu tiên không báo nhầm. */
 import { dateTextToSerial, isDateNumberFormat } from "./datetext";
+import { areaAddress, isOneRowMerge, MergeArea } from "./mergedcells";
 import { decimalsOf, formatDecimals } from "./exceldisplay";
 import { parseCellNumber } from "./vn/vnnumber";
 import { retone } from "./vn/vntext";
@@ -28,7 +31,9 @@ export type TableIssueKind =
   | "stt"
   | "number_format"
   | "rounded_display"
-  | "name_variant";
+  | "name_variant"
+  | "merged_cells"
+  | "merged_header";
 
 export const TABLE_ISSUE_KINDS: TableIssueKind[] = [
   "number_as_text",
@@ -42,6 +47,8 @@ export const TABLE_ISSUE_KINDS: TableIssueKind[] = [
   "name_variant",
   "number_format",
   "rounded_display",
+  "merged_cells",
+  "merged_header",
 ];
 
 export interface TableIssue {
@@ -69,6 +76,8 @@ export interface TableCheckInput {
   hasHeaders?: boolean;
   /** Cột so trùng mã (chỉ số trong vùng, 0-based); không có thì tự nhận theo tiêu đề (CCCD, MST, mã căn…) */
   keyColumns?: number[];
+  /** Vùng trộn giao với vùng soát (hàng, cột tuyệt đối 0-based — `src/core/mergedcells.ts`); không có thì không xét ô trộn */
+  merges?: MergeArea[];
 }
 
 export interface TableCheckResult {
@@ -467,6 +476,59 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
     }
   }
 
+  // Ô trộn (5/12/2026, Q5): vùng trộn chạm tới dòng dữ liệu đầu tiên trở xuống là "trong thân bảng" — chỉ báo; vùng trộn ngang một hàng
+  // nằm hẳn ở các dòng tên bảng / tiêu đề thì sửa được (bỏ trộn, Căn giữa qua vùng chọn: giữ nguyên hình thức). Không có tiêu đề thì
+  // các dòng đầu chỉ có một ô (tên bảng) vẫn tính là phần tiêu đề.
+  if (input.merges?.length) {
+    let top = start;
+    if (header < 0) {
+      top = 0;
+      while (top < V.length && (V[top] || []).filter((v) => !isEmpty(v)).length <= 1 && !(V[top] || []).every(isEmpty)) top++;
+    }
+    const body: MergeArea[] = [];
+    const head: MergeArea[] = [];
+    for (const m of input.merges) {
+      const r0 = m.row - input.origin.row;
+      const r1 = r0 + m.rows - 1;
+      const c0 = m.col - input.origin.col;
+      if (r1 < 0 || r0 >= V.length || c0 + m.cols - 1 < 0 || c0 >= width) continue; // ngoài vùng soát
+      if (r1 >= top) body.push(m);
+      else if (isOneRowMerge(m)) head.push(m);
+    }
+    const tl = (m: MergeArea) => `${colLetters(m.col)}${m.row + 1}`;
+    const list = (ms: MergeArea[]) => `${ms.slice(0, 5).map(areaAddress).join(", ")}${ms.length > 5 ? ` và ${ms.length - 5} vùng khác` : ""}`;
+    const block = body.filter((m) => m.rows >= 2);
+    const flat = body.filter((m) => m.rows < 2);
+    const why = "sắp xếp, lọc, dán và SUM / đếm theo dòng sẽ sai hoặc bị Excel từ chối (chỉ ô đầu của vùng trộn có giá trị)";
+    if (block.length)
+      issues.push({
+        kind: "merged_cells",
+        column: colLetters(block[0].col),
+        cell: tl(block[0]),
+        cells: block.slice(0, MAX_CELLS).map(areaAddress),
+        count: block.length,
+        message: `${block.length} vùng trộn dọc / khối trong thân bảng (${list(block)}) — ${why}. Chỉ báo, KHÔNG tự sửa: bỏ trộn rồi chép giá trị xuống các ô sẽ làm SUM cộng trùng; muốn bỏ trộn thì để giá trị ở ô đầu và thêm cột nhóm nếu cần.`,
+      });
+    if (flat.length)
+      issues.push({
+        kind: "merged_cells",
+        column: colLetters(flat[0].col),
+        cell: tl(flat[0]),
+        cells: flat.slice(0, MAX_CELLS).map(areaAddress),
+        count: flat.length,
+        message: `${flat.length} vùng trộn ngang trong thân bảng (${list(flat)}, thường là dòng tên nhóm) — ${why}. Nếu cần: bỏ trộn, Căn giữa qua vùng chọn (excel_format_range center_across) giữ nguyên hình thức.`,
+      });
+    if (head.length)
+      issues.push({
+        kind: "merged_header",
+        column: colLetters(head[0].col),
+        cell: tl(head[0]),
+        cells: head.slice(0, MAX_CELLS).map(areaAddress),
+        count: head.length,
+        message: `${head.length} ô trộn ngang ở dòng tên bảng / tiêu đề (${list(head)}) — chọn cột, chép, dán, chèn cột bị vướng. Sửa giữ nguyên hình thức: excel_format_range center_across (bỏ trộn, Căn giữa qua vùng chọn, có Hoàn tác).`,
+      });
+  }
+
   const order = (k: TableIssueKind) => TABLE_ISSUE_KINDS.indexOf(k);
   issues.sort((a, b) => order(a.kind) - order(b.kind));
   const counts: Partial<Record<TableIssueKind, number>> = {};
@@ -494,6 +556,8 @@ export const TABLE_KIND_VI: Record<TableIssueKind, string> = {
   name_variant: "tên viết khác nhau",
   number_format: "định dạng số lệch",
   rounded_display: "số hiện bị làm tròn",
+  merged_cells: "ô trộn trong thân bảng",
+  merged_header: "ô trộn ở tiêu đề (sửa được)",
 };
 
 export function tableBrief(counts: Partial<Record<TableIssueKind, number>>): string {

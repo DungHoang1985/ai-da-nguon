@@ -7,6 +7,11 @@ import { OutlineItem, ParaRow, buildOutline, clauseAt, clauseLabel } from "../co
 import { ALL_CHECKS, EXTRA_CHECKS, IssueKind, checkConsistency } from "../core/consistency";
 import { PageSetupInfo, ParaFont, VAN_BAN_HANH_CHINH, checkPageFormat, customStandard } from "../core/pageformat";
 import { compareVersions } from "../core/compare";
+import { countMissingNonBreak } from "../core/vn/nonbreak";
+import { NdPara, Nd30Result, checkNd30, hasQuocHieuTop } from "../core/nd30check";
+import { isQuocHieu } from "../core/adminReformat";
+import { objectWarnings } from "../core/pageobjects";
+import { readObjects } from "./wordObjects";
 import { findAttachedFile, listAttachedFiles } from "../core/attachedFiles";
 import { RESULT_JSON_BUDGET, takeWithinBudget, truncate } from "./util";
 import { liveContentControls } from "./wordForm";
@@ -62,7 +67,7 @@ export const WORD_REVIEW_SPECS: ToolSpec[] = [
   {
     name: "word_check_page_format",
     description:
-      "Check paper, orientation, margins, fonts and sizes against a standard. Default: Vietnamese administrative documents (A4 portrait, top/bottom 20–25 mm, left 30–35 mm, right 15–20 mm, Times New Roman 13–14). Pass numbers to use another standard. Returns measured values and the deviating items.",
+      "Check paper, orientation, margins, fonts and sizes against a standard. Default: NĐ30 administrative (A4 portrait, top/bottom 20–25 mm, left 30–35 mm, right 15–20 mm, Times New Roman 13–14) or the numbers passed. Returns measured values, deviations; warns: wide tables/pictures, long tables without header row, NĐ30 elements (nd30; auto if Quốc hiệu on top).",
     parameters: {
       type: "object",
       properties: {
@@ -72,6 +77,7 @@ export const WORD_REVIEW_SPECS: ToolSpec[] = [
         right_mm: { type: "number" },
         font: { type: "string" },
         font_size: { type: "number", description: "Body size in points." },
+        nd30: { type: "boolean" },
       },
     },
   },
@@ -167,6 +173,8 @@ export function createWordReviewTools(deps: ReviewDeps) {
           /* không đọc được ô điền mẫu: bỏ qua phần này */
         }
       }
+      // Dấu cách không ngắt (5/12/2026): CHỈ báo số chỗ thiếu và vài ví dụ; sửa bằng word_text_tools action=nonbreak (bảng chung nonbreak.ts)
+      const nb = countMissingNonBreak(rows);
       const byKind: Record<string, number> = {};
       issues.forEach((x) => (byKind[KIND_VI[x.kind as IssueKind]] = (byKind[KIND_VI[x.kind as IssueKind]] || 0) + 1));
       const from = Math.max(0, Math.floor(Number(a.start)) || 0);
@@ -174,16 +182,19 @@ export function createWordReviewTools(deps: ReviewDeps) {
       const next = from + picked.length;
       return {
         ok: true,
-        brief: issues.length
+        brief: (issues.length
           ? `${issues.length} điểm cần xem: ${Object.entries(byKind)
               .map(([k, n]) => `${k} ${n}`)
               .join(", ")}`
-          : "không thấy điểm nào",
+          : "không thấy điểm nào") + (nb.missing && !asked.length ? `; ${nb.missing} chỗ thiếu dấu cách không ngắt (số – đơn vị, nhãn – số)` : ""),
         total: issues.length,
         by_kind: byKind,
         checks_run: checks,
         ...(next < issues.length ? { next_start: next } : {}),
         ...(truncated ? { truncated: true } : {}),
+        ...(nb.missing
+          ? { nonbreak: { missing: nb.missing, paragraphs: nb.paragraphs, examples: nb.examples, fix: "word_text_tools action=nonbreak (preview=true first)" } }
+          : {}),
         defined_terms: res.terms.slice(0, 40),
         parties: res.parties,
         note: issues.length
@@ -445,6 +456,56 @@ export function createWordReviewTools(deps: ReviewDeps) {
     return out;
   }
 
+  /** Đọc định dạng từng đoạn cho phép kiểm thành phần thể thức NĐ30 (core/nd30check.ts). `texts`: chữ hiện tại của từng đoạn. */
+  async function readNd30(ctx: Word.RequestContext, ps: Word.ParagraphCollection, texts: string[]): Promise<Nd30Result> {
+    const caps = supports("1.3", "WordApiDesktop");
+    ps.load(
+      "items/text,items/font/size,items/font/bold,items/font/italic,items/alignment,items/firstLineIndent,items/leftIndent,items/spaceAfter,items/spaceBefore,items/lineSpacing,items/outlineLevel" +
+        (supports("1.3") ? ",items/tableNestingLevel,items/isListItem" : "") +
+        (caps ? ",items/font/allCaps" : "")
+    );
+    await ctx.sync();
+    const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+    const paras: NdPara[] = ps.items.map((p, i) => ({
+      i,
+      text: texts[i] ?? "",
+      bold: p.font.bold,
+      italic: p.font.italic,
+      size: typeof p.font.size === "number" && p.font.size > 0 ? p.font.size : null,
+      ...(caps ? { allCaps: (p.font as any).allCaps } : {}),
+      align: String(p.alignment || ""),
+      firstIndent: num(p.firstLineIndent),
+      leftIndent: num(p.leftIndent),
+      spaceAfter: num(p.spaceAfter),
+      spaceBefore: num(p.spaceBefore),
+      lineSpacing: num(p.lineSpacing),
+      inTable: supports("1.3") ? p.tableNestingLevel > 0 : false,
+      isList: supports("1.3") ? p.isListItem : false,
+      heading: typeof p.outlineLevel === "number" && p.outlineLevel >= 1 && p.outlineLevel <= 9,
+    }));
+    // Quốc hiệu một dòng (ước lượng): bề rộng ô bảng chứa nó, hoặc vùng trình bày của phần chứa nó
+    const q = paras.slice(0, 80).findIndex((x) => isQuocHieu(String(x.text).split(/[\x0B\n\r]+/)[0].trim()));
+    if (q >= 0) {
+      try {
+        const qp = ps.items[q];
+        if (paras[q].inTable) {
+          const cell = qp.parentTableCellOrNullObject;
+          cell.load("isNullObject,columnWidth");
+          await ctx.sync();
+          if (!cell.isNullObject) paras[q].availPt = cell.columnWidth;
+        } else if (caps) {
+          const st = qp.getRange("Whole").sections.getFirst().pageSetup;
+          st.load("pageWidth,leftMargin,rightMargin");
+          await ctx.sync();
+          paras[q].availPt = st.pageWidth - st.leftMargin - st.rightMargin - Math.max(0, paras[q].leftIndent ?? 0);
+        }
+      } catch {
+        /* không đo được chỗ đặt: bỏ phần ước lượng */
+      }
+    }
+    return checkNd30(paras);
+  }
+
   async function checkPageFormatTool(a: any) {
     const std = [a.top_mm, a.bottom_mm, a.left_mm, a.right_mm, a.font, a.font_size].some((v) => v !== undefined && v !== null && v !== "") ? customStandard(VAN_BAN_HANH_CHINH, a) : VAN_BAN_HANH_CHINH;
     return Word.run(async (ctx) => {
@@ -464,7 +525,7 @@ export function createWordReviewTools(deps: ReviewDeps) {
         );
       } else marginNote = "Word trên máy này không cho add-in đọc lề và khổ giấy (cần WordApiDesktop 1.3): chỉ kiểm được phông và cỡ chữ.";
       const ps = ctx.document.body.paragraphs;
-      ps.load("items/text,items/font/name,items/font/size");
+      ps.load(`items/text,items/font/name,items/font/size${supports("1.6") ? ",items/uniqueLocalId" : ""}`);
       const tc = supports("1.6") ? ctx.document.body.getTrackedChanges() : null;
       tc?.load("items");
       await ctx.sync();
@@ -475,14 +536,49 @@ export function createWordReviewTools(deps: ReviewDeps) {
       const fonts: ParaFont[] = ps.items.map((p, i) => ({ i, name: String(p.font.name || ""), size: typeof p.font.size === "number" && p.font.size > 0 ? p.font.size : null, chars: noteText(cur ? String(cur[i].value || "") : p.text).trim().length }));
       const rep = checkPageFormat(sections, fonts, std);
       const line = (x: (typeof rep.issues)[number]) => `${x.label}${x.section ? ` (phần ${x.section})` : ""}: ${x.actual} — chuẩn ${x.expected}${x.p !== undefined ? ` [¶${x.p}]` : ""}`;
+      // Cảnh báo (5/12/2026): thành phần thể thức NĐ30 khi có Quốc hiệu ở đầu văn bản (hoặc nd30=true); bảng, ảnh tràn vùng trình bày
+      const texts = ps.items.map((p, i) => String(cur ? cur[i].value || "" : p.text).replace(/[\r\n\u0007]+$/, ""));
+      const wantNd = a.nd30 === true || (a.nd30 !== false && hasQuocHieuTop(texts.slice(0, 80).map((text) => ({ text }))));
+      let nd: Nd30Result | null = null;
+      let ndNote = "";
+      if (wantNd) {
+        try {
+          nd = await readNd30(ctx, ps, texts);
+        } catch (e: any) {
+          ndNote = `Không đọc được định dạng đoạn để kiểm thành phần thể thức: ${truncate(e?.message || String(e), 120)}`;
+        }
+      }
+      const idIndex = new Map<string, number>();
+      if (supports("1.6")) ps.items.forEach((p, i) => p.uniqueLocalId && idIndex.set(p.uniqueLocalId, i));
+      let objNote = "";
+      let objs: Awaited<ReturnType<typeof readObjects>> | null = null;
+      try {
+        objs = await readObjects(ctx, supports, idIndex);
+        objNote = objs.note || "";
+      } catch (e: any) {
+        objNote = `Không đọc được bảng, ảnh: ${truncate(e?.message || String(e), 120)}`;
+      }
+      const warnings = [
+        ...(nd?.warnings || []).map((w) => ({ element: w.element, actual: w.actual, expected: w.expected, i: w.p, ...(w.also?.length ? { also: w.also } : {}), ...(w.estimate ? { estimate: true } : {}) })),
+        ...objectWarnings(objs?.objs || []).map((w) => ({ element: w.element, actual: w.actual, expected: w.expected, ...(w.p >= 0 ? { i: w.p } : {}), fix: "word_set_page_format fit_objects=true" })),
+      ];
+      const shown = warnings.slice(0, 40);
+      const wLine = (w: (typeof warnings)[number]) => `${w.element}: ${w.actual} — nên ${w.expected}${w.i !== undefined ? ` [¶${w.i}]` : ""}`;
+      const notes = [marginNote, ndNote, objNote, objs && objs.floating > 0 ? `Có ${objs.floating} đối tượng nổi (ảnh, hình, hộp chữ không cùng dòng chữ): không kiểm bề rộng.` : ""].filter(Boolean);
       return {
         ok: true,
-        brief: rep.issues.length ? `${rep.issues.length} điểm lệch chuẩn: ${rep.issues.map((x) => `${x.label.toLowerCase()} ${x.actual}`).join(", ")}` : marginNote ? "không đọc được lề" : "đúng chuẩn",
+        brief:
+          (rep.issues.length ? `${rep.issues.length} điểm lệch chuẩn: ${rep.issues.map((x) => `${x.label.toLowerCase()} ${x.actual}`).join(", ")}` : marginNote ? "không đọc được lề" : "đúng chuẩn") +
+          (warnings.length ? `; ${warnings.length} cảnh báo thể thức` : ""),
         standard: rep.standard,
         conforms: rep.ok && !marginNote,
         problems: rep.issues.length,
-        message: rep.issues.length ? `Có ${rep.issues.length} điểm lệch chuẩn: ${rep.issues.map(line).join("; ")}.` : marginNote || "Thể thức trang đúng chuẩn: khổ giấy, bốn lề, phông và cỡ chữ.",
-        ...(marginNote ? { note: marginNote } : {}),
+        message:
+          (rep.issues.length ? `Có ${rep.issues.length} điểm lệch chuẩn: ${rep.issues.map(line).join("; ")}.` : marginNote || "Thể thức trang đúng chuẩn: khổ giấy, bốn lề, phông và cỡ chữ.") +
+          (warnings.length ? ` Cảnh báo (${warnings.length}): ${shown.slice(0, 10).map(wLine).join("; ")}${warnings.length > 10 ? "; …" : ""}.` : ""),
+        ...(notes.length ? { note: notes.join(" ") } : {}),
+        ...(nd ? { nd30_found: nd.found, nd30_body_paragraphs: nd.bodyParagraphs } : {}),
+        ...(warnings.length ? { warnings: shown, ...(warnings.length > shown.length ? { warnings_total: warnings.length } : {}) } : {}),
         issues: rep.issues.map((x) => ({ what: x.what, label: x.label, actual: x.actual, expected: x.expected, ...(x.section ? { section: x.section } : {}), ...(x.p !== undefined ? { i: x.p } : {}), ...(x.also?.length ? { also: x.also } : {}) })),
         sections: rep.sections,
         fonts: rep.fonts,

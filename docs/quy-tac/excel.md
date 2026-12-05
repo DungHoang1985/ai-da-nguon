@@ -53,3 +53,16 @@
 - Chuyển mã (`resolveLegacyEncoding`, Excel và Word): bảng mã model nêu ra chỉ áp cho ô có phông cũ, chữ đoán ra mã cũ, hoặc có ký tự ngoài tập chữ tiếng Việt Unicode; chữ như "Ghi chú" (không có ký tự riêng của Unicode) giữ nguyên.
 - Xóa hàng / cột (`excel_insert_delete`): câu hỏi và kết quả nêu nội dung các hàng / cột sắp xóa (`lineSummary`, tối đa 3 dòng × 6 ô).
 
+
+## NPV năm 0 và ô trộn (5/12/2026, kiểm định văn phòng Q4–Q5)
+
+Đo trong Excel thật 5/12/2026 (ExcelApi tới 1.18):
+- `range.getMergedAreasOrNullObject()` trên vùng đã dùng đếm đúng `areaCount` (2 cho A1:D1 và A3:A5) nhưng `areas.items[i].address` chỉ ra ô trên-trái ("'Sheet'!A1", "'Sheet'!A3"). Độ rộng vùng trộn lấy theo thứ tự (`src/core/mergedcells.ts`, `src/office/excelMerge.ts`): `rowCount`/`columnCount` của từng vùng → địa chỉ cả RangeAreas → dò từng ô bên phải / phía dưới ô trên-trái. **Cách nào đúng trong Office chưa đo** — Tự kiểm tra bước "Ô trộn" sẽ trượt nếu đọc sai độ rộng.
+- `range.unmerge()` rồi `format.horizontalAlignment = "CenterAcrossSelection"`: giá trị ở lại ô đầu, hình thức như cũ.
+- Công thức đọc được nguyên dạng (`=NPV(H1,D3:D6)`); D3 = −1000: `=NPV(H1,D3:D6)` ra −19,12, `=D3+NPV(H1,D4:D6)` ra −21,04.
+- `freezePanes.getLocationOrNullObject()` trả null khi chưa cố định, "'Sheet'!1:2" sau `freezeRows(2)`. `pageLayout.zoom = { horizontalFitToPages: 1, verticalFitToPages: 0 }` chạy được.
+
+Quy tắc:
+- `excel_audit_model` loại `npv_year0` (chỉ báo, kèm `suggestion`): báo khi NPV có đúng một đối số dòng tiền là một vùng liền một hàng hoặc một cột ≥ 2 ô đọc được giá trị (cùng sheet, trong vùng soát), ô đầu là số âm, và ngoài lời gọi NPV công thức không nhắc ô nào khác ngoài lãi suất. KHÔNG báo: ô đầu dương / 0; `=B5+NPV(r,B6:B15)`, `=NPV(r,B6:B15)+B5`; NPV nhân `(1+r)` (quy ước đầu kỳ / giữa năm — `NPV(r, cả năm 0)*(1+r)` đúng bằng dạng chuẩn); nhãn kỳ cạnh ô đầu ghi kỳ 1 ("Năm 1", 1); XNPV; vùng khối 2 chiều; nhiều đối số dòng tiền; vùng ở sheet khác. Nhãn kỳ 0 cạnh ô đầu chỉ để nói rõ hơn, không bắt buộc (mô hình hay ghi năm dương lịch). Gợi ý giữ đúng chiều: dọc `=B5+NPV(r,B6:B15)`, ngang `=B5+NPV(r,C5:L5)`; dòng tiền không đều kỳ thì nhắc XNPV (không dò ngày).
+- `excel_check_table` loại `merged_cells` (vùng trộn chạm tới dòng dữ liệu đầu tiên trở xuống — chỉ báo; trộn dọc / khối: cảnh báo bỏ trộn rồi chép xuống làm SUM cộng trùng, KHÔNG gợi ý sửa tự động) và `merged_header` (trộn ngang một hàng ở dòng tên bảng / tiêu đề — sửa được). Trộn dọc trong tiêu đề hai tầng (STT trải 2 dòng tiêu đề) không báo.
+- `excel_format_range` `center_across: true`: chỉ bỏ trộn vùng trộn ngang MỘT hàng nằm trọn trong vùng, đặt "Căn giữa qua vùng chọn"; vùng trộn dọc / khối thì từ chối (nêu trong kết quả), vùng trộn vượt ra ngoài thì bỏ qua. Chỉ bỏ trộn: Hoàn tác chụp riêng từng vùng trộn rồi trộn lại, không hỏi; kèm định dạng khác: chụp cả vùng, vùng > 10.000 ô thì hỏi trước (`excelRisk`).

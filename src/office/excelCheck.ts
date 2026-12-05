@@ -6,6 +6,8 @@ import { ToolSpec } from "../core/agent/types";
 import { checkTable, tableBrief } from "../core/tablecheck";
 import { compareBrief, compareRanges } from "../core/rangecompare";
 import { getRange } from "./excelCore";
+import { readMergedAreas } from "./excelMerge";
+import { MergeArea } from "../core/mergedcells";
 import { colToLetters, lettersToCol, splitAddress, topLeft } from "./util";
 
 export const EXCEL_CHECK_TOOL = "excel_check_table";
@@ -18,7 +20,7 @@ export const EXCEL_CHECK_SPECS: ToolSpec[] = [
   {
     name: EXCEL_CHECK_TOOL,
     description:
-      "Read-only data-entry check of a table: numbers/dates as text, text in number columns, IDs lost leading 0, stray spaces, duplicates, STT gaps, mixed formats, name variants.",
+      "Read-only data-entry check of a table: numbers/dates as text, text in number columns, IDs lost leading 0, stray spaces, duplicates, STT gaps, mixed formats, name variants, merged cells.",
     parameters: {
       type: "object",
       properties: {
@@ -102,6 +104,15 @@ export async function executeExcelCheck(a: any): Promise<any> {
           .filter((c: number) => c >= 0 && c < width)
       : undefined;
     if (badKeys.length) note = `${note ? note + " " : ""}Bỏ qua key_columns không hợp lệ hoặc ngoài vùng: ${badKeys.join(", ")} (ghi chữ cái cột, ví dụ "C").`;
+    // Ô trộn (5/12/2026): lỗi đọc không làm hỏng phần soát còn lại
+    let merges: MergeArea[] = [];
+    try {
+      const mg = await readMergedAreas(ctx, range);
+      merges = mg.areas;
+      if (mg.note) note = `${note ? note + " " : ""}${mg.note}`;
+    } catch {
+      note = `${note ? note + " " : ""}Không đọc được ô trộn của vùng này.`;
+    }
     const res = checkTable({
       values: range.values,
       formulas: range.formulas,
@@ -109,6 +120,7 @@ export async function executeExcelCheck(a: any): Promise<any> {
       origin,
       hasHeaders: typeof a.has_headers === "boolean" ? a.has_headers : undefined,
       keyColumns: keyCols && keyCols.length ? keyCols : undefined,
+      merges,
     });
     const pref = (c: string) => `${sheetRef(ws.name)}!${c}`;
     const findings = res.issues.map((i) => ({ kind: i.kind, cell: pref(i.cell), count: i.count, ...(i.count > 1 ? { cells: i.cells.map(pref) } : {}), message: i.message }));
@@ -123,7 +135,7 @@ export async function executeExcelCheck(a: any): Promise<any> {
       brief,
       message: `Soát ${res.rows} dòng dữ liệu ở ${range.address}: ${brief}.`,
       ...(note ? { note } : {}),
-      how_to_read: "Chỉ là điểm cần xem, sổ tính chưa đổi gì. Nêu cho người dùng theo từng loại; chỉ sửa khi được nhờ (công cụ sửa ghi trong từng điểm). Tên viết khác nhau: không tự gộp.",
+      how_to_read: "Chỉ là điểm cần xem, sổ tính chưa đổi gì. Nêu cho người dùng theo từng loại; chỉ sửa khi được nhờ (công cụ sửa ghi trong từng điểm). Tên viết khác nhau: không tự gộp. Ô trộn trong thân bảng: chỉ báo; merged_header sửa bằng excel_format_range center_across khi được nhờ.",
     };
   });
 }

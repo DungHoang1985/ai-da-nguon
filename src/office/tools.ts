@@ -254,6 +254,7 @@ function describeBase(call: ToolCall): string {
         spell_fix: "Sửa chính tả",
         number_to_words: "Đọc số thành chữ",
         insert_date_line: "Chèn dòng địa danh, ngày tháng",
+        nonbreak: "Dấu cách không ngắt (số – đơn vị, nhãn – số)",
         text_to_date: "Đổi chữ thành ngày",
         text_to_number: "Đổi chữ số thành số",
         split_name: "Tách họ tên",
@@ -290,7 +291,7 @@ function describeBase(call: ToolCall): string {
     case "word_create_admin_document":
       return `Dựng văn bản hành chính đúng thể thức${a.subject ? `: ${String(a.subject).slice(0, 50)}` : ""}`;
     case "word_set_page_format":
-      return "Đặt khổ giấy và lề theo chuẩn";
+      return a.fit_objects ? "Thu bảng, ảnh tràn lề; lặp hàng tiêu đề bảng dài" : "Đặt khổ giấy và lề theo chuẩn";
     case "word_reformat_admin_document":
       return a.preview ? "Xem trước trình bày lại văn bản hành chính" : "Trình bày lại văn bản hành chính theo NĐ30 (mã làm, giữ lời văn)";
     case "word_compare_versions":

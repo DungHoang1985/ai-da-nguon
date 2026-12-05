@@ -875,7 +875,7 @@
    "type": "function",
    "function": {
     "name": "word_check_page_format",
-    "description": "Check paper, orientation, margins, fonts and sizes against a standard. Default: Vietnamese administrative documents (A4 portrait, top/bottom 20–25 mm, left 30–35 mm, right 15–20 mm, Times New Roman 13–14). Pass numbers to use another standard. Returns measured values and the deviating items.",
+    "description": "Check paper, orientation, margins, fonts and sizes against a standard. Default: NĐ30 administrative (A4 portrait, top/bottom 20–25 mm, left 30–35 mm, right 15–20 mm, Times New Roman 13–14) or the numbers passed. Returns measured values, deviations; warns: wide tables/pictures, long tables without header row, NĐ30 elements (nd30; auto if Quốc hiệu on top).",
     "parameters": {
      "type": "object",
      "properties": {
@@ -897,6 +897,9 @@
       "font_size": {
        "type": "number",
        "description": "Body size in points."
+      },
+      "nd30": {
+       "type": "boolean"
       }
      }
     }
@@ -1063,7 +1066,7 @@
    "type": "function",
    "function": {
     "name": "word_set_page_format",
-    "description": "Set paper and margins for the whole document (not tracked; undoable). Default: administrative standard, A4 portrait, top 20, bottom 20, left 30, right 20 mm. Use after word_check_page_format reports deviations.",
+    "description": "Set paper and margins for the whole document (not tracked; undoable). Default: A4 portrait, top 20, bottom 20, left 30, right 20 mm.",
     "parameters": {
      "type": "object",
      "properties": {
@@ -1085,7 +1088,11 @@
       },
       "page_number": {
        "type": "boolean",
-       "description": "Page number at top centre, hidden on page 1. Default false."
+       "description": "Top centre, hidden on page 1. Default false."
+      },
+      "fit_objects": {
+       "type": "boolean",
+       "description": "Fit wide tables/pictures to text width; header row on long tables. Alone: margins kept."
       }
      }
     }
@@ -1188,7 +1195,7 @@
    "type": "function",
    "function": {
     "name": "word_text_tools",
-    "description": "Vietnamese text utilities run by code (do not rewrite text yourself for these): normalize (spaces, punctuation spacing, straight quotes → “ ”, Unicode), change_case, convert_legacy (TCVN3 .Vn* / VNI fonts → Unicode + Times New Roman), retone (tone mark style), spell_check (read-only list), spell_fix (apply only certain fixes), number_to_words (selection or `number` → words; insert=true adds “(Bằng chữ: …)” after the selection), insert_date_line (“<place>, ngày dd tháng mm năm yyyy” at the cursor, NĐ30; replaces selected text). Tracked; skips paragraphs with pending revisions, notes or fields. preview=true: count + samples, no writing.",
+    "description": "Vietnamese text utilities run by code (never retype text yourself): normalize (spaces, punctuation, quotes → “ ”, Unicode), change_case, convert_legacy (TCVN3/VNI → Unicode, Times New Roman), retone, spell_check (list only), spell_fix (certain fixes only), number_to_words (selection or `number`; insert=true adds “(Bằng chữ: …)”), insert_date_line (NĐ30 “<place>, ngày … tháng … năm …” at cursor; replaces selection), nonbreak (no-break space: 100 tỷ, Điều 5). Tracked; skips paragraphs with revisions, notes, fields. preview=true: count + samples, no writing.",
     "parameters": {
      "type": "object",
      "properties": {
@@ -1202,7 +1209,8 @@
         "spell_check",
         "spell_fix",
         "number_to_words",
-        "insert_date_line"
+        "insert_date_line",
+        "nonbreak"
        ]
       },
       "scope": {
@@ -1262,11 +1270,11 @@
       },
       "quotes": {
        "type": "boolean",
-       "description": "normalize: straight quotes → “ ”. Default true."
+       "description": "normalize: \" → “ ”. Default true."
       },
       "ellipsis": {
        "type": "boolean",
-       "description": "normalize: ... → …. Default false."
+       "description": "normalize: ... → …"
       }
      },
      "required": [
