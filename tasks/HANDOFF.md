@@ -7,7 +7,7 @@ Cập nhật 5/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa t
 
 ## 1. Trạng thái
 
-- **Đang chạy: v4.22.0** (phát hành 5/12/2026; Tự kiểm tra bản cục bộ trước khi đẩy: Word 46/46, Excel 50/50, PowerPoint 28/28; kiểm thử máy 1.450/1.450). Trước đó: **v4.21.0** (`main@ec6a9cd` → `gh-pages@63db662`).
+- **Đang chạy: v4.22.0** (phát hành 5/12/2026, `main@b02887e` → `gh-pages@40029ce`; Tự kiểm tra trên bản phát hành: Word 46/46, Excel 50/50, PowerPoint 28/28; thẻ Gemini hiện sẵn ở Trả phí; kiểm thử máy 1.450/1.450). Trước đó: **v4.21.0** (`main@ec6a9cd` → `gh-pages@63db662`).
 - **4.22.0** — tiện ích chữ PowerPoint (mục 2f); thẻ nhập key Google Gemini luôn hiện sẵn ở Cài đặt (cả Trả phí), không nằm trong mục thu gọn (`ALWAYS_SHOWN_PROVIDERS` trong `providers.ts`, kiểm ở `test/unit/the-key-cai-dat.test.ts`).
 - **4.21.0** — mục 2c–2e dưới đây: soát nhất quán Word mở rộng, soát bảng Excel, đối chiếu hai bảng (học từ Kutools), sửa chèn hợp đồng sát bảng; `cdp.mjs eval` từ chối chạy bài khi khung không chạy đúng bản đang dựng.
 - **4.19.0** (2/12/2026): tiện ích chữ không AI, trình bày lại văn bản hành chính bằng mã — chi tiết cuối `tasks/luu/HANDOFF-den-2026-12-02.md`.
