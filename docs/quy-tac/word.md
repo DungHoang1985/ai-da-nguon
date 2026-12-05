@@ -146,3 +146,5 @@ Mọi điều dưới đây đã thăm dò trong Office hoặc đã trả giá; 
   - Cảnh báo thể thức trang: WT01–WT26 (số trang, bảng / ảnh, từng thành phần NĐ30 theo `ND30_ELEMENTS`).
   - Mã không đổi, không dùng lại.
 - **Chặn bằng máy**: `nonbreak.test.ts` trượt khi mã nguồn hay kiểm thử chứa ký tự điều khiển thật (lỗi lặp lại: "\b" trong chuỗi thành ký tự 0x08).
+- Đo 5/12/2026 (`kiem-thu/cdp-bai/tham-do-word-muc-luc-so-trang.js`): trường ở đầu / chân trang đọc được qua `section.getHeader/getFooter(...).fields` — mã " PAGE  \* MERGEFORMAT " (`type` "Page"), " NUMPAGES … " ("NumPages"). Mục lục: mã " TOC \o "1-3" \h \z \u … ", các đoạn trong kết quả trường đọc được từng dòng dạng "chữ<tab>số trang" (dòng đầu kiểu rỗng, các dòng sau "TOC 2", "TOC 3"); `body.fields` liệt kê cả HYPERLINK / PAGEREF con. Số trang đọc được (WordApiDesktop): 1 trang → 4 trang sau khi thêm 80 đoạn.
+
