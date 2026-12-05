@@ -1,7 +1,7 @@
 /** Bảng, ảnh tràn vùng trình bày; bảng dài chưa lặp hàng tiêu đề (src/core/pageobjects.ts, đợt kiểm định văn phòng 5/12/2026).
  *  Mỗi luật có ca PHẢI bắt và ca giống mà KHÔNG được bắt. */
 import * as assert from "assert";
-import { LONG_TABLE_ROWS, PageObj, WIDTH_TOL_PT, fitPlan, needsHeader, objectWarnings, tooWide } from "../../src/core/pageobjects";
+import { LONG_TABLE_ROWS, PageObj, WIDTH_TOL_PT, fitPlan, headerUndo, needsHeader, objectWarnings, tableHeaderXml, tooWide } from "../../src/core/pageobjects";
 
 // Vùng trình bày A4 lề 30 / 15 mm ≈ 165 mm ≈ 467,7 pt
 const C = 467.7;
@@ -46,6 +46,7 @@ describe("Bảng, ảnh tràn lề (pageobjects.ts)", () => {
       tbl({ rows: 30, headerRows: 1 }),
       tbl({ rows: 30, borderless: true }),
       tbl({ rows: 30, nested: true }),
+      tbl({ rows: 30, headerRows: -1 }),
       pic({ rows: 30 }),
     ]) assert.strictEqual(needsHeader(o), false, JSON.stringify(o));
   });
@@ -65,5 +66,36 @@ describe("Bảng, ảnh tràn lề (pageobjects.ts)", () => {
 
   it("đã vừa thì kế hoạch rỗng (chạy lại không đổi gì)", () => {
     assert.deepStrictEqual(fitPlan([tbl({ width: C, rows: 12, headerRows: 1 }), pic({ width: 200 })]), []);
+  });
+
+  // OOXML theo đo 5/12/2026: bảng mới chèn có tblLook firstRow="1" nhưng KHÔNG có <w:tblHeader/>
+  const row = (hdr = "") => `<w:tr>${hdr ? `<w:trPr>${hdr}</w:trPr>` : ""}<w:tc><w:p/></w:tc></w:tr>`;
+  const table = (look: string, rows: string[]) => `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/>${look}</w:tblPr><w:tblGrid/>${rows.join("")}</w:tbl>`;
+  const pkg = (inner: string) => `<pkg:package><pkg:part><w:document><w:body>${inner}<w:sectPr/></w:body></w:document></pkg:part><pkg:part><w:styles><w:tblHeader/></w:styles></pkg:part></pkg:package>`;
+  const LOOK_ON = `<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0"/>`;
+
+  it("OOXML: đếm hàng lặp tiêu đề thật (<w:tblHeader/>), không theo kiểu dáng hàng đầu; đọc kiểu dáng", () => {
+    assert.deepStrictEqual(tableHeaderXml(pkg(table(LOOK_ON, [row(), row(), row()]))), { repeat: 0, firstRowLook: true });
+    assert.deepStrictEqual(tableHeaderXml(pkg(table(LOOK_ON, [row("<w:tblHeader/>"), row(), row()]))), { repeat: 1, firstRowLook: true });
+    assert.deepStrictEqual(tableHeaderXml(pkg(table(`<w:tblLook w:val="0480" w:firstRow="0"/>`, [row("<w:tblHeader/>"), row("<w:tblHeader/>"), row()]))), { repeat: 2, firstRowLook: false });
+    // tblLook dạng cũ chỉ có w:val (bit 0x0020 = hàng đầu)
+    assert.strictEqual(tableHeaderXml(pkg(table(`<w:tblLook w:val="04A0"/>`, [row()]))).firstRowLook, true);
+    assert.strictEqual(tableHeaderXml(pkg(table(`<w:tblLook w:val="0480"/>`, [row()]))).firstRowLook, false);
+    assert.strictEqual(tableHeaderXml(pkg(table("", [row()]))).firstRowLook, null);
+  });
+
+  it("OOXML: không đếm tblHeader đã tắt, trong bảng lồng, hay ở phần kiểu (styles)", () => {
+    assert.strictEqual(tableHeaderXml(pkg(table(LOOK_ON, [row(`<w:tblHeader w:val="0"/>`), row(`<w:tblHeader w:val="false"/>`)]))).repeat, 0);
+    const nested = `<w:tr><w:tc>${table(`<w:tblLook w:firstRow="0"/>`, [row("<w:tblHeader/>")])}<w:p/></w:tc></w:tr>`;
+    assert.deepStrictEqual(tableHeaderXml(pkg(table(LOOK_ON, [nested, row()]))), { repeat: 0, firstRowLook: true });
+    // ca đối chứng: cùng bảng lồng nhưng hàng ngoài có tblHeader thì đếm 1
+    assert.strictEqual(tableHeaderXml(pkg(table(LOOK_ON, [row("<w:tblHeader/>"), nested]))).repeat, 1);
+  });
+
+  it("Hoàn tác hàng tiêu đề: chỉ tắt khi kiểu dáng hàng đầu vốn tắt; bật hoặc không rõ thì giữ", () => {
+    assert.strictEqual(headerUndo(false), "off");
+    assert.strictEqual(headerUndo(true), "keep");
+    assert.strictEqual(headerUndo(null), "keep");
+    assert.strictEqual(headerUndo(undefined), "keep");
   });
 });

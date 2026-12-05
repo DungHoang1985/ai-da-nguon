@@ -3,6 +3,7 @@
  *  Vùng thử nằm giữa hai đoạn mốc, chèn ngay trước đoạn cuối của văn bản; mọi bước chỉ đụng tới vùng này.
  *  Bước cuối so lại phần văn bản ngoài vùng thử (số đoạn, chữ, kiểu, số sửa đổi, số nhận xét, chế độ theo dõi): phải y nguyên. */
 import { HostToolSet, UndoEntry } from "../core/agent/types";
+import { tableHeaderXml } from "../core/pageobjects";
 
 interface Kit {
   tools: HostToolSet;
@@ -1709,7 +1710,8 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
     const mark = log.length;
     let tableMsg = "";
     let made = false;
-    /** Bảng thử: bề rộng các ô theo hàng, hàng tiêu đề lặp, vùng trình bày của phần chứa nó */
+    /** Bảng thử: bề rộng các ô theo hàng, số hàng LẶP tiêu đề và kiểu dáng "hàng đầu" (đếm trong OOXML — `headerRowCount` đọc theo
+     *  kiểu dáng, không theo lặp: đo 5/12/2026), vùng trình bày của phần chứa nó */
     const readT = () =>
       Word.run(async (ctx) => {
         const ps = ctx.document.body.paragraphs;
@@ -1718,7 +1720,7 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
         const p = ps.items.find((x) => x.text.startsWith(T));
         expect(!!p, "Không thấy bảng thử");
         const t = (p as Word.Paragraph).parentTable;
-        t.load("headerRowCount");
+        const xml = t.getRange("Whole").getOoxml();
         t.rows.load("items");
         const st = (p as Word.Paragraph).getRange("Whole").sections.getFirst().pageSetup;
         st.load("pageWidth,leftMargin,rightMargin");
@@ -1729,7 +1731,8 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
         });
         await ctx.sync();
         const cells = cs.map((c) => c.items.map((x) => x.columnWidth));
-        return { header: t.headerRowCount, cells, width: Math.max(...cells.map((r) => r.reduce((a, b) => a + b, 0))), content: st.pageWidth - st.leftMargin - st.rightMargin };
+        const hx = tableHeaderXml(xml.value);
+        return { header: hx.repeat, look: hx.firstRowLook, cells, width: Math.max(...cells.map((r) => r.reduce((a, b) => a + b, 0))), content: st.pageWidth - st.leftMargin - st.rightMargin };
       });
     try {
       const i = await need(tag);
@@ -1782,6 +1785,7 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
           await ctx.sync();
         });
         const t0 = await readT();
+        expect(t0.header === 0, `Bảng vừa chèn đã có ${t0.header} hàng lặp tiêu đề (<w:tblHeader/>) — ca thử không còn đúng`);
         const wide = t0.width > t0.content + 2;
         const ti = await need(T);
         const pf = await run("word_check_page_format", {});
@@ -1798,8 +1802,13 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
         for (const u of log.slice(mark2).reverse()) await u.undo();
         log.length = mark2;
         const t2 = await readT();
-        expect(t2.header === 0 && Math.abs(t2.width - t0.width) < 1, `Hoàn tác fit_objects: hàng tiêu đề ${t2.header}, bề rộng ${Math.round(t2.width)} pt (trước ${Math.round(t0.width)} pt)`);
-        tableMsg = `; bảng 12 hàng: báo thiếu hàng tiêu đề${wide ? `, tràn lề ${Math.round(t0.width)} > ${Math.round(t0.content)} pt → thu còn ${Math.round(t1.width)} pt` : " (ghi columnWidth không làm bảng rộng ra — không thử được thu nhỏ)"}, hoàn tác về y cũ`;
+        expect(Math.abs(t2.width - t0.width) < 1, `Hoàn tác fit_objects: bề rộng ${Math.round(t2.width)} pt (trước ${Math.round(t0.width)} pt)`);
+        // Hàng tiêu đề: kiểu dáng "hàng đầu" đang bật thì Hoàn tác GIỮ lặp (đặt 0 sẽ xóa tô màu hàng đầu) và lời báo phải nói rõ;
+        // kiểu dáng tắt thì Hoàn tác tắt lặp, đúng y cũ
+        const kept = t0.look !== false;
+        if (kept) expect(t2.header === t1.header && t2.look === t0.look && /giữ lặp hàng tiêu đề/.test(String(fit.message)), `Hoàn tác fit_objects (kiểu dáng hàng đầu bật): lặp ${t2.header} (sau sửa ${t1.header}), kiểu dáng ${t2.look}; lời báo: ${String(fit.message).slice(0, 200)}`);
+        else expect(t2.header === 0, `Hoàn tác fit_objects (kiểu dáng hàng đầu tắt): còn ${t2.header} hàng lặp tiêu đề`);
+        tableMsg = `; bảng 12 hàng: báo thiếu hàng tiêu đề${wide ? `, tràn lề ${Math.round(t0.width)} > ${Math.round(t0.content)} pt → thu còn ${Math.round(t1.width)} pt` : " (ghi columnWidth không làm bảng rộng ra — không thử được thu nhỏ)"}, hoàn tác trả bề rộng${kept ? ", giữ lặp hàng tiêu đề (có báo)" : " và hàng tiêu đề"}`;
       }
       const after = await countAll();
       expect(after.changes === before.changes, `Sửa đổi sau hoàn tác: ${after.changes} (trước ${before.changes})`);

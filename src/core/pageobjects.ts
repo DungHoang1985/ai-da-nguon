@@ -24,7 +24,12 @@ export interface PageObj {
   /** Bề rộng vùng trình bày của phần chứa nó (điểm) */
   content: number;
   rows?: number;
+  /** Số hàng LẶP LẠI ở đầu mỗi trang, đếm <w:tblHeader/> trong OOXML của bảng (`tableHeaderXml`); -1 = không đọc được (không báo).
+   *  KHÔNG lấy `table.headerRowCount`: đo 5/12/2026 thấy nó theo kiểu dáng "hàng đầu" (tblLook firstRow) của kiểu bảng — bảng mới
+   *  chèn đọc ra 1 dù không lặp hàng tiêu đề. */
   headerRows?: number;
+  /** Kiểu dáng "hàng đầu" của kiểu bảng (tblLook firstRow) đang bật; null = không rõ */
+  firstRowLook?: boolean | null;
   borderless?: boolean;
   nested?: boolean;
   inCell?: boolean;
@@ -74,3 +79,44 @@ export function fitPlan(objs: PageObj[]): FitStep[] {
   });
   return out;
 }
+
+/** Hàng tiêu đề trong OOXML của MỘT bảng (`table.getRange().getOoxml()`), chỉ xét bảng ngoài cùng (bỏ bảng lồng trong ô):
+ *  `repeat` = số hàng đánh dấu lặp lại ở đầu trang (<w:tblHeader/>, bỏ bản w:val="0" / "false" / "off");
+ *  `firstRowLook` = kiểu dáng "hàng đầu" (tblLook: w:firstRow, hoặc bit 0x0020 của w:val dạng cũ); null = không có tblLook. */
+export function tableHeaderXml(xml: string): { repeat: number; firstRowLook: boolean | null } {
+  const b0 = xml.indexOf("<w:body>");
+  const b1 = xml.indexOf("</w:body>");
+  const body = b0 >= 0 && b1 > b0 ? xml.slice(b0, b1) : xml;
+  // Giữ phần ở độ sâu 1 (trong bảng đầu tiên, ngoài các bảng lồng)
+  let depth = 0;
+  let last = 0;
+  let own = "";
+  let started = false;
+  const re = /<w:tbl[\s>]|<\/w:tbl>/g;
+  for (let m = re.exec(body); m; m = re.exec(body)) {
+    const open = m[0] !== "</w:tbl>";
+    if (depth === 1) own += body.slice(last, m.index);
+    if (open) {
+      depth++;
+      if (depth === 1) started = true;
+    } else depth--;
+    last = m.index + m[0].length;
+    if (started && depth === 0) break;
+  }
+  if (!started) own = body;
+  const off = /w:val="(0|false|off)"/;
+  const repeat = (own.match(/<w:tblHeader\b[^>]*>/g) || []).filter((t) => !off.test(t)).length;
+  const look = own.match(/<w:tblLook\b[^>]*>/);
+  let firstRowLook: boolean | null = null;
+  if (look) {
+    const fr = look[0].match(/w:firstRow="([^"]*)"/);
+    const val = look[0].match(/w:val="([0-9A-Fa-f]+)"/);
+    if (fr) firstRowLook = fr[1] === "1" || fr[1] === "true" || fr[1] === "on";
+    else if (val) firstRowLook = (parseInt(val[1], 16) & 0x20) !== 0;
+  }
+  return { repeat, firstRowLook };
+}
+
+/** Hoàn tác phần hàng tiêu đề sau fit_objects: `headerRowCount = 0` của Office.js xóa <w:tblHeader/> VÀ tắt kiểu dáng "hàng đầu"
+ *  (mất tô màu hàng tiêu đề, đo 5/12/2026). Chỉ đặt 0 khi trước đó kiểu dáng này vốn tắt; còn lại giữ lặp hàng tiêu đề. */
+export const headerUndo = (firstRowLookBefore: boolean | null | undefined): "off" | "keep" => (firstRowLookBefore === false ? "off" : "keep");

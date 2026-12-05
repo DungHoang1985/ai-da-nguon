@@ -538,6 +538,9 @@ export function createWordReviewTools(deps: ReviewDeps) {
       const line = (x: (typeof rep.issues)[number]) => `${x.label}${x.section ? ` (phần ${x.section})` : ""}: ${x.actual} — chuẩn ${x.expected}${x.p !== undefined ? ` [¶${x.p}]` : ""}`;
       // Cảnh báo (5/12/2026): thành phần thể thức NĐ30 khi có Quốc hiệu ở đầu văn bản (hoặc nd30=true); bảng, ảnh tràn vùng trình bày
       const texts = ps.items.map((p, i) => String(cur ? cur[i].value || "" : p.text).replace(/[\r\n\u0007]+$/, ""));
+      // Lập bảng định danh đoạn TRƯỚC readNd30: nó nạp lại ps.items nên các đoạn mới không còn uniqueLocalId (Tự kiểm tra 5/12/2026)
+      const idIndex = new Map<string, number>();
+      if (supports("1.6")) ps.items.forEach((p, i) => p.uniqueLocalId && idIndex.set(p.uniqueLocalId, i));
       const wantNd = a.nd30 === true || (a.nd30 !== false && hasQuocHieuTop(texts.slice(0, 80).map((text) => ({ text }))));
       let nd: Nd30Result | null = null;
       let ndNote = "";
@@ -548,8 +551,6 @@ export function createWordReviewTools(deps: ReviewDeps) {
           ndNote = `Không đọc được định dạng đoạn để kiểm thành phần thể thức: ${truncate(e?.message || String(e), 120)}`;
         }
       }
-      const idIndex = new Map<string, number>();
-      if (supports("1.6")) ps.items.forEach((p, i) => p.uniqueLocalId && idIndex.set(p.uniqueLocalId, i));
       let objNote = "";
       let objs: Awaited<ReturnType<typeof readObjects>> | null = null;
       try {

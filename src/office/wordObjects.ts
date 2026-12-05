@@ -3,11 +3,15 @@
  *  nhỏ cho word_set_page_format fit_objects (ghi ngoài Track Changes như thể thức trang, Hoàn tác trả đúng số đo cũ theo định danh
  *  đoạn). Quyết định nằm ở lõi `src/core/pageobjects.ts`.
  *  Đã đo trong Word 5/12/2026: `table.width` là bề rộng ưa thích (tblW) và có thể cũ — bề rộng thật lấy tổng `cell.columnWidth` của hàng;
- *  `inlinePicture.width` ghi được và giữ tỷ lệ khi `lockAspectRatio`; `table.headerRowCount = 1` ghi được (sinh <w:tblHeader/>);
- *  không có API cho "không ngắt hàng qua trang" (cantSplit); ảnh nổi không nằm trong `body.inlinePictures`.
+ *  `inlinePicture.width` ghi được và giữ tỷ lệ khi `lockAspectRatio`; không có API cho "không ngắt hàng qua trang" (cantSplit);
+ *  ảnh nổi không nằm trong `body.inlinePictures`.
+ *  Hàng tiêu đề (lead đo trong Word 5/12/2026): ĐỌC `headerRowCount` / `isHeader` theo kiểu dáng "hàng đầu" của kiểu bảng (tblLook
+ *  firstRow) — bảng mới `insertTable` đọc ra 1 dù OOXML không có <w:tblHeader/> → "có lặp hàng tiêu đề không" đếm <w:tblHeader trong
+ *  `getOoxml()` (chỉ bảng ứng viên). GHI `headerRowCount = 1` sinh <w:tblHeader/> ở hàng 1 (2 → hai hàng), kiểu dáng giữ nguyên;
+ *  GHI 0 xóa <w:tblHeader/> VÀ tắt kiểu dáng firstRow (mất tô màu hàng đầu) → không có cách "giữ kiểu dáng, tắt lặp" qua Office.js.
  *  CHƯA kiểm trong Office (lead kiểm sau): ghi `cell.columnWidth` có làm bảng hẹp lại khi dàn trang không; `Range.sections` trả đúng
  *  phần chứa đối tượng; `table.getBorder(...).type` phản ánh viền do kiểu bảng (Table Grid) đặt. */
-import { FitStep, PageObj, fitPlan } from "../core/pageobjects";
+import { FitStep, LONG_TABLE_ROWS, PageObj, fitPlan, headerUndo, tableHeaderXml } from "../core/pageobjects";
 import { ptToMm } from "../core/pageformat";
 
 type UndoStep = () => Promise<void>;
@@ -90,6 +94,11 @@ export async function readObjects(ctx: Word.RequestContext, supports: Supports, 
     })
   );
   await ctx.sync();
+  // Bảng ứng viên thiếu hàng tiêu đề (có viền, đủ dài): đọc OOXML để đếm <w:tblHeader/> — một lần sync; lỗi thì coi như không rõ
+  const borderless = tInfo.map((x) => x.borders.every((b) => String(b.type) === "None"));
+  const xmls = tables.map((t, k) => (!borderless[k] && t.rowCount >= LONG_TABLE_ROWS ? t.getRange("Whole").getOoxml() : null));
+  let xmlOk = true;
+  if (xmls.some(Boolean)) await ctx.sync().catch(() => (xmlOk = false));
   const content = (s: Word.PageSetup) => s.pageWidth - s.leftMargin - s.rightMargin;
   const objs: PageObj[] = [];
   const refs: ReadObjects["refs"] = [];
@@ -98,9 +107,12 @@ export async function readObjects(ctx: Word.RequestContext, supports: Supports, 
     const x = tInfo[k];
     const widths = cellCols[k].map((c) => c.items.map((cell) => cell.columnWidth));
     const width = Math.max(0, ...widths.map((r) => r.reduce((a, b) => a + b, 0)));
-    const borderless = x.borders.every((b) => String(b.type) === "None");
     const id = ids ? x.first.uniqueLocalId : undefined;
-    objs.push({ kind: "table", n: k + 1, width, content: content(x.setup), rows: t.rowCount, headerRows: t.headerRowCount, borderless, ...(id && paraIndex?.has(id) ? { p: paraIndex.get(id) } : {}) });
+    const xml = xmls[k];
+    const hx = xml && xmlOk ? tableHeaderXml(xml.value) : null;
+    // Không đọc OOXML (bảng không phải ứng viên, hoặc lỗi) → -1: không báo thiếu hàng tiêu đề
+    const head = hx ? { headerRows: hx.repeat, firstRowLook: hx.firstRowLook } : { headerRows: -1 };
+    objs.push({ kind: "table", n: k + 1, width, content: content(x.setup), rows: t.rowCount, ...head, borderless: borderless[k], ...(id && paraIndex?.has(id) ? { p: paraIndex.get(id) } : {}) });
     refs.push({ id });
     cells.push(widths);
   });
@@ -155,9 +167,11 @@ export async function fitObjects(ctx: Word.RequestContext, supports: Supports, r
   const inRange = (k: number) => !index || (r.objs[k].p !== undefined && (r.objs[k].p as number) >= lo && (r.objs[k].p as number) <= hi);
   const plan: FitStep[] = fitPlan(r.objs).filter((s) => r.refs[s.k].id && inRange(s.k));
   if (!plan.length) return { note: "Không có bảng, ảnh nào rộng quá vùng trình bày hay bảng dài thiếu hàng tiêu đề.", undo: null, changed: 0 };
-  type Old = { k: number; id: string; pic?: number; w?: number; h?: number; cells?: number[][]; header?: number; table?: boolean };
+  type Old = { k: number; id: string; pic?: number; w?: number; h?: number; cells?: number[][]; headerOff?: boolean; table?: boolean };
   const olds: Old[] = [];
   const done: string[] = [];
+  /** Bảng mà Hoàn tác sẽ GIỮ lặp hàng tiêu đề (Office.js không tắt riêng được) */
+  const keepHeader: number[] = [];
   await untracked(ctx, async () => {
     for (const s of plan) {
       const o = r.objs[s.k];
@@ -173,14 +187,17 @@ export async function fitObjects(ctx: Word.RequestContext, supports: Supports, r
         const t = r.tables[o.n - 1];
         const widths = r.cells[s.k] as number[][];
         // Ô chỉ ghi lại khi có thu nhỏ: chỉ đặt hàng tiêu đề thì Hoàn tác không ghi lại bề rộng ô (tránh đổi kiểu bề rộng ưa thích)
-        olds.push({ k: s.k, id: ref.id as string, ...(s.scale !== undefined ? { cells: widths } : {}), header: o.headerRows ?? 0, table: true });
+        const headerOff = s.header ? headerUndo(o.firstRowLook) === "off" : false;
+        olds.push({ k: s.k, id: ref.id as string, ...(s.scale !== undefined ? { cells: widths } : {}), headerOff, table: true });
         if (s.scale !== undefined) {
           t.rows.items.forEach((row, ri) => row.cells.items.forEach((cell, ci) => (cell.columnWidth = widths[ri][ci] * (s.scale as number))));
           done.push(`bảng ${o.n}: ${ptToMm(o.width)} → ${ptToMm(o.width * s.scale)} mm`);
         }
         if (s.header) {
-          t.headerRowCount = 1;
+          // headerRowCount đọc ra theo kiểu dáng "hàng đầu" (thường 1): giữ số đó nếu lớn hơn, tối thiểu 1 hàng lặp
+          t.headerRowCount = Math.max(1, Number(t.headerRowCount) || 0);
           done.push(`bảng ${o.n}: lặp hàng tiêu đề`);
+          if (!headerOff) keepHeader.push(o.n);
         }
       }
     }
@@ -229,11 +246,15 @@ export async function fitObjects(ctx: Word.RequestContext, supports: Supports, r
           const cs = cellsOf[n];
           if (t && !(t as any).isNullObject && x.table) {
             if (cs && x.cells) cs.forEach((c, ri) => c.items.forEach((cell, ci) => x.cells?.[ri]?.[ci] !== undefined && (cell.columnWidth = x.cells[ri][ci])));
-            t.headerRowCount = x.header ?? 0;
+            // Chỉ tắt lặp khi kiểu dáng "hàng đầu" vốn tắt (đặt 0 là đúng y cũ); còn lại giữ, xem ghi chú lúc sửa
+            if (x.headerOff) t.headerRowCount = 0;
           }
         });
         await c2.sync();
       })
     );
-  return { note: `Thu vừa vùng trình bày: ${done.join("; ")}.`, undo, changed: plan.length };
+  const keepNote = keepHeader.length
+    ? ` Hoàn tác trả lại bề rộng nhưng giữ lặp hàng tiêu đề của bảng ${keepHeader.join(", ")}: Office.js không tắt riêng được (tắt sẽ xóa luôn tô màu hàng tiêu đề); muốn bỏ thì vào Bố trí bảng > Lặp lại Hàng Tiêu đề.`
+    : "";
+  return { note: `Thu vừa vùng trình bày: ${done.join("; ")}.${keepNote}`, undo, changed: plan.length };
 }
