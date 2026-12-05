@@ -4,6 +4,7 @@
  *  slide quá nhiều chữ, chuỗi slide dày chữ liền nhau, chữ bị hình khác che (nhóm 2, 5/12/2026 — chỉ cảnh báo, không chặn).
  *  Kết quả là "điểm cần xem"; riêng chữ tràn là ước lượng (không đo được chữ thật). */
 import { contrast } from "./printcheck";
+import { DECK_CODES, withCodes } from "./findingcodes";
 
 export interface DeckPara {
   text: string;
@@ -73,6 +74,8 @@ export type DeckIssueKind = "missing_title" | "font" | "small_text" | "overflow"
 
 export interface DeckIssue {
   kind: DeckIssueKind;
+  /** Mã trong sổ mã chung (findingcodes.ts) */
+  code?: string;
   slide: number;
   shape?: string;
   message: string;
@@ -384,7 +387,7 @@ export function checkDeck(slides: DeckSlide[], o: DeckOptions): DeckReport {
   flush();
   const counts: Partial<Record<DeckIssueKind, number>> = {};
   for (const i of issues) counts[i.kind] = (counts[i.kind] || 0) + 1;
-  return { standardFonts: standard, minSize, slides: slides.length, issues, counts };
+  return { standardFonts: standard, minSize, slides: slides.length, issues: withCodes(issues, DECK_CODES), counts };
 }
 
 /** Một dòng tóm tắt hiện trên khung */

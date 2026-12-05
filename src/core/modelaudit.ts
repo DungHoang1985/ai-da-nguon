@@ -3,11 +3,14 @@
  *  sang ô khác thì chuỗi R1C1 giống hệt nhau) và trả "điểm cần xem". Ưu tiên không báo nhầm: chỉ xét ô nằm GIỮA dãy (đầu và cuối
  *  dãy thường là nhãn, số đầu vào hoặc dòng tổng). */
 import { formulaRisksOf, stripStrings } from "./formularisk";
+import { MODEL_CODES, withCodes } from "./findingcodes";
 
 export type AuditKind = "hardcoded" | "inconsistent" | "embedded_rate" | "external_link" | "npv_year0";
 
 export interface AuditFinding {
   kind: AuditKind;
+  /** Mã trong sổ mã chung (findingcodes.ts) */
+  code?: string;
   /** Ô đầu tiên của phát hiện, ví dụ "D6" */
   cell: string;
   /** Số ô cùng phát hiện (cùng một mẫu công thức) */
@@ -204,7 +207,7 @@ export function auditModel(input: AuditInput): AuditResult {
   }
   const counts: Record<AuditKind, number> = { hardcoded: 0, inconsistent: 0, embedded_rate: 0, external_link: 0, npv_year0: 0 };
   for (const f of findings) counts[f.kind] += f.kind === "hardcoded" || f.kind === "inconsistent" || f.kind === "npv_year0" ? 1 : f.count;
-  return { findings, counts, scanned: { cells: rows * cols, formulas, constants } };
+  return { findings: withCodes(findings, MODEL_CODES), counts, scanned: { cells: rows * cols, formulas, constants } };
 }
 
 /* ---------- NPV chiết khấu cả dòng tiền năm 0 (5/12/2026, kiểm định văn phòng Q4; sửa theo phản biện Gemini N7, N8, V7) ----------

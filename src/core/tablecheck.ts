@@ -21,6 +21,7 @@ import { areaAddress, isOneRowMerge, MergeArea } from "./mergedcells";
 import { decimalsOf, estimateWidth, formatDecimals } from "./exceldisplay";
 import { parseCellNumber } from "./vn/vnnumber";
 import { retone } from "./vn/vntext";
+import { TABLE_CODES, withCodes } from "./findingcodes";
 
 export type TableIssueKind =
   | "number_as_text"
@@ -59,6 +60,8 @@ export const TABLE_ISSUE_KINDS: TableIssueKind[] = [
 
 export interface TableIssue {
   kind: TableIssueKind;
+  /** Mã trong sổ mã chung (findingcodes.ts) */
+  code?: string;
   /** Chữ cái cột ("D"); trống với dòng trùng */
   column: string;
   /** Ô đầu tiên (địa chỉ không kèm sheet) */
@@ -657,7 +660,7 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
   issues.sort((a, b) => order(a.kind) - order(b.kind));
   const counts: Partial<Record<TableIssueKind, number>> = {};
   for (const i of issues) counts[i.kind] = (counts[i.kind] || 0) + i.count;
-  return { headerRow: header, columns: names, rows: dataRows.length, issues: issues.slice(0, MAX_TABLE_ISSUES), counts };
+  return { headerRow: header, columns: names, rows: dataRows.length, issues: withCodes(issues.slice(0, MAX_TABLE_ISSUES), TABLE_CODES), counts };
 }
 
 function mode(xs: number[]): number {
