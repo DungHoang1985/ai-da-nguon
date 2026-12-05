@@ -7,7 +7,7 @@ Cập nhật 5/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa t
 
 ## 1. Trạng thái
 
-- **Đang chạy: v4.21.0** (phát hành 5/12/2026; trước khi đẩy, Tự kiểm tra bản cục bộ trên desktop ẩn: Word 46/46, Excel 50/50, PowerPoint 27/27, bài nút đối chiếu 7/7). Trước đó: **v4.20.0** (`main@45caa5f` → `gh-pages@289722b`).
+- **Đang chạy: v4.21.0** (phát hành 5/12/2026, `main@ec6a9cd` → `gh-pages@63db662`; Tự kiểm tra trên bản phát hành: Word 46/46, Excel 50/50, PowerPoint 27/27; kiểm thử máy 1.435/1.435). Trước đó: **v4.20.0** (`main@45caa5f` → `gh-pages@289722b`).
 - **4.21.0** — mục 2c–2e dưới đây: soát nhất quán Word mở rộng, soát bảng Excel, đối chiếu hai bảng (học từ Kutools), sửa chèn hợp đồng sát bảng; `cdp.mjs eval` từ chối chạy bài khi khung không chạy đúng bản đang dựng.
 - **4.19.0** (2/12/2026): tiện ích chữ không AI, trình bày lại văn bản hành chính bằng mã — chi tiết cuối `tasks/luu/HANDOFF-den-2026-12-02.md`.
 - Các bản 4.13.2 → 4.18.0: `tasks/luu/HANDOFF-den-2026-12-02.md`.
