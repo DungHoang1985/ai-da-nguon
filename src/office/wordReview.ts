@@ -8,6 +8,8 @@ import { ALL_CHECKS, EXTRA_CHECKS, IssueKind, checkConsistency } from "../core/c
 import { PageSetupInfo, ParaFont, VAN_BAN_HANH_CHINH, checkPageFormat, customStandard } from "../core/pageformat";
 import { compareVersions } from "../core/compare";
 import { nonBreakReport } from "../core/vn/nonbreak";
+import { checkToc, isPageFieldCode, isTocCode, pageNumberWarning } from "../core/docstructure";
+import { WORD_PAGE_CODES, consistencyCode } from "../core/findingcodes";
 import { NdPara, Nd30Result, checkNd30, isOutlineHeading, nd30Auto } from "../core/nd30check";
 import { isQuocHieu } from "../core/adminReformat";
 import { objectWarnings } from "../core/pageobjects";
@@ -150,7 +152,7 @@ export function createWordReviewTools(deps: ReviewDeps) {
       const checks: IssueKind[] = [...ALL_CHECKS.filter((k) => !asked.length || asked.includes(k)), ...EXTRA_CHECKS.filter((k) => asked.includes(k))];
       if (!checks.length) throw new Error(`checks không hợp lệ. Dùng: ${ALL_CHECKS.join(", ")}.`);
       const res = checkConsistency(rows, { checks, outline });
-      const issues = res.issues.map((x) => ({ kind: x.kind, i: x.p, ...(x.clause ? { clause: x.clause } : {}), message: x.message, ...(x.excerpt ? { excerpt: x.excerpt } : {}), ...(x.also?.length ? { also: x.also } : {}) }));
+      const issues = res.issues.map((x) => ({ kind: x.kind, code: consistencyCode(x), i: x.p, ...(x.clause ? { clause: x.clause } : {}), message: x.message, ...(x.excerpt ? { excerpt: x.excerpt } : {}), ...(x.also?.length ? { also: x.also } : {}) }));
       // Ô điền mẫu còn trống cũng là chỗ trống chưa điền
       if (checks.includes("blank") && supports("1.5")) {
         try {
@@ -166,11 +168,31 @@ export function createWordReviewTools(deps: ReviewDeps) {
             const at = locator(rows, outline);
             empty.forEach((c, k) => {
               const w = ps[k].isNullObject ? {} : at(ps[k]);
-              issues.push({ kind: "blank", i: w.i ?? -1, ...(w.clause ? { clause: w.clause } : {}), message: `Ô điền mẫu “${c.title || c.tag || "(không tên)"}” chưa điền.` });
+              issues.push({ kind: "blank", code: consistencyCode({ kind: "blank" }), i: w.i ?? -1, ...(w.clause ? { clause: w.clause } : {}), message: `Ô điền mẫu “${c.title || c.tag || "(không tên)"}” chưa điền.` });
             });
           }
         } catch {
           /* không đọc được ô điền mẫu: bỏ qua phần này */
+        }
+      }
+      // Mục lục lệch tiêu đề (5/12/2026, docstructure.ts): trường TOC đầu tiên; so chữ từng mục với tiêu đề, không so số trang
+      if (checks.includes("reference") && supports("1.4")) {
+        try {
+          const fs = ctx.document.body.fields;
+          fs.load("items/code");
+          await ctx.sync();
+          const toc = fs.items.find((f) => isTocCode(String(f.code || "")));
+          if (toc) {
+            const tps = toc.result.paragraphs;
+            tps.load(`items/text${supports("1.6") ? ",items/uniqueLocalId" : ""}`);
+            await ctx.sync();
+            const at = locator(rows, outline);
+            const entries = tps.items.slice(0, 400).map((p) => ({ i: at(p).i ?? -1, text: String(p.text || "") }));
+            for (const x of checkToc({ code: String(toc.code), entries }, rows, outline))
+              issues.push({ kind: x.kind, code: consistencyCode(x), i: x.p, ...(x.clause ? { clause: x.clause } : {}), message: x.message, ...(x.also?.length ? { also: x.also } : {}) });
+          }
+        } catch {
+          /* không đọc được trường mục lục: bỏ qua phần này */
         }
       }
       // Dấu cách không ngắt (5/12/2026): CHỈ báo số chỗ thiếu và vài ví dụ; sửa bằng word_text_tools action=nonbreak (bảng chung nonbreak.ts)
@@ -489,8 +511,18 @@ export function createWordReviewTools(deps: ReviewDeps) {
         if (paras[q].inTable) {
           const cell = qp.parentTableCellOrNullObject;
           cell.load("isNullObject,columnWidth");
+          // Ô (hàng, cột) của các đoạn trong bảng từ đầu tới Quốc hiệu: tên cơ quan chỉ lấy ở ô trái cùng hàng (ChatGPT rà 5/12/2026)
+          const cells = paras.slice(0, q + 1).map((x, k) => {
+            if (!x.inTable) return null;
+            const c = ps.items[k].parentTableCellOrNullObject;
+            c.load("isNullObject,rowIndex,cellIndex");
+            return c;
+          });
           await ctx.sync();
           if (!cell.isNullObject) paras[q].availPt = cell.columnWidth;
+          cells.forEach((c, k) => {
+            if (c && !c.isNullObject && typeof c.rowIndex === "number" && typeof c.cellIndex === "number") paras[k].cell = { row: c.rowIndex, col: c.cellIndex };
+          });
         } else if (caps) {
           const st = qp.getRange("Whole").sections.getFirst().pageSetup;
           st.load("pageWidth,leftMargin,rightMargin");
@@ -523,7 +555,8 @@ export function createWordReviewTools(deps: ReviewDeps) {
         );
       } else marginNote = "Word trên máy này không cho add-in đọc lề và khổ giấy (cần WordApiDesktop 1.3): chỉ kiểm được phông và cỡ chữ.";
       const ps = ctx.document.body.paragraphs;
-      ps.load(`items/text,items/font/name,items/font/size${supports("1.6") ? ",items/uniqueLocalId" : ""}`);
+      // font.allCaps (WordApiDesktop 1.3): tên hợp đồng gõ thường mà kiểu in hoa — nd30Auto cũng nhận ra
+      ps.load(`items/text,items/font/name,items/font/size${supports("1.6") ? ",items/uniqueLocalId" : ""}${supports("1.3", "WordApiDesktop") ? ",items/font/allCaps" : ""}`);
       const tc = supports("1.6") ? ctx.document.body.getTrackedChanges() : null;
       tc?.load("items");
       await ctx.sync();
@@ -539,7 +572,8 @@ export function createWordReviewTools(deps: ReviewDeps) {
       // Lập bảng định danh đoạn TRƯỚC readNd30: nó nạp lại ps.items nên các đoạn mới không còn uniqueLocalId (Tự kiểm tra 5/12/2026)
       const idIndex = new Map<string, number>();
       if (supports("1.6")) ps.items.forEach((p, i) => p.uniqueLocalId && idIndex.set(p.uniqueLocalId, i));
-      const wantNd = a.nd30 === true || (a.nd30 !== false && nd30Auto(texts.slice(0, 80).map((text) => ({ text }))));
+      const capsOk = supports("1.3", "WordApiDesktop");
+      const wantNd = a.nd30 === true || (a.nd30 !== false && nd30Auto(texts.slice(0, 80).map((text, i) => ({ text, ...(capsOk ? { allCaps: (ps.items[i].font as any).allCaps } : {}) }))));
       let nd: Nd30Result | null = null;
       let ndNote = "";
       if (wantNd) {
@@ -557,13 +591,74 @@ export function createWordReviewTools(deps: ReviewDeps) {
       } catch (e: any) {
         objNote = `Không đọc được bảng, ảnh: ${truncate(e?.message || String(e), 120)}`;
       }
+      // Số trang (5/12/2026, docstructure.ts): trường PAGE / NUMPAGES ở đầu, chân trang của mọi phần (trang đầu khác, trang chẵn khi
+      // phần đó bật); văn bản nhiều trang mà không có → cảnh báo. Đầu / chân trang có hình, hộp chữ (số trang có thể nằm trong đó) → không báo.
+      let pageWarn: ReturnType<typeof pageNumberWarning> = null;
+      if (supports("1.3", "WordApiDesktop") && supports("1.4")) {
+        try {
+          const secs = ctx.document.sections;
+          secs.load("items");
+          await ctx.sync();
+          const shapesOk = supports("1.2", "WordApiDesktop");
+          const list = secs.items.slice(0, 30).map((sec) => {
+            sec.pageSetup.load("differentFirstPageHeaderFooter,oddAndEvenPagesHeaderFooter");
+            const parts = (["Primary", "FirstPage", "EvenPages"] as const).map((t) => {
+              const h = sec.getHeader(t as any);
+              const f = sec.getFooter(t as any);
+              h.fields.load("items/code");
+              f.fields.load("items/code");
+              const hs = shapesOk ? h.shapes : null;
+              const fsh = shapesOk ? f.shapes : null;
+              hs?.load("items");
+              fsh?.load("items");
+              return { t, h, f, hs, fsh };
+            });
+            return { sec, parts };
+          });
+          await ctx.sync();
+          let inHeader = false;
+          let inFooter = false;
+          let shapes = false;
+          for (const x of list) {
+            const st = x.sec.pageSetup;
+            for (const q of x.parts) {
+              if (q.t === "FirstPage" && !st.differentFirstPageHeaderFooter) continue;
+              if (q.t === "EvenPages" && !st.oddAndEvenPagesHeaderFooter) continue;
+              if (q.h.fields.items.some((f) => isPageFieldCode(String(f.code || "")))) inHeader = true;
+              if (q.f.fields.items.some((f) => isPageFieldCode(String(f.code || "")))) inFooter = true;
+              if ((q.hs?.items.length || 0) + (q.fsh?.items.length || 0) > 0) shapes = true;
+            }
+          }
+          // Số trang Word cho biết (WordApiDesktop 1.2, cửa sổ đang mở); không đọc được thì ước theo số đoạn có chữ
+          let pages: number | undefined;
+          if (supports("1.2", "WordApiDesktop")) {
+            try {
+              const pc = ctx.document.activeWindow.activePane.pages;
+              pc.load("items");
+              await ctx.sync();
+              pages = pc.items.length || undefined;
+            } catch {
+              pages = undefined;
+            }
+          }
+          pageWarn = pageNumberWarning({
+            found: inHeader ? "header" : inFooter ? "footer" : shapes ? "unknown" : "none",
+            pages,
+            paragraphs: fonts.filter((f) => f.chars > 0).length,
+            nd30: wantNd,
+          });
+        } catch {
+          pageWarn = null;
+        }
+      }
       const warnings = [
-        ...(nd?.warnings || []).map((w) => ({ element: w.element, actual: w.actual, expected: w.expected, i: w.p, ...(w.also?.length ? { also: w.also } : {}), ...(w.estimate ? { estimate: true } : {}) })),
-        ...objectWarnings(objs?.objs || []).map((w) => ({ element: w.element, actual: w.actual, expected: w.expected, ...(w.p >= 0 ? { i: w.p } : {}), fix: "word_set_page_format fit_objects=true" })),
+        ...(pageWarn ? [{ code: WORD_PAGE_CODES[pageWarn.kind].code, element: pageWarn.element, actual: pageWarn.actual, expected: pageWarn.expected, i: undefined as number | undefined }] : []),
+        ...(nd?.warnings || []).map((w) => ({ code: WORD_PAGE_CODES[w.kind].code, element: w.element as string, actual: w.actual, expected: w.expected, i: w.p, ...(w.also?.length ? { also: w.also } : {}), ...(w.estimate ? { estimate: true } : {}) })),
+        ...objectWarnings(objs?.objs || []).map((w) => ({ code: WORD_PAGE_CODES[w.what].code, element: w.element, actual: w.actual, expected: w.expected, ...(w.p >= 0 ? { i: w.p } : {}), fix: "word_set_page_format fit_objects=true" })),
       ];
       const shown = warnings.slice(0, 40);
       const wLine = (w: (typeof warnings)[number]) => `${w.element}: ${w.actual} — nên ${w.expected}${w.i !== undefined ? ` [¶${w.i}]` : ""}`;
-      const notes = [marginNote, ndNote, objNote, ...(objs?.limits || []), objs && objs.floating > 0 ? `Có ${objs.floating} đối tượng nổi (ảnh, hình, hộp chữ không cùng dòng chữ): không kiểm bề rộng.` : ""].filter(Boolean);
+      const notes = [marginNote, ndNote, ...(nd?.notes || []), objNote, ...(objs?.limits || []), objs && objs.floating > 0 ? `Có ${objs.floating} đối tượng nổi (ảnh, hình, hộp chữ không cùng dòng chữ): không kiểm bề rộng.` : ""].filter(Boolean);
       return {
         ok: true,
         brief:

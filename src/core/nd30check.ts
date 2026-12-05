@@ -32,11 +32,44 @@ export interface NdPara {
   heading?: boolean;
   /** Bề rộng chỗ đặt đoạn (ô bảng hoặc vùng trình bày), điểm — chỉ cần cho dòng Quốc hiệu */
   availPt?: number;
+  /** Ô bảng chứa đoạn (hàng, cột từ 0) — chỉ cần cho phần đầu văn bản tới dòng Quốc hiệu; không có = không đọc được */
+  cell?: { row: number; col: number };
 }
 
+/** Thành phần NĐ30 mà phép kiểm báo được: khóa ASCII (loại, gắn mã phát hiện WT trong findingcodes.ts) → tên hiển thị. Thêm thành
+ *  phần mới: thêm ở đây, TypeScript buộc thêm mã ở findingcodes.ts. */
+export const ND30_ELEMENTS = {
+  quoc_hieu: "Quốc hiệu",
+  tieu_ngu: "Tiêu ngữ",
+  co_quan_chu_quan: "Tên cơ quan chủ quản",
+  co_quan_ban_hanh: "Tên cơ quan ban hành",
+  so_ky_hieu: "Số, ký hiệu",
+  dia_danh_ngay: "Địa danh, ngày tháng",
+  ten_loai: "Tên loại",
+  trich_yeu: "Trích yếu",
+  trich_yeu_cong_van: "Trích yếu công văn",
+  can_cu: "Căn cứ",
+  noi_nhan: "Nơi nhận",
+  noi_nhan_nhan: "Nơi nhận (nhãn)",
+  noi_nhan_danh_sach: "Nơi nhận (danh sách)",
+  quyen_han_ky: "Quyền hạn ký",
+  chuc_vu_ky: "Chức vụ người ký",
+  ho_ten_ky: "Họ tên người ký",
+  noi_dung_canh_le: "Nội dung (canh lề)",
+  noi_dung_lui_dau_dong: "Nội dung (lùi đầu dòng)",
+  noi_dung_cach_doan: "Nội dung (cách đoạn)",
+  noi_dung_gian_dong: "Nội dung (giãn dòng)",
+  tieu_de_hoa_moi_chu: "Tiêu đề viết hoa mọi chữ đầu",
+} as const;
+export type Nd30Kind = keyof typeof ND30_ELEMENTS;
+export type Nd30Element = (typeof ND30_ELEMENTS)[Nd30Kind];
+const KIND_OF = new Map((Object.keys(ND30_ELEMENTS) as Nd30Kind[]).map((k) => [ND30_ELEMENTS[k], k] as [Nd30Element, Nd30Kind]));
+
 export interface NdWarning {
-  /** Thành phần: "Quốc hiệu", "Số, ký hiệu", "Nội dung"… */
-  element: string;
+  /** Loại (khóa của ND30_ELEMENTS) — để gắn mã phát hiện */
+  kind: Nd30Kind;
+  /** Thành phần: "Quốc hiệu", "Số, ký hiệu", "Nội dung (canh lề)"… */
+  element: Nd30Element;
   actual: string;
   expected: string;
   /** Đoạn đầu tiên */
@@ -85,25 +118,56 @@ export function hasQuocHieuTop(paras: { text: string }[], within = 15): boolean 
 }
 
 /** Tên loại văn bản hành chính theo NĐ30 Điều 7 (khóa không dấu) — có một dòng in hoa như vậy ở phần đầu thì tự kiểm thể thức */
-const ND30_TITLES = new Set(["quyet dinh", "nghi quyet", "chi thi", "quy che", "quy dinh", "thong cao", "thong bao", "huong dan", "chuong trinh", "ke hoach", "phuong an", "de an", "du an", "bao cao", "bien ban", "to trinh", "cong dien", "giay moi", "giay gioi thieu", "giay nghi phep", "phieu gui", "phieu chuyen", "phieu bao", "thu cong"]);
+/** Đủ 29 loại văn bản hành chính của Điều 7 NĐ30 — toàn văn trong kho tri thức (ngoài kho mã) van-ban-phap-luat/lien-linh-vuc/1-qppl/30-2020-ND-CP/
+ *  nd-30-2020-toan-van.md dòng 121–123 (đối chiếu 5/12/2026, ChatGPT rà). Kiểm thử giữ một bản chép câu luật để so. */
+export const ND30_DIEU7: readonly string[] = ["nghi quyet", "quyet dinh", "chi thi", "quy che", "quy dinh", "thong cao", "thong bao", "huong dan", "chuong trinh", "ke hoach", "phuong an", "de an", "du an", "bao cao", "bien ban", "to trinh", "hop dong", "cong van", "cong dien", "ban ghi nho", "ban thoa thuan", "giay uy quyen", "giay moi", "giay gioi thieu", "giay nghi phep", "phieu gui", "phieu chuyen", "phieu bao", "thu cong"];
+/** Loại của Điều 7 KHÔNG dùng làm dấu hiệu tự chạy, kèm lý do (quyết định của đợt kiểm định, Gemini N1) */
+export const ND30_NOT_AUTO: Readonly<Record<string, string>> = {
+  "cong van": "công văn không có dòng tên loại; nhận ra qua dòng “V/v”",
+  "hop dong": "hợp đồng giữa các bên trình bày theo thỏa thuận, không theo mẫu Phụ lục NĐ30 — tự chạy là báo nhầm (nd30=true vẫn kiểm)",
+  "ban ghi nho": "như hợp đồng",
+  "ban thoa thuan": "như hợp đồng",
+  "giay uy quyen": "như hợp đồng",
+};
+const ND30_TITLES = new Set(ND30_DIEU7.filter((t) => !(t in ND30_NOT_AUTO)));
 /** Hợp đồng, thỏa thuận, biên bản thỏa thuận / bàn giao, ủy quyền, cam kết: có Quốc hiệu nhưng KHÔNG trình bày theo NĐ30 → không tự kiểm */
-const NOT_ND30 = /^(hop dong|ban thoa thuan|thoa thuan|phu luc hop dong|bien ban (thoa thuan|ban giao|ghi nho|thanh ly)|ban ghi nho|giay uy quyen|hop dong uy quyen|ban cam ket|giay cam ket|van ban cam ket|cam ket)( |$)/;
+const NOT_ND30 = /^(hop dong|ban thoa thuan|thoa thuan|van ban thoa thuan|van ban chuyen nhuong|phu luc hop dong|phu luc so|bien ban (thoa thuan|ban giao|ghi nho|thanh ly|nghiem thu)|ban ghi nho|giay uy quyen|hop dong uy quyen|ban cam ket|giay cam ket|van ban cam ket|cam ket|giay xac nhan)( |$)/;
+/** Ký hiệu hợp đồng, phụ lục, biên bản bàn giao / nghiệm thu / thanh lý, ủy quyền trong dòng "Số:" (Gemini rà vòng 2). Danh sách
+ *  đóng: KHÔNG gồm HĐND, HĐQT, HĐTV (Hội đồng nhân dân, quản trị, thành viên — cơ quan ban hành văn bản hành chính). */
+const CONTRACT_CODE = /^(HĐ|HĐMB|HĐĐC|HĐCN|VBTT|PLHĐ|PL\d*|BBBG|BBNT|BBTL|UQ)$/u;
+/** Dòng "Số: …/…-XX" của văn bản hành chính, không mang ký hiệu hợp đồng, phụ lục, biên bản bàn giao */
+export function soNd30(line: string): boolean {
+  if (!SO_ND30.test(line)) return false;
+  const codes = line
+    .replace(/^Số\s*:?\s*/u, "")
+    .split(/[/\-\s]+/)
+    .map((t) => t.toLocaleUpperCase("vi"))
+    .filter(Boolean);
+  return !codes.some((t) => CONTRACT_CODE.test(t));
+}
 /** "Số: 12/QĐ-UBND", "Số: …/TTr-SXD", "Số: 05/2026/QĐ-UBND" — có ký hiệu dạng "-XX" sau gạch chéo */
 const SO_ND30 = /^Số\s*:?\s*[^\s/]*\s*\/\s*(?:\d{4}\s*\/\s*)?[\p{L}\d.]+-[\p{L}\d.-]+/u;
 
 /** Tự chạy phép kiểm thành phần thể thức NĐ30 (không nêu nd30): có Quốc hiệu ở đầu VÀ có dấu hiệu văn bản hành chính (tên loại
  *  NĐ30 in hoa, dòng "V/v", hoặc "Số: …/…-XX"), KHÔNG có tên hợp đồng, thỏa thuận, biên bản bàn giao, giấy ủy quyền, cam kết.
  *  Gemini rà 5/12/2026 (N1): chỉ dựa vào Quốc hiệu thì hợp đồng bị báo nhầm. nd30=true vẫn chạy mọi văn bản. */
-export function nd30Auto(paras: { text: string }[]): boolean {
+export function nd30Auto(paras: { text: string; allCaps?: boolean | null }[]): boolean {
   if (!hasQuocHieuTop(paras)) return false;
-  const lines = paras
+  const items = paras
     .slice(0, 60)
-    .map((p) => linesOf(p.text))
-    .filter((l) => l.length)
-    .slice(0, 30)
-    .flat();
-  if (lines.some((l) => isCaps(l) && NOT_ND30.test(key(l)))) return false;
-  return lines.some((l) => (isCaps(l) && ND30_TITLES.has(key(l))) || /^V\/v(?=[\s:])/u.test(l) || SO_ND30.test(l));
+    .map((p) => ({ lines: linesOf(p.text), caps: p.allCaps === true }))
+    .filter((x) => x.lines.length)
+    .slice(0, 30);
+  // Tên hợp đồng, thỏa thuận… chỉ xét trong vùng tên văn bản: trước "Kính gửi", "Căn cứ", "Điều 1." (phụ lục, biên bản nghiệm thu nằm
+  // trong thân một quyết định không làm mất phép kiểm). Đoạn kiểu in hoa (allCaps, chữ gõ thường) cũng là chữ in hoa.
+  const zone: { l: string; caps: boolean }[] = [];
+  outer: for (const x of items)
+    for (const l of x.lines) {
+      if (RE.kinhGui.test(l) || RE.canCu.test(l) || /^Điều\s+1(?!\d)/u.test(l)) break outer;
+      zone.push({ l, caps: x.caps });
+    }
+  if (zone.some(({ l, caps }) => (caps || isCaps(l)) && NOT_ND30.test(key(l)))) return false;
+  return items.flatMap((x) => x.lines).some((l) => (isCaps(l) && ND30_TITLES.has(key(l))) || /^V\/v(?=[\s:])/u.test(l) || soNd30(l));
 }
 
 /** Đoạn kiểu tiêu đề: outlineLevel 1–9. Word trả số hoặc chuỗi "OutlineLevel1".."OutlineLevel9" ("OutlineLevelBodyText" = thân) (N2) */
@@ -168,12 +232,15 @@ export interface Nd30Result {
   warnings: NdWarning[];
   /** Số đoạn nội dung thường đã xét */
   bodyParagraphs: number;
+  /** Phần không kiểm được (nêu ra thay vì im lặng); chỉ có khi có */
+  notes?: string[];
 }
 
 export function checkNd30(paras: NdPara[]): Nd30Result {
-  const W: NdWarning[] = [];
+  const W: Omit<NdWarning, "kind">[] = [];
   const found: string[] = [];
-  const warn = (element: string, p: NdPara, actual: string, expected: string, extra: Partial<NdWarning> = {}) => W.push({ element, actual, expected, p: p.i, ...extra });
+  const notes: string[] = [];
+  const warn = (element: Nd30Element, p: NdPara, actual: string, expected: string, extra: Partial<NdWarning> = {}) => W.push({ element, actual, expected, p: p.i, ...extra });
   const all: Item[] = [];
   paras.forEach((p, at) => {
     const lines = linesOf(p.text);
@@ -182,7 +249,7 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   const head = all.slice(0, 40);
   const used = new Set<Item>();
   /** `upperOf`: chỉ xét in hoa trên dòng này (tên loại gộp trích yếu bằng Shift+Enter: dòng sau là chữ thường, đúng) */
-  const fontChecks = (element: string, it: Item, o: { size?: [number, number]; bold?: boolean; italic?: boolean; upper?: boolean; upperOf?: string }) => {
+  const fontChecks = (element: Nd30Element, it: Item, o: { size?: [number, number]; bold?: boolean; italic?: boolean; upper?: boolean; upperOf?: string }) => {
     const p = it.p;
     const ut = o.upperOf ?? it.t;
     if (o.upper === true && !isUpperPara(p, ut)) warn(element, p, `chữ thường: “${short(ut)}”`, "chữ in hoa");
@@ -241,7 +308,12 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
         if (est > avail * 1.05)
           warn("Quốc hiệu", qh.p, `ước lượng rộng ≈ ${Math.round(est)} mm ở cỡ ${sz(size)}, chỗ đặt rộng ${Math.round(avail)} mm — có thể xuống hai dòng`, "một dòng (ước lượng, xem lại trên trang)", { estimate: true });
       }
-    } else if (!isUpperPara(qh.p, line)) warn("Quốc hiệu", qh.p, "chữ thường", "chữ in hoa");
+    } else {
+      if (!isUpperPara(qh.p, line)) warn("Quốc hiệu", qh.p, "chữ thường", "chữ in hoa");
+      // Chung đoạn với thành phần khác: cỡ, đậm, nghiêng là của cả đoạn → không kiểm riêng được; nói ra thay vì im lặng (ChatGPT rà)
+      const other = qh.lines.find((_l, n) => n !== qhLine) as string;
+      notes.push(`Không kiểm được định dạng Quốc hiệu (chung đoạn với ${isTieuNgu(other) ? "Tiêu ngữ" : `“${short(other, 40)}”`}): tách thành đoạn riêng để kiểm cỡ, đậm.`);
+    }
   }
   if (qh) used.add(qh);
   let tn: Item | undefined;
@@ -318,8 +390,10 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   // Địa danh, ngày tháng (N3): dòng ≤ 80 ký tự, đúng mẫu "<địa danh>, ngày … tháng … năm …" (số hoặc để trống, chấm chờ điền);
   // địa danh có thể có số ("Quận 1"); không lấy "Hôm nay, ngày …", "Tại cuộc họp, ngày …"; chỉ tìm TRƯỚC phần nội dung
   const DATE_RE = /^([^,:;]{2,40}),\s*ngày\s*(\d{1,2}|[.…_]+)?\s*tháng\s*(\d{1,2}|[.…_]+)?\s*năm\s*(\d{4}|[.…_]+)?\s*\.?$/iu;
-  const NOT_PLACE = /^(hôm nay|hôm|tại|vào|trong|từ|đến|sáng|chiều|tối|trưa|buổi|cuộc)(\s|,|$)/iu;
-  const isDateLine = (l: string) => l.length <= 80 && DATE_RE.test(l) && !NOT_PLACE.test(l);
+  const NOT_PLACE = /^(hôm nay|hôm|tại|vào|trong|sáng|chiều|tối|trưa|buổi|cuộc)(\s|,|$)/iu;
+  // "Từ ngày …", "đến hết …": chặn; "Từ Sơn", "Từ Liêm" (địa danh viết hoa chữ sau) thì không (Gemini rà vòng 2)
+  const NOT_PLACE_FROM = /^(Từ|từ|Đến|đến)\s+(?!\p{Lu})/u;
+  const isDateLine = (l: string) => l.length <= 80 && DATE_RE.test(l) && !NOT_PLACE.test(l) && !NOT_PLACE_FROM.test(l);
   const date = head.find((x) => x.k < startBody && !used.has(x) && x.lines.some(isDateLine));
   if (date) {
     found.push("Địa danh, ngày tháng");
@@ -334,10 +408,19 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
     }
   }
 
-  // 4. Tên cơ quan: các dòng trước Quốc hiệu (bố cục bảng hai cột: ô trái đứng trước); không có thì dòng in hoa giữa Tiêu ngữ và Số
+  // 4. Tên cơ quan: các dòng trước Quốc hiệu CHỈ KHI phần đầu là bảng và các dòng đó ở ô bên trái cùng hàng với ô Quốc hiệu (bố cục
+  // hai cột); hộp chữ, bố cục không rõ (đoạn ngoài bảng, không đọc được ô) thì bỏ phép kiểm tên cơ quan, không đoán (ChatGPT rà
+  // 5/12/2026). Không có thì dòng in hoa giữa Tiêu ngữ và Số.
   const firstMark = [qh, so, date, title, vv].filter(Boolean).map((x) => (x as Item).k);
   let org: Item[] = [];
-  if (qh) org = head.filter((x) => x.k < qh!.k && !used.has(x));
+  if (qh && qh.p.inTable && qh.p.cell) {
+    const qc = qh.p.cell;
+    const before = head.filter((x) => x.k < qh!.k);
+    // Liền một bảng tới Quốc hiệu: từ dòng tên cơ quan tới Quốc hiệu không có đoạn ngoài bảng (hai bảng liền nhau Word gộp làm một)
+    let s = before.length;
+    while (s > 0 && before[s - 1].p.inTable && before[s - 1].p.cell?.row === qc.row && (before[s - 1].p.cell?.col ?? qc.col) < qc.col) s--;
+    org = before.slice(s).filter((x) => !used.has(x));
+  }
   if (!org.length && tn && so && so.k > tn.k) org = head.filter((x) => x.k > tn!.k && x.k < so.k && !used.has(x) && isCaps(x.first));
   org = org.filter((x) => !/^(Mẫu|Biểu|Phụ lục|DỰ THẢO|Dự thảo)/u.test(x.first) && !/^[\s_\-–—=.*]+$/u.test(x.t));
   if (org.length && org.length <= 4 && firstMark.length) {
@@ -503,19 +586,24 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
     if ([RE.heading, RE.canCu, RE.deNghi, RE.noiNhan, RE.auth].some((re) => re.test(x.first))) continue;
     body.push(x);
   }
-  const group = (element: string, list: Item[], actual: (n: number) => string, expected: string) => {
+  const group = (element: Nd30Element, list: Item[], actual: (n: number) => string, expected: string) => {
     if (!list.length) return;
     W.push({ element, actual: actual(list.length), expected, p: list[0].p.i, ...(list.length > 1 ? { also: list.slice(1, 12).map((x) => x.p.i) } : {}) });
   };
   group("Nội dung (canh lề)", body.filter((x) => x.p.align === "Left"), (n) => `canh trái (${n} đoạn)`, "canh đều hai lề");
-  const badIndent = body.filter((x) => (x.p.leftIndent ?? 0) <= 1 && typeof x.p.firstIndent === "number" && (x.p.firstIndent < INDENT_OK[0] || x.p.firstIndent > INDENT_OK[1]));
+  // Thụt lề trái hay thụt dòng đầu không đọc được (null / undefined: đoạn lẫn kiểu) thì bỏ đoạn đó, không coi là 0 (ChatGPT rà)
+  const badIndent = body.filter((x) => typeof x.p.leftIndent === "number" && x.p.leftIndent <= 1 && typeof x.p.firstIndent === "number" && (x.p.firstIndent < INDENT_OK[0] || x.p.firstIndent > INDENT_OK[1]));
   group("Nội dung (lùi đầu dòng)", badIndent, (n) => `${sz(Math.round(((badIndent[0].p.firstIndent as number) / PT_PER_MM) * 10) / 10)} mm${n > 1 ? ` (${n} đoạn)` : ""}`, "1 cm hoặc 1,27 cm");
-  const badGap = body.filter((x) => {
-    const next = paras[x.at + 1];
-    if (!next || !linesOf(next.text).length) return false;
-    return (x.p.spaceAfter ?? 0) + (next.spaceBefore ?? 0) < PARA_GAP_MIN && typeof x.p.spaceAfter === "number";
-  });
-  group("Nội dung (cách đoạn)", badGap, (n) => `${sz(Math.round(((badGap[0].p.spaceAfter ?? 0) + (paras[badGap[0].at + 1]?.spaceBefore ?? 0)) * 10) / 10)} pt${n > 1 ? ` (${n} đoạn)` : ""}`, "tối thiểu 6 pt giữa các đoạn");
+  // Cách đoạn: so với đoạn CÓ CHỮ kế tiếp (ChatGPT rà 5/12/2026). Có đoạn trống xen giữa (đã tạo khoảng cách), đoạn sau trong bảng,
+  // danh sách, hay thuộc khối ký thì không xét.
+  const nextOf = (x: Item) => {
+    const n = all[x.k + 1];
+    if (!n || n.at !== x.at + 1 || n.p.inTable || n.p.isList || n.k >= sigMin) return null;
+    return n;
+  };
+  const gapOf = (x: Item) => (x.p.spaceAfter as number) + (nextOf(x)?.p.spaceBefore ?? 0);
+  const badGap = body.filter((x) => typeof x.p.spaceAfter === "number" && nextOf(x) && gapOf(x) < PARA_GAP_MIN);
+  group("Nội dung (cách đoạn)", badGap, (n) => `${sz(Math.round(gapOf(badGap[0]) * 10) / 10)} pt${n > 1 ? ` (${n} đoạn)` : ""}`, "tối thiểu 6 pt giữa các đoạn");
   const badLine = body.filter((x) => typeof x.p.lineSpacing === "number" && x.p.lineSpacing > 0 && (x.p.lineSpacing < LINE_MIN || x.p.lineSpacing >= LINE_DOUBLE));
   group("Nội dung (giãn dòng)", badLine, (n) => `${sz(Math.round(((badLine[0].p.lineSpacing as number) / 12) * 100) / 100)} dòng${n > 1 ? ` (${n} đoạn)` : ""}`, "từ dòng đơn tới 1,5 dòng");
 
@@ -526,5 +614,6 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   group("Tiêu đề viết hoa mọi chữ đầu", tc, (n) => `“${short(headText(tc[0]), 60)}”${n > 1 ? ` (${n} tiêu đề)` : ""}`, "chỉ viết hoa chữ đầu và tên riêng; từ như “của, và, về, các” viết thường");
 
   W.sort((a, b) => a.p - b.p);
-  return { found: Array.from(new Set(found)), warnings: W, bodyParagraphs: body.length };
+  const warnings: NdWarning[] = W.map((w) => ({ kind: KIND_OF.get(w.element) as Nd30Kind, ...w }));
+  return { found: Array.from(new Set(found)), warnings, bodyParagraphs: body.length, ...(notes.length ? { notes } : {}) };
 }

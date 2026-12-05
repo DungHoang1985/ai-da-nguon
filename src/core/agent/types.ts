@@ -91,7 +91,8 @@ export interface StepResult {
 
 export interface UndoEntry {
   label: string;
-  undo: () => Promise<void>;
+  /** Trả chuỗi = lời nhắn kèm khi hoàn tác xong (vd. phần Office.js không trả lại được, như lặp hàng tiêu đề bảng) */
+  undo: () => Promise<void | string>;
 }
 
 /** Bộ công cụ của một ứng dụng Office */

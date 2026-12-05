@@ -14,6 +14,7 @@ import {
 import { PT_PER_MM, ptToMm } from "../core/pageformat";
 import { SrcLine, reformatAdminDocument } from "../core/adminReformat";
 import { fitObjects } from "./wordObjects";
+import { setPageResult } from "../core/pageobjects";
 import { guessLegacy, isUpperVariantFont, legacyFontEncoding, legacyToUnicode } from "../core/vn/vnlegacy";
 
 const mm = (v: number) => v * PT_PER_MM;
@@ -147,7 +148,7 @@ export const WORD_ADMIN_SPECS: ToolSpec[] = [
   },
 ];
 
-type UndoStep = () => Promise<void>;
+type UndoStep = () => Promise<void | string>;
 interface Deps {
   supports: (v: string, set?: string) => boolean;
   tracked: <T>(ctx: Word.RequestContext, fn: () => Promise<T>) => Promise<T>;
@@ -865,15 +866,18 @@ export function createWordAdminTools(d: Deps) {
       const pg = onlyFit ? { note: "", undo: null, changed: false } : await applyPage(ctx, pageOptions(a || {}, asBool(a?.page_number) === true));
       if (pg.undo) extra.push(pg.undo);
       // from / to (không công bố cho model): Tự kiểm tra chỉ thu đối tượng trong vùng thử
-      const fo = fit ? await fitObjects(ctx, d.supports, { from: a?.from, to: a?.to }) : null;
+      // Thu bảng, ảnh lỗi sau khi đã đổi thể thức trang: không báo ok, nêu phần đã làm (ChatGPT rà 5/12/2026)
+      let fo: Awaited<ReturnType<typeof fitObjects>> | null = null;
+      let fitError: string | undefined;
+      if (fit) {
+        try {
+          fo = await fitObjects(ctx, d.supports, { from: a?.from, to: a?.to });
+        } catch (e: any) {
+          fitError = String(e?.message || e);
+        }
+      }
       if (fo?.undo) extra.push(fo.undo);
-      const changed = pg.changed || !!fo?.changed;
-      return {
-        ok: true,
-        changed,
-        brief: [pg.changed ? "đã đặt lại thể thức trang" : onlyFit ? "" : "thể thức trang đã đúng từ trước", fo ? (fo.changed ? `đã chỉnh ${fo.changed} bảng/ảnh` : "không có bảng, ảnh cần chỉnh") : ""].filter(Boolean).join("; "),
-        message: `${onlyFit ? "" : `Thể thức trang: ${pg.note} `}${fo ? `${fo.note} ` : ""}${changed ? "Thay đổi này không ghi thành sửa đổi được theo dõi; hoàn tác bằng nút Hoàn tác của khung." : ""}`.trim(),
-      };
+      return setPageResult({ onlyFit, page: pg, fit: fo, fitError });
     });
   }
 

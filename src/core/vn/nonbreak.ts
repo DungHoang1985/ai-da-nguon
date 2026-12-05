@@ -8,7 +8,7 @@
  *  Lưu ý ký tự: KHÔNG viết U+00A0 thật trong mã (công cụ sửa tệp hay đổi chuỗi thoát thành ký tự thật — docs/bai-hoc.md).
  *  Đầu vào là chữ DỰNG SẴN (NFC): vị trí trả về là vị trí trong chính chuỗi đưa vào nên không tự chuẩn hóa. Chữ tổ hợp (NFD, gõ Unikey
  *  "Unicode tổ hợp") thì nhãn có dấu ("Điều", "Phụ lục") không khớp → BỎ SÓT, không sửa sai; normalizeText đổi NFC trước khi gọi,
- *  countMissingNonBreak (chỉ đếm) tự đổi NFC.
+ *  countMissingNonBreak cũng KHÔNG đổi NFC để số báo khớp số sửa (Gemini rà vòng 2); nonBreakReport nhắc chuẩn hóa khi gặp chữ tổ hợp.
  *  Tốc độ (5/12/2026): biểu thức tìm nhãn, đơn vị dựng một lần khi nạp mô-đun; ~200.000 ký tự dưới 500 ms (kiểm thử). */
 
 /** Dấu cách không ngắt */
@@ -22,7 +22,9 @@ const isNbLike = (c: string | undefined) => c === NBSP || c === NARROW || c === 
 /** Đơn vị đứng SAU số. `ci` = không phân biệt hoa thường (chữ); còn lại so đúng kiểu chữ (ký hiệu: MW ≠ mW) */
 export const UNITS_AFTER: readonly { unit: string; ci?: boolean }[] = [
   ...["đồng", "đ", "vnđ", "vnd", "usd", "eur", "tỷ", "tỉ", "triệu", "nghìn", "ngàn", "tấn", "lít", "ha", "héc-ta", "mét"].map((unit) => ({ unit, ci: true })),
-  ...["m²", "m2", "m³", "m3", "km²", "km2", "km", "cm", "mm", "m", "kg", "MW", "kW", "kWh", "MWh", "GW", "GWh", "kV"].map((unit) => ({ unit })),
+  // ml: không phân biệt hoa thường (ml, mL). KHÔNG thêm "l" trơn (dễ báo nhầm) — ChatGPT rà 5/12/2026
+  ...["ml"].map((unit) => ({ unit, ci: true })),
+  ...["m²", "m2", "m³", "m3", "km²", "km2", "cm²", "cm2", "mm²", "mm2", "km/h", "km", "cm", "mm", "m", "kg", "°C", "MW", "kW", "kWh", "MWh", "GW", "GWh", "kV"].map((unit) => ({ unit })),
 ];
 
 /** Nhãn đứng TRƯỚC số (so không phân biệt hoa thường: "Điều 5", "điều 5", "NĂM 2026") */
@@ -57,7 +59,19 @@ export interface NbSpot {
   ok: boolean;
   /** Cặp chữ hai bên, để báo ("100 tỷ", "Điều 5") */
   pair: string;
+  /** Số khoảng trắng liền nhau ở chỗ này ("100  tỷ" = 2): sửa thay CẢ dải bằng một U+00A0 (ChatGPT rà 5/12/2026) */
+  len: number;
 }
+
+/** Độ dài dải khoảng trắng (dấu cách, U+00A0, hẹp, rộng bằng chữ số) bắt đầu tại `k` */
+const runAt = (t: string, k: number) => {
+  let j = k;
+  while (j < t.length && isJoinSpace(t[j])) j++;
+  return j - k;
+};
+/** Hậu tố một chữ thường sau số của nhãn: "Điều 5a", "khoản 2a", "điểm 3b" (sau đó không dính chữ, số, gạch chéo — mã "15/2023/NĐ-CP"
+ *  vẫn bị loại ở plainNumber) */
+const SUFFIX_RE = /^[a-zđ](?![\p{L}\p{N}\p{M}_/\\])/u;
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 const isWordChar = (c: string | undefined) => !!c && (LETTER_OR_DIGIT.test(c) || c === "_" || /\p{M}/u.test(c));
@@ -108,43 +122,50 @@ export function nonBreakSpots(text: string): NbSpot[] {
   const t = String(text ?? "");
   const spans = protectedSpans(t);
   const out = new Map<number, NbSpot>();
-  const add = (at: number, kind: NbSpot["kind"], pair: string) => {
-    if (!out.has(at)) out.set(at, { at, kind, ok: isNbLike(t[at]), pair });
+  // Nhiều khoảng trắng liền nhau ("100  tỷ", "Điều  5"): một chỗ, đúng khi chỉ là MỘT khoảng trắng không ngắt
+  const add = (at: number, len: number, kind: NbSpot["kind"], pair: string) => {
+    if (!out.has(at)) out.set(at, { at, len, kind, ok: len === 1 && isNbLike(t[at]), pair });
   };
   // 1. Số rồi đơn vị
   for (const m of t.matchAll(/\d+(?:[.,]\d+)*/g)) {
     const s = m.index as number;
     const e = s + m[0].length;
     if (inSpans(spans, s, e)) continue;
-    if (!isJoinSpace(t[e])) continue;
-    const u = unitAt(t, e + 1);
+    const len = runAt(t, e);
+    if (!len) continue;
+    const u = unitAt(t, e + len);
     if (!u || !plainNumber(t, s, e, m[0])) continue;
-    add(e, "unit", `${m[0]} ${u}`);
+    add(e, len, "unit", `${m[0]} ${u}`);
   }
   // 2. Nhãn rồi số (số Ả Rập; số La Mã sau Chương, Mục, Phần, Phụ lục; một chữ cái sau "điểm")
   for (const lm of t.matchAll(LABEL_RE)) {
     const k = (lm.index as number) + lm[0].length;
-    if (k >= t.length - 1) continue;
+    const len = runAt(t, k);
+    const b = k + len;
+    if (b >= t.length) continue;
     const label = lm[1].replace(SPACES_G, " ").toLocaleLowerCase("vi");
-    const rest = t.slice(k + 1, k + 40);
+    const rest = t.slice(b, b + 40);
     let tok = "";
     const num = NUM_START.exec(rest);
     if (num) {
       tok = num[0];
-      if (!plainNumber(t, k + 1, k + 1 + tok.length, tok)) continue;
+      // "Điều 5a", "khoản 2a": số kèm một chữ thường (ChatGPT rà 5/12/2026)
+      const suf = /^\d+$/.test(tok) ? SUFFIX_RE.exec(rest.slice(tok.length)) : null;
+      if (suf) tok += suf[0];
+      if (!plainNumber(t, b, b + tok.length, tok)) continue;
     } else {
       const roman = ROMAN_LABELS.has(label) ? ROMAN_START.exec(rest) : null;
       const letter = label === "điểm" ? LETTER_START.exec(rest) : null;
       const m = roman || letter;
       if (!m) continue;
       tok = m[0];
-      const c1 = t[k + 1 + tok.length];
+      const c1 = t[b + tok.length];
       if (isWordChar(c1) || (c1 && "/\\".includes(c1))) continue;
-      const after = t.slice(k + 1 + tok.length, k + 12 + tok.length);
+      const after = t.slice(b + tok.length, b + 11 + tok.length);
       if ((roman ? ROMAN_RANGE : LETTER_RANGE).test(after)) continue;
     }
-    if (inSpans(spans, k - 1, k + 1 + tok.length)) continue;
-    add(k, "label", `${t.slice(k - label.length, k)} ${tok}`);
+    if (inSpans(spans, k - 1, b + tok.length)) continue;
+    add(k, len, "label", `${t.slice(k - label.length, k)} ${tok}`);
   }
   return [...out.values()].sort((a, b) => a.at - b.at);
 }
@@ -158,9 +179,15 @@ export function missingNonBreak(text: string): NbSpot[] {
 export function applyNonBreak(text: string): string {
   const miss = missingNonBreak(text);
   if (!miss.length) return text;
-  const a = text.split("");
-  for (const x of miss) a[x.at] = NBSP;
-  return a.join("");
+  // Thay cả dải khoảng trắng bằng MỘT U+00A0 (ghép từng khúc một lượt: văn bản dài không chậm)
+  const parts: string[] = [];
+  let from = 0;
+  for (const x of miss) {
+    parts.push(text.slice(from, x.at), NBSP);
+    from = x.at + x.len;
+  }
+  parts.push(text.slice(from));
+  return parts.join("");
 }
 
 const MARK_RE = new RegExp(`[${NBSP}${NARROW}${FIGURE}]`, "g");
@@ -171,7 +198,7 @@ export const markNonBreak = (s: string) => String(s ?? "").replace(MARK_RE, NBSP
 
 /** Vị trí các khoảng trắng (kể cả đang là U+00A0) mà bảng nói phải không ngắt — normalize dùng để GIỮ U+00A0 ở đó */
 export function nonBreakPositions(text: string): Set<number> {
-  return new Set(nonBreakSpots(text).map((x) => x.at));
+  return new Set(nonBreakSpots(text).flatMap((x) => Array.from({ length: x.len }, (_, j) => x.at + j)));
 }
 
 /** Đếm chỗ thiếu trong nhiều đoạn, kèm vài ví dụ (báo của word_check_consistency) */
@@ -180,7 +207,8 @@ export function countMissingNonBreak(rows: { i: number; text: string }[], maxExa
   let paragraphs = 0;
   const examples: { i: number; pair: string }[] = [];
   for (const r of rows) {
-    const m = missingNonBreak(String(r.text ?? "").normalize("NFC"));
+    // KHÔNG đổi NFC: đếm đúng những chỗ action=nonbreak sẽ sửa (chữ tổ hợp thì cả hai cùng bỏ sót; báo kèm lời nhắc chuẩn hóa)
+    const m = missingNonBreak(String(r.text ?? ""));
     if (!m.length) continue;
     missing += m.length;
     paragraphs++;
@@ -194,12 +222,15 @@ export function countMissingNonBreak(rows: { i: number; text: string }[], maxExa
 export function nonBreakReport(
   rows: { i: number; text: string }[],
   checksAsked: boolean
-): { suffix: string; field?: { missing: number; paragraphs: number; examples: { i: number; pair: string }[]; fix: string } } {
+): { suffix: string; field?: { missing: number; paragraphs: number; examples: { i: number; pair: string }[]; fix: string; note?: string } } {
   if (checksAsked) return { suffix: "" };
   const nb = countMissingNonBreak(rows);
-  if (!nb.missing) return { suffix: "" };
+  // Chữ tổ hợp (NFD): nhãn có dấu không khớp nên cả báo lẫn sửa đều bỏ sót — nhắc chuẩn hóa trước
+  const nfd = rows.some((r) => String(r.text ?? "") !== String(r.text ?? "").normalize("NFC"));
+  const note = "văn bản dạng Unicode tổ hợp, chạy chuẩn hóa (word_text_tools action=normalize) trước rồi mới nối dấu cách không ngắt";
+  if (!nb.missing && !nfd) return { suffix: "" };
   return {
-    suffix: `; ${nb.missing} chỗ thiếu dấu cách không ngắt (số – đơn vị, nhãn – số)`,
-    field: { missing: nb.missing, paragraphs: nb.paragraphs, examples: nb.examples, fix: "word_text_tools action=nonbreak (preview=true first)" },
+    suffix: nb.missing ? `; ${nb.missing} chỗ thiếu dấu cách không ngắt (số – đơn vị, nhãn – số)${nfd ? ` — ${note}` : ""}` : `; ${note}`,
+    field: { missing: nb.missing, paragraphs: nb.paragraphs, examples: nb.examples, fix: "word_text_tools action=nonbreak (preview=true first)", ...(nfd ? { note } : {}) },
   };
 }

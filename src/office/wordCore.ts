@@ -563,7 +563,8 @@ export const indexOfIds = (rows: Row[]) => {
   return m;
 };
 
-export type UndoStep = () => Promise<void>;
+/** Trả chuỗi = lời nhắn kèm khi Hoàn tác xong (khung hiện cùng "Đã hoàn tác") */
+export type UndoStep = () => Promise<void | string>;
 /** extra = việc hoàn tác luôn phải làm (gỡ nhận xét…); inverse = cách hoàn tác thay thế, chỉ dùng khi sửa đổi của công cụ
  *  đã nhập vào một sửa đổi có từ trước nên không từ chối riêng được */
 export interface Undo {

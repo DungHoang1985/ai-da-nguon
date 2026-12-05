@@ -1,7 +1,7 @@
 /** Kiểm thành phần thể thức NĐ30 trên văn bản có sẵn (src/core/nd30check.ts) và bảng / ảnh tràn vùng trình bày
  *  (src/core/pageobjects.ts) — đợt kiểm định văn phòng 5/12/2026. Mỗi luật: ca PHẢI bắt và ca giống mà KHÔNG được bắt. */
 import * as assert from "assert";
-import { NdPara, checkNd30, hasQuocHieuTop, isOutlineHeading, isTitleCaseHeading, nd30Auto } from "../../src/core/nd30check";
+import { NdPara, checkNd30, hasQuocHieuTop, isOutlineHeading, isTitleCaseHeading, nd30Auto, ND30_DIEU7, ND30_NOT_AUTO, soNd30 } from "../../src/core/nd30check";
 import { LONG_TABLE_ROWS, PageObj, fitPlan, objectWarnings } from "../../src/core/pageobjects";
 import { planAdminDocument } from "../../src/core/adminDoc";
 import { PT_PER_MM } from "../../src/core/pageformat";
@@ -13,10 +13,10 @@ const cell = { inTable: true, align: "Centered", firstIndent: 0, spaceAfter: 0, 
 /** Quyết định đúng thể thức (bố cục bảng hai cột như văn bản thật): không được có cảnh báo nào */
 function good(): NdPara[] {
   const rows: Omit<NdPara, "i">[] = [
-    { ...cell, text: "UBND TỈNH ĐỒNG NAI", size: 13, bold: false, italic: false },
-    { ...cell, text: "SỞ TÀI NGUYÊN VÀ MÔI TRƯỜNG", size: 13, bold: true, italic: false },
-    { ...cell, text: "", size: 13, bold: false, italic: false },
-    { ...cell, text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", size: 13, bold: true, italic: false, availPt: 98 * PT_PER_MM },
+    { ...cell, cell: { row: 0, col: 0 }, text: "UBND TỈNH ĐỒNG NAI", size: 13, bold: false, italic: false },
+    { ...cell, cell: { row: 0, col: 0 }, text: "SỞ TÀI NGUYÊN VÀ MÔI TRƯỜNG", size: 13, bold: true, italic: false },
+    { ...cell, cell: { row: 0, col: 0 }, text: "", size: 13, bold: false, italic: false },
+    { ...cell, cell: { row: 0, col: 1 }, text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", size: 13, bold: true, italic: false, availPt: 98 * PT_PER_MM },
     { ...cell, text: "Độc lập - Tự do - Hạnh phúc", size: 14, bold: true, italic: false },
     { ...cell, text: "", size: 14, bold: false, italic: false },
     { ...cell, text: "Số: 05/QĐ-STNMT", size: 13, bold: false, italic: false },
@@ -415,3 +415,134 @@ describe("NĐ30 — sửa theo rà soát độc lập (N1–N4, V3)", () => {
   });
 });
 
+// Gemini rà vòng 2 (5/12/2026) — mỗi mục có ca cố ý sai phải trượt
+describe("NĐ30 — rà vòng 2 (Gemini)", () => {
+  const found = (ps: NdPara[]) => checkNd30(ps).found;
+  const re = (ps: Omit<NdPara, "i">[]) => ps.map((p, i) => ({ ...p, i }));
+  const QH = { text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" };
+
+  it("G3: dòng Số mang ký hiệu hợp đồng, phụ lục, biên bản bàn giao không phải dấu hiệu văn bản hành chính; HĐND, HĐQT vẫn là", () => {
+    for (const s of ["Số: 01/2026/HĐMB-ABC", "Số: 12/VBTT-CĐT", "Số: 03/PL01-HĐMB", "Số: 07/BBBG-CĐT", "Số: 02/UQ-CTY", "Số: 15/2026/HĐĐC-XYZ"]) assert.ok(!soNd30(s), s);
+    for (const s of ["Số: 15/NQ-HĐND", "Số: 125/SXD-QLN", "Số: 05/QĐ-HĐQT", "Số: …/TTr-SXD", "Số: 05/2026/QĐ-UBND"]) assert.ok(soNd30(s), s);
+    // chỉ có Quốc hiệu và dòng Số hợp đồng: không tự chạy (bản cũ: Số …/…-XX là đủ)
+    assert.ok(!nd30Auto(re([QH, { text: "Số: 01/2026/HĐMB-ABC" }])));
+    assert.ok(nd30Auto(re([QH, { text: "Số: 15/NQ-HĐND" }])));
+  });
+
+  it("G3: tên thỏa thuận, chuyển nhượng, phụ lục số, biên bản nghiệm thu, giấy xác nhận — không tự chạy dù có Số …/QĐ-…", () => {
+    for (const t of ["VĂN BẢN THỎA THUẬN", "VĂN BẢN CHUYỂN NHƯỢNG HỢP ĐỒNG MUA BÁN", "PHỤ LỤC SỐ 01", "BIÊN BẢN NGHIỆM THU", "GIẤY XÁC NHẬN"]) {
+      assert.ok(!nd30Auto(re([QH, { text: t }, { text: "Số: 05/QĐ-UBND" }])), t);
+    }
+    // đối chứng: cùng dòng Số, tên loại NĐ30 thì chạy
+    assert.ok(nd30Auto(re([QH, { text: "THÔNG BÁO" }, { text: "Số: 05/TB-UBND" }])));
+  });
+
+  it("G3: tên hợp đồng gõ chữ thường nhưng kiểu in hoa (allCaps) vẫn nhận là hợp đồng; không allCaps thì không xét như tên", () => {
+    const ps = (caps?: boolean) => re([QH, { text: "Hợp đồng mua bán căn hộ", ...(caps === undefined ? {} : { allCaps: caps }) }, { text: "Số: 05/QĐ-UBND" }]);
+    assert.ok(!nd30Auto(ps(true)), "allCaps: là tên hợp đồng");
+    assert.ok(nd30Auto(ps(false)), "chữ thường, không allCaps: không phải dòng tên");
+    assert.ok(nd30Auto(ps()));
+  });
+
+  it("G3: tên hợp đồng / biên bản nghiệm thu chỉ xét trong vùng tên văn bản (trước Kính gửi, Căn cứ, Điều 1.)", () => {
+    const qd = (extra: Omit<NdPara, "i">, at: "head" | "body") => {
+      const rows: Omit<NdPara, "i">[] = [QH, { text: "Độc lập - Tự do - Hạnh phúc" }, { text: "Số: 05/QĐ-UBND" }, { text: "QUYẾT ĐỊNH" }, { text: "Về việc nghiệm thu công trình" }];
+      if (at === "head") rows.push(extra);
+      rows.push({ text: "Căn cứ Luật Xây dựng ngày 18 tháng 6 năm 2014;" }, { text: "QUYẾT ĐỊNH:" }, { text: "Điều 1. Phê duyệt kết quả nghiệm thu theo biên bản dưới đây." });
+      if (at === "body") rows.push(extra);
+      return re(rows);
+    };
+    const bb = { text: "BIÊN BẢN NGHIỆM THU" };
+    assert.ok(nd30Auto(qd(bb, "body")), "biên bản trong thân quyết định không làm mất phép kiểm");
+    assert.ok(!nd30Auto(qd(bb, "head")), "đối chứng: cùng dòng nằm ở vùng tên thì là biên bản nghiệm thu");
+  });
+
+  it("G2: công văn hai cột — ngày tháng nằm sau V/v (ô phải hàng 2) vẫn nhận, không có tên loại", () => {
+    const ps = re([
+      { ...cell, text: "UBND TỈNH ĐỒNG NAI", size: 13 },
+      { ...cell, text: "SỞ XÂY DỰNG", size: 13, bold: true },
+      { ...cell, text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", size: 13, bold: true, availPt: 98 * PT_PER_MM },
+      { ...cell, text: "Độc lập - Tự do - Hạnh phúc", size: 14, bold: true },
+      { ...cell, text: "Số: 125/SXD-QLN", size: 13 },
+      { ...cell, text: "V/v góp ý dự thảo quy chế quản lý nhà chung cư", size: 12 },
+      { ...cell, text: "Đồng Nai, ngày 05 tháng 02 năm 2026", size: 14, italic: true },
+      { text: "Kính gửi: Ủy ban nhân dân tỉnh Đồng Nai.", size: 14, align: "Centered" },
+      { ...body, text: "Sở Xây dựng nhận được văn bản số 10/UBND-KT ngày 02 tháng 02 năm 2026 về việc góp ý dự thảo quy chế." },
+    ]);
+    const r = checkNd30(ps);
+    assert.ok(r.found.includes("Trích yếu công văn (V/v)"), JSON.stringify(r.found));
+    assert.ok(r.found.includes("Địa danh, ngày tháng"), JSON.stringify(r.found));
+    assert.ok(!r.warnings.some((w) => w.element.startsWith("Địa danh")), JSON.stringify(r.warnings));
+  });
+
+  it("G6: “Từ Sơn, ngày …” là địa danh; “từ hôm qua, ngày …”, “Đến nay, ngày …” thì không", () => {
+    assert.deepStrictEqual(els(bad(7, { text: "Từ Sơn, ngày 05 tháng 02 năm 2026" })), []);
+    assert.ok(found(bad(7, { text: "Từ Sơn, ngày 05 tháng 02 năm 2026" })).includes("Địa danh, ngày tháng"));
+    assert.ok(found(bad(7, { text: "Từ Liêm, ngày 05 tháng 02 năm 2026" })).includes("Địa danh, ngày tháng"));
+    for (const t of ["từ hôm qua, ngày 05 tháng 02 năm 2026", "Đến nay, ngày 05 tháng 02 năm 2026"]) assert.ok(!found(bad(7, { text: t })).includes("Địa danh, ngày tháng"), t);
+  });
+});
+
+// ChatGPT rà nd30check.ts (5/12/2026) — mỗi mục có ca cố ý sai phải trượt
+describe("NĐ30 — rà nd30check (ChatGPT)", () => {
+  const found = (ps: NdPara[]) => checkNd30(ps).found;
+  const gapAt = (ps: NdPara[]) => els(ps).filter((x) => x.startsWith("Nội dung (cách đoạn)"));
+  const indentAt = (ps: NdPara[]) => els(ps).filter((x) => x.startsWith("Nội dung (lùi đầu dòng)"));
+
+  it("C4: cách đoạn so với đoạn có chữ kế tiếp; đoạn sau trong bảng (Nơi nhận, khối ký), danh sách, hay có đoạn trống xen giữa thì không xét", () => {
+    // đối chứng: Điều 1 → Điều 2 sát nhau thì báo
+    assert.deepStrictEqual(gapAt(bad(15, { spaceAfter: 0 })), ["Nội dung (cách đoạn)@15"]);
+    // Điều 2 ngay trên khối Nơi nhận (trong bảng): không xét (bản cũ lấy paras[at + 1] là “Nơi nhận:” nên báo)
+    assert.deepStrictEqual(gapAt(bad(16, { spaceAfter: 0 })), []);
+    // đoạn sau là danh sách
+    const list = bad(15, { spaceAfter: 0 });
+    list[16] = { ...list[16], isList: true };
+    assert.deepStrictEqual(gapAt(list), []);
+    // đoạn sau là ô bảng dữ liệu (không phải khối ký)
+    const tb = bad(15, { spaceAfter: 0 });
+    tb.splice(16, 0, { ...cell, i: 0, text: "Bảng giá đất năm 2026 của các huyện", size: 13 });
+    assert.deepStrictEqual(gapAt(tb.map((p, i) => ({ ...p, i }))), []);
+    // có đoạn trống xen giữa
+    const a = bad(15, { spaceAfter: 0 });
+    a.splice(16, 0, { ...body, i: 0, text: "" });
+    assert.deepStrictEqual(gapAt(a.map((p, i) => ({ ...p, i }))), []);
+  });
+
+  it("C5: thụt lề trái / thụt dòng đầu không đọc được (null, undefined) thì bỏ, không coi là 0", () => {
+    assert.deepStrictEqual(indentAt(bad(15, { firstIndent: 0 })), ["Nội dung (lùi đầu dòng)@15"], "đối chứng");
+    assert.deepStrictEqual(indentAt(bad(15, { firstIndent: 0, leftIndent: undefined })), []);
+    assert.deepStrictEqual(indentAt(bad(15, { firstIndent: 0, leftIndent: null as any })), []);
+    assert.deepStrictEqual(indentAt(bad(15, { firstIndent: undefined })), []);
+  });
+
+  it("C6: tên cơ quan chỉ lấy ở ô trái cùng hàng với ô Quốc hiệu; không rõ ô, ngoài bảng (hộp chữ), khác hàng thì bỏ phép kiểm", () => {
+    has(bad(1, { bold: false }), "Tên cơ quan ban hành", 1);
+    const noCell = (ps: NdPara[]) => ps.map((p) => ({ ...p, cell: undefined }));
+    assert.ok(!found(noCell(good())).includes("Tên cơ quan"), "không đọc được ô: không đoán");
+    assert.deepStrictEqual(els(noCell(bad(1, { bold: false }))), []);
+    // ngoài bảng (đầu văn bản là hộp chữ / đoạn thường)
+    const flat = (ps: NdPara[]) => ps.map((p, i) => (i <= 7 ? { ...p, inTable: false, cell: undefined } : p));
+    assert.ok(!found(flat(good())).includes("Tên cơ quan"));
+    // khác hàng: dòng cơ quan ở hàng trên, Quốc hiệu ở hàng dưới
+    const rows = bad(1, { bold: false }).map((p, i) => (i <= 2 ? { ...p, cell: { row: 0, col: 0 } } : i <= 5 ? { ...p, cell: { row: 1, col: 1 } } : p));
+    assert.deepStrictEqual(els(rows).filter((x) => x.startsWith("Tên cơ quan")), []);
+  });
+
+  it("C7: danh sách loại văn bản khớp đủ Điều 7 NĐ30 (dòng 123); loại không tự chạy đều có lý do", () => {
+    // Chép nguyên câu luật (nd-30-2020-toan-van.md dòng 123)
+    const LAW =
+      "Nghị quyết (cá biệt), quyết định (cá biệt), chỉ thị, quy chế, quy định, thông cáo, thông báo, hướng dẫn, chương trình, kế hoạch, phương án, đề án, dự án, báo cáo, biên bản, tờ trình, hợp đồng, công văn, công điện, bản ghi nhớ, bản thỏa thuận, giấy ủy quyền, giấy mời, giấy giới thiệu, giấy nghỉ phép, phiếu gửi, phiếu chuyển, phiếu báo, thư công";
+    const fromLaw = LAW.split(",").map((x) => x.replace(/\(.*?\)/g, "").trim().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase());
+    assert.strictEqual(fromLaw.length, 29);
+    assert.deepStrictEqual([...ND30_DIEU7].sort(), fromLaw.slice().sort());
+    for (const k of Object.keys(ND30_NOT_AUTO)) assert.ok(ND30_DIEU7.includes(k) && ND30_NOT_AUTO[k].length > 5, k);
+    // loại tự chạy: dòng tên loại in hoa + Quốc hiệu
+    for (const t of ["CÔNG ĐIỆN", "PHIẾU BÁO", "THƯ CÔNG", "THÔNG CÁO"]) assert.ok(nd30Auto([{ text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" }, { text: t }]), t);
+  });
+
+  it("C8: Quốc hiệu chung đoạn với thành phần khác — ghi chú không kiểm được định dạng, thay vì im lặng", () => {
+    const both = checkNd30(bad(3, { text: `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM${VT}Độc lập - Tự do - Hạnh phúc`, size: 16 }));
+    assert.ok((both.notes || []).some((n) => /Không kiểm được định dạng Quốc hiệu \(chung đoạn với Tiêu ngữ\)/.test(n)), JSON.stringify(both.notes));
+    assert.strictEqual(checkNd30(good()).notes, undefined, "đoạn riêng: không ghi chú");
+  });
+});

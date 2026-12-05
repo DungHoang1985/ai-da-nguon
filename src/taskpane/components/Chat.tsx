@@ -1111,9 +1111,11 @@ const Chat: React.FC<Props> = ({ storage, host, version, onOpenSettings, onOpenT
     if (!it.undo?.length) return;
     let ok = 0;
     const errors: string[] = [];
+    const notes: string[] = [];
     for (const u of it.undo.slice().reverse()) {
       try {
-        await u.undo();
+        const m = await u.undo();
+        if (typeof m === "string" && m) notes.push(m);
         ok++;
       } catch (e) {
         errors.push(`${u.label}: ${networkErrorMessage(e)}`);
@@ -1123,7 +1125,7 @@ const Chat: React.FC<Props> = ({ storage, host, version, onOpenSettings, onOpenT
     setNotice(
       errors.length
         ? { text: `Hoàn tác ${ok}/${it.undo.length} thao tác. Lỗi: ${errors.join("; ")}`, err: true }
-        : { text: `Đã hoàn tác ${ok} thao tác.` }
+        : { text: `Đã hoàn tác ${ok} thao tác.${notes.length ? ` ${notes.join(" ")}` : ""}` }
     );
   };
 

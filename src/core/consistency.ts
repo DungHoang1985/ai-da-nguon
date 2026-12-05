@@ -5,6 +5,7 @@
 import { accentTypos } from "./adminDoc";
 import { checkAbbreviations } from "./abbr";
 import { checkBrackets } from "./brackets";
+import { headingJumps } from "./docstructure";
 import { checkNumberStyle } from "./numstyle";
 import { legalThresholds } from "./legalcheck";
 import { expiredLaws, isVietSyllable, strangeWords, weekdayIssues } from "./textcheck";
@@ -16,8 +17,14 @@ export type IssueKind = "numbering" | "reference" | "term" | "party" | "blank" |
 export type ExtraCheck = "style" | "bracket" | "abbr";
 export const EXTRA_CHECKS: ExtraCheck[] = ["style", "bracket", "abbr"];
 
+/** Luật con có mã riêng trong sổ mã phát hiện (findingcodes.ts) mà vẫn thuộc một loại soát: tiêu đề nhảy cấp (numbering), mục lục
+ *  có mục lạc / thiếu tiêu đề (reference) — đợt kiểm định văn phòng 5/12/2026 */
+export type IssueRule = "heading_jump" | "toc_orphan" | "toc_missing";
+
 export interface Issue {
   kind: IssueKind;
+  /** Luật con (nếu có) — để gắn mã phát hiện riêng */
+  rule?: IssueRule;
   /** Đoạn đầu tiên có điểm cần xem */
   p: number;
   /** Số điều khoản chứa đoạn đó ("" nếu nằm ngoài mọi điều khoản) */
@@ -802,7 +809,8 @@ export function checkConsistency(rows: ParaRow[], opts: { checks?: IssueKind[]; 
   const outline = opts.outline || buildOutline(rows);
   const want = new Set(opts.checks && opts.checks.length ? opts.checks : ALL_CHECKS);
   const issues: Issue[] = [];
-  if (want.has("numbering")) issues.push(...checkNumbering(rows, outline));
+  // Tiêu đề nhảy cấp (Heading 1 → Heading 3) thuộc phép soát đánh số (5/12/2026, docstructure.ts)
+  if (want.has("numbering")) issues.push(...checkNumbering(rows, outline), ...headingJumps(rows, outline));
   if (want.has("reference")) issues.push(...checkReferences(rows, outline));
   let terms: string[] = [];
   let parties: string[] = [];

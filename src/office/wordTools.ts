@@ -635,7 +635,12 @@ export function createWordTools(getSettings: () => WordSettings): HostToolSet {
           label: (UNDO_LABEL[name] || `Hoàn tác ${name.replace(/^word_/, "")} (${d.added.length + d.merged.length} sửa đổi)`) + (reasonOf(name, a) ? ` — lý do: ${reasonOf(name, a)}` : ""),
           undo: async () => {
             if (blind) throw new Error("không chụp được danh sách sửa đổi trước khi sửa nên không gỡ tự động được; xem thẻ Review của Word");
-            for (const x of u.extra.slice().reverse()) await x();
+            // Bước nào trả lời nhắn (vd. fit_objects giữ lặp hàng tiêu đề) thì gom lại, khung hiện cùng "Đã hoàn tác"
+            const notes: string[] = [];
+            for (const x of u.extra.slice().reverse()) {
+              const m = await x();
+              if (typeof m === "string" && m) notes.push(m);
+            }
             let missing = 0;
             if (wants.length) missing = wants.length - (await rejectWanted(wants));
             if (tangled) {
@@ -650,6 +655,7 @@ export function createWordTools(getSettings: () => WordSettings): HostToolSet {
             if (missing > 0 && !tangled) {
               throw new Error(`${missing} sửa đổi của bước này không còn nguyên (đã được chấp nhận, từ chối hoặc sửa tiếp) nên không gỡ được`);
             }
+            return notes.join(" ") || undefined;
           },
         });
       }

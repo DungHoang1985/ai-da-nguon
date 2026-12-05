@@ -125,10 +125,20 @@ describe("Dấu cách không ngắt (nonbreak.ts)", () => {
     assert.ok(tFind < 500 && tApply < 500 && tNorm < 500, `báo ${tFind} ms, sửa ${tApply} ms, chuẩn hóa ${tNorm} ms`);
   });
 
-  it("V2: chữ tổ hợp (NFD) — đếm tự đổi NFC nên vẫn thấy; báo / sửa trên chính chuỗi thì bỏ sót, không sửa sai", () => {
+  it("V2 + Gemini vòng 2: chữ tổ hợp (NFD) — đếm KHỚP đúng những chỗ action=nonbreak sửa (cả hai bỏ sót), kèm lời nhắc chuẩn hóa", () => {
     const nfd = "theo Điều 5".normalize("NFD");
-    assert.strictEqual(countMissingNonBreak([{ i: 0, text: nfd }]).missing, 1);
-    assert.strictEqual(applyNonBreak(nfd), nfd);
+    assert.strictEqual(applyNonBreak(nfd), nfd, "sửa trên chính chuỗi: bỏ sót, không sửa sai");
+    // trước đây đếm tự đổi NFC → báo 1 chỗ mà action=nonbreak không sửa được chỗ nào
+    assert.strictEqual(countMissingNonBreak([{ i: 0, text: nfd }]).missing, 0);
+    const rep = nonBreakReport([{ i: 0, text: nfd }], false);
+    assert.match(rep.suffix, /Unicode tổ hợp.*normalize/);
+    assert.match(String(rep.field?.note), /normalize/);
+    assert.strictEqual(rep.field?.missing, 0);
+    // đối chứng: chữ dựng sẵn (NFC) thì đếm 1, sửa 1, không nhắc chuẩn hóa
+    const nfc = "theo Điều 5";
+    assert.strictEqual(countMissingNonBreak([{ i: 0, text: nfc }]).missing, 1);
+    assert.notStrictEqual(applyNonBreak(nfc), nfc);
+    assert.strictEqual(nonBreakReport([{ i: 0, text: nfc }], false).field?.note, undefined);
   });
 
   // Lỗi lặp lại (5/12/2026, lần 2): công cụ sửa tệp đổi chuỗi thoát U+00A0 thành ký tự thật → chặn bằng máy. Tệp đã có từ trước
@@ -149,6 +159,63 @@ describe("Dấu cách không ngắt (nonbreak.ts)", () => {
       });
     walk(root);
     assert.deepStrictEqual(hits, [], "dùng String.fromCharCode(160) hoặc hằng NBSP, không viết ký tự thật");
+  });
+
+  // ChatGPT rà nonbreak.ts (5/12/2026) — mỗi mục có ca cố ý sai phải trượt
+  it("C1: nhiều dấu cách liền nhau giữa số – đơn vị, nhãn – số: thay CẢ dải bằng một U+00A0; báo đếm cùng cách", () => {
+    assert.strictEqual(applyNonBreak("giá 100  tỷ đồng"), `giá 100${N}tỷ đồng`);
+    assert.strictEqual(applyNonBreak("theo Điều   5 Luật"), `theo Điều${N}5 Luật`);
+    assert.strictEqual(applyNonBreak(`giá 100${N} tỷ`), `giá 100${N}tỷ`, "dải có lẫn U+00A0 cũng gộp");
+    assert.deepStrictEqual(pairs("giá 100  tỷ, Điều  5"), ["100 tỷ", "Điều 5"]);
+    assert.strictEqual(countMissingNonBreak([{ i: 0, text: "giá 100  tỷ, Điều  5" }]).missing, 2);
+    // đã đúng (một U+00A0) thì không báo; hai U+00A0 liền nhau là chưa đúng
+    assert.deepStrictEqual(missingNonBreak(`100${N}tỷ`), []);
+    assert.strictEqual(missingNonBreak(`100${N}${N}tỷ`).length, 1);
+    // chạy lại không đổi gì
+    const once = applyNonBreak("100   tỷ và Điều  7");
+    assert.strictEqual(applyNonBreak(once), once);
+    // dãy số nhóm bằng dấu cách vẫn không đụng
+    assert.deepStrictEqual(pairs("gọi 0912 345  678 ngay"), []);
+  });
+
+  it("C2: nhãn với số có hậu tố một chữ thường — “Điều 5a”, “khoản 2a”, “điểm 3b”; số hiệu, mã vẫn không bắt", () => {
+    assert.strictEqual(applyNonBreak("theo Điều 5a và khoản 2a, điểm 3b"), `theo Điều${N}5a và khoản${N}2a, điểm${N}3b`);
+    assert.deepStrictEqual(pairs("Điều 5a."), ["Điều 5a"]);
+    for (const s of ["Điều 15/2023/NĐ-CP", "khoản 2ab", "Điều 5a/2024", "Điều 5A1"]) assert.deepStrictEqual(pairs(s), [], s);
+  });
+
+  it("C3: đơn vị cm², mm², m³, ml, °C, km/h; KHÔNG có “l” trơn", () => {
+    for (const [s, p] of [
+      ["rộng 20 cm² mặt", "20 cm²"],
+      ["tiết diện 2,5 mm² dây", "2,5 mm²"],
+      ["bể 30 m³ nước", "30 m³"],
+      ["lọ 500 ml thuốc", "500 ml"],
+      ["nhiệt độ 25 °C trong phòng", "25 °C"],
+      ["tốc độ 60 km/h trên đường", "60 km/h"],
+    ]) assert.deepStrictEqual(pairs(s), [p], s);
+    assert.deepStrictEqual(pairs("có 5 l nước"), []);
+    assert.deepStrictEqual(pairs("5 mlem"), []);
+  });
+
+  // Lỗi lặp lại (5/12/2026, lần 3): công cụ sửa tệp đổi "\b" trong chuỗi Python thành ký tự xóa lùi (0x08) thật trong biểu thức
+  // chính quy → chặn bằng máy: mã nguồn và kiểm thử không được chứa ký tự điều khiển (trừ tab, xuống dòng).
+  it("mã nguồn và kiểm thử không chứa ký tự điều khiển thật (0x00–0x1F trừ tab, CR, LF; 0x7F)", () => {
+    const bad = new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(8)}${String.fromCharCode(11)}${String.fromCharCode(12)}${String.fromCharCode(14)}-${String.fromCharCode(31)}${String.fromCharCode(127)}]`);
+    const hits: string[] = [];
+    for (const dir of ["../../src", "."]) {
+      const root = path.join(__dirname, dir);
+      const walk = (d: string) =>
+        fs.readdirSync(d, { withFileTypes: true }).forEach((e) => {
+          const f = path.join(d, e.name);
+          if (e.isDirectory()) walk(f);
+          else if (/\.(tsx?|js|mjs)$/.test(e.name)) {
+            const lines = fs.readFileSync(f, "utf8").split(String.fromCharCode(10));
+            lines.forEach((l, n) => bad.test(l) && hits.push(`${path.relative(path.join(__dirname, "../.."), f).split(path.sep).join("/")}:${n + 1}`));
+          }
+        });
+      walk(root);
+    }
+    assert.deepStrictEqual(hits, [], "viết mã thoát (\\b, \\x0B, String.fromCharCode) thay cho ký tự điều khiển thật");
   });
 
   it("V8: soát nhất quán — brief và trường nonbreak cùng điều kiện; xem trước đánh dấu U+00A0 bằng ␣", () => {

@@ -2,7 +2,34 @@
  *  Mỗi luật có ca PHẢI bắt và ca giống mà KHÔNG được bắt. */
 import * as assert from "assert";
 import { describeCall } from "../../src/office/tools";
-import { LONG_TABLE_ROWS, PageObj, WIDTH_TOL_PT, fitPlan, fitUndoPlan, headerUndo, needsHeader, objectWarnings, okWidth, pictureRoom, restoreEach, rowsWidth, tableHeaderXml, tooWide } from "../../src/core/pageobjects";
+import {
+  LONG_TABLE_ROWS,
+  MIN_PIC_ROOM,
+  PageObj,
+  WIDTH_TOL_PT,
+  applyOrRollback,
+  fitPlan,
+  fitUndo,
+  fitUndoPlan,
+  fullScale,
+  headerUndo,
+  inChunks,
+  keepHeaderNote,
+  needsHeader,
+  objectWarnings,
+  oddIndent,
+  okWidth,
+  pictureRoom,
+  restoreEach,
+  rowsPartial,
+  rowsWidth,
+  runThenRestore,
+  setPageResult,
+  tableHeaderXml,
+  tooWide,
+  unmeasuredFixNote,
+  unmeasuredNote,
+} from "../../src/core/pageobjects";
 
 // Vùng trình bày A4 lề 30 / 15 mm ≈ 165 mm ≈ 467,7 pt
 const C = 467.7;
@@ -141,5 +168,140 @@ describe("Bảng, ảnh tràn lề (pageobjects.ts)", () => {
     // ảnh vừa vùng trình bày nhưng đoạn thụt trái 1 cm: tràn
     assert.ok(tooWide(pic({ width: C, content: pictureRoom(C, 28.35, 0, 0) })));
   });
+
+  // Gemini rà vòng 2 và ChatGPT rà 5/12/2026 — mỗi mục có ca cố ý sai phải trượt
+  describe("Bảng, ảnh tràn lề — rà vòng 2 (Gemini, ChatGPT)", () => {
+    it("G1: ảnh trong đoạn thụt lề bất thường (chỗ < 72 pt) hoặc bề rộng ảnh không đọc được thì KHÔNG thu; chỗ ≥ 72 pt thì thu", () => {
+      const odd = pic({ width: 300, content: MIN_PIC_ROOM - 1 });
+      assert.ok(tooWide(odd) && oddIndent(odd));
+      assert.deepStrictEqual(fitPlan([odd]), []);
+      assert.deepStrictEqual(fitPlan([pic({ width: Infinity })]), [], "bề rộng ảnh không hữu hạn: không chia");
+      const ok = fitPlan([pic({ width: 300, content: MIN_PIC_ROOM })]);
+      assert.ok(ok.length === 1 && ok[0].scale! > 0 && ok[0].scale! < 1);
+      assert.ok(!oddIndent(tbl({ content: 50 })), "chỉ xét ảnh");
+    });
+
+    it("G4: hệ số thu tính lại theo MỌI hàng (hàng dưới rộng hơn mẫu thì thu thêm, không bao giờ thu ít đi)", () => {
+      assert.strictEqual(fullScale(0.8, 400, 600), 0.6666);
+      assert.strictEqual(fullScale(0.8, 400, 450), 0.8);
+      assert.strictEqual(fullScale(0.5, 400, 600), 0.5);
+      assert.strictEqual(fullScale(0.8, 400, NaN), 0.8);
+      assert.strictEqual(fullScale(0.8, 0, 600), 0.8);
+    });
+
+    it("G4: nạp theo lô — cứ 600 phần tử một lần sync, phần lẻ cuối một lần, không có gì thì không sync", async () => {
+      const run = async (n: number) => {
+        let flushes = 0;
+        const out = await inChunks(Array.from({ length: n }, (_, i) => i), (x) => x * 2, async () => void flushes++);
+        return { flushes, len: out.length, last: out[n - 1] };
+      };
+      assert.deepStrictEqual(await run(1250), { flushes: 3, len: 1250, last: 2498 });
+      assert.deepStrictEqual(await run(1200), { flushes: 2, len: 1200, last: 2398 });
+      assert.deepStrictEqual(await run(5), { flushes: 1, len: 5, last: 8 });
+      assert.strictEqual((await run(0)).flushes, 0);
+    });
+
+    it("G4 + C1: không có gì để trả thì không có bước Hoàn tác; có thì Hoàn tác xong NHẮN phần giữ lặp hàng tiêu đề", async () => {
+      assert.strictEqual(fitUndo([], async () => undefined, [2]), null);
+      const u = fitUndo([{ name: "bảng 1" }], async () => undefined, [2]);
+      assert.ok(u);
+      const m = await u!();
+      assert.match(String(m), /Hoàn tác trả bề rộng; hàng tiêu đề lặp của bảng 2 vẫn giữ vì Office.js không tắt riêng được/);
+      assert.strictEqual(await fitUndo([{ name: "bảng 1" }], async () => undefined, [])!(), undefined);
+      // kiểu dáng hàng đầu không rõ (null) → giữ lặp → bảng đó vào danh sách giữ (fitUndoPlan không tắt)
+      assert.strictEqual(fitUndoPlan({ k: 0, header: true }, tbl({ rows: 12, firstRowLook: null })).headerOff, false);
+      assert.strictEqual(keepHeaderNote([]), "");
+    });
+
+    it("C1/C2: Hoàn tác — đối tượng lỗi thì nêu tên; không bật lại được Theo dõi thay đổi thì nhắn kèm", async () => {
+      const warns: string[] = [];
+      const u = fitUndo([{ name: "bảng 1" }, { name: "ảnh 2" }], async (x) => {
+        if (x.name === "ảnh 2") throw new Error("ItemNotFound");
+        warns.push("Không bật lại được Theo dõi thay đổi");
+      }, [1], warns);
+      await assert.rejects(u!(), /Không trả lại được ảnh 2.*Không bật lại được Theo dõi thay đổi/);
+    });
+
+    it("C2: lỗi giữa lượt ghi → trả lại mọi đối tượng đã chụp, báo cái đã trả và cái không trả được", async () => {
+      const back: string[] = [];
+      const olds = [{ name: "bảng 1" }, { name: "ảnh 2" }, { name: "bảng 3" }];
+      await assert.rejects(
+        applyOrRollback(async () => { throw new Error("GeneralException"); }, olds, async (x) => {
+          if (x.name === "ảnh 2") throw new Error("ItemNotFound");
+          back.push(x.name);
+        }),
+        (e: Error) => /lỗi giữa chừng \(GeneralException\)/.test(e.message) && /Đã trả lại bảng 1, bảng 3/.test(e.message) && /KHÔNG trả lại được ảnh 2/.test(e.message)
+      );
+      assert.deepStrictEqual(back, ["bảng 1", "bảng 3"]);
+      let restored = 0;
+      await applyOrRollback(async () => undefined, olds, async () => void restored++);
+      assert.strictEqual(restored, 0, "ghi được thì không trả lại gì");
+    });
+
+    it("C2: bật lại Theo dõi thay đổi lỗi — KHÔNG che lỗi gốc, không nuốt kết quả; báo qua warn", async () => {
+      const warns: string[] = [];
+      const after = async () => { throw new Error("AccessDenied"); };
+      await assert.rejects(runThenRestore(async () => { throw new Error("lỗi gốc"); }, after, (m) => warns.push(m)), /lỗi gốc/);
+      assert.strictEqual(await runThenRestore(async () => 7, after, (m) => warns.push(m)), 7);
+      assert.strictEqual(warns.length, 2);
+      assert.match(warns[0], /Không bật lại được Theo dõi thay đổi \(AccessDenied\)/);
+      let ran = 0;
+      assert.strictEqual(await runThenRestore(async () => "x", async () => void ran++, (m) => warns.push(m)), "x");
+      assert.strictEqual(ran, 1);
+    });
+
+    it("C3: bảng có ô không đọc được bề rộng — không đo đủ: không kết luận vừa, không tự thu, nêu trong ghi chú", () => {
+      assert.ok(rowsPartial([[100, NaN, 200]]) && rowsPartial([[100], [0]]));
+      assert.ok(!rowsPartial([[100, 200], [150]]) && !rowsPartial([]));
+      const p = tbl({ width: 400, partial: true });
+      assert.match(unmeasuredNote([p]), /Bảng 1: có ô không đọc được bề rộng \(không đo đủ\) — chưa kết luận/);
+      assert.strictEqual(unmeasuredNote([tbl({ width: 400 })]), "", "đo đủ thì không ghi chú");
+      assert.strictEqual(unmeasuredNote([tbl({ width: 400, partial: true, borderless: true })]), "", "bảng không viền không xét");
+      // phần đo được đã tràn: chắc chắn tràn (bề rộng ô dương) → vẫn cảnh báo bề rộng, nhưng không tự thu
+      const wide = tbl({ width: 700, partial: true });
+      assert.deepStrictEqual(objectWarnings([wide]).map((w) => w.what), ["table_width"]);
+      assert.strictEqual(unmeasuredNote([wide]), "");
+      assert.deepStrictEqual(fitPlan([wide]), []);
+      assert.deepStrictEqual(fitPlan([{ ...wide, rows: 12 }]).map((s) => [s.scale, s.header]), [[undefined, true]], "vẫn đặt lặp hàng tiêu đề");
+      assert.match(unmeasuredFixNote([1, 3]), /^Không thu bảng 1, 3: có ô không đọc được bề rộng \(không đo đủ\)/);
+      assert.strictEqual(unmeasuredFixNote([]), "");
+    });
+
+    it("C4: OOXML — chỉ đếm hàng tiêu đề liền nhau từ hàng 1; <w:tblHeader/> ở hàng giữa không tính", () => {
+      const H = "<w:tblHeader/>";
+      assert.strictEqual(tableHeaderXml(pkg(table(LOOK_ON, [row(), row(H), row()]))).repeat, 0);
+      assert.strictEqual(tableHeaderXml(pkg(table(LOOK_ON, [row(H), row(), row(H)]))).repeat, 1);
+      assert.strictEqual(tableHeaderXml(pkg(table(LOOK_ON, [row(H), row(H), row(), row(H)]))).repeat, 2);
+      assert.strictEqual(tableHeaderXml(pkg(table(LOOK_ON, [row(`<w:tblHeader w:val="0"/>`), row(H)]))).repeat, 0);
+      // hàng có thuộc tính khác trong trPr (trHeight) vẫn tách đúng hàng
+      assert.strictEqual(tableHeaderXml(pkg(table(LOOK_ON, [row(`<w:trHeight w:val="400"/>${H}`), row(`<w:trHeight w:val="400"/>`)]))).repeat, 1);
+    });
+
+    it("C5: cảnh báo bảng dài là khuyến nghị — nên lặp hàng tiêu đề nếu hàng đầu là tiêu đề", () => {
+      const w = objectWarnings([tbl({ rows: 25 })]);
+      assert.match(w[0].expected, /^nên lặp hàng tiêu đề .*nếu hàng đầu là tiêu đề/);
+    });
+  });
 });
 
+describe("word_set_page_format — bước con lỗi (ChatGPT rà nd30check mục 9)", () => {
+  const page = { note: "đã đặt lề 20/20/30/15 mm.", changed: true };
+  it("thu bảng, ảnh lỗi sau khi đã đổi thể thức trang: KHÔNG ok, nêu phần đã làm và phần lỗi, nhắc Hoàn tác", () => {
+    const r = setPageResult({ onlyFit: false, page, fit: null, fitError: "GeneralException" });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.partial, true);
+    assert.strictEqual(r.changed, true);
+    assert.match(r.message, /Thể thức trang: đã đặt lề.*Thu bảng, ảnh LỖI: GeneralException.*ĐÃ đổi — nút Hoàn tác/);
+    assert.match(r.brief, /đã đặt lại thể thức trang; thu bảng, ảnh LỖI/);
+    // chỉ fit_objects mà lỗi: không có phần đã làm
+    const only = setPageResult({ onlyFit: true, page: { note: "", changed: false }, fit: null, fitError: "x" });
+    assert.deepStrictEqual([only.ok, only.partial, only.changed], [false, undefined, false]);
+  });
+  it("không lỗi: ok như trước", () => {
+    const r = setPageResult({ onlyFit: false, page, fit: { note: "Thu vừa vùng trình bày: bảng 1.", changed: 1 } });
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.brief, "đã đặt lại thể thức trang; đã chỉnh 1 bảng/ảnh");
+    assert.match(r.message, /^Thể thức trang: .*Thu vừa vùng trình bày: bảng 1\. Thay đổi này không ghi thành sửa đổi/);
+    assert.strictEqual(setPageResult({ onlyFit: true, page: { note: "", changed: false }, fit: { note: "Không thu bảng, ảnh nào.", changed: 0 } }).brief, "không có bảng, ảnh cần chỉnh");
+  });
+});

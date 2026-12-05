@@ -12,10 +12,32 @@
  *  CHƯA kiểm trong Office: `table.width` / gridCol sau khi ghi `cell.columnWidth`; bảng lồng ở ô (0,0); tìm đoạn đã xóa theo định
  *  danh; outlineLevel; ảnh không khóa tỷ lệ — bài thăm dò kiem-thu/cdp-bai/tham-do-word-bang-anh-hoan-tac.js (Gemini rà 5/12/2026).
  *  Mã đã phòng cả hai phía: Hoàn tác từng đối tượng trong Word.run riêng (đoạn mất thì nêu tên, cái khác vẫn trả); đi lên bảng cấp 1. */
-import { FitStep, LONG_TABLE_ROWS, PageObj, ROW_SAMPLE, fitPlan, fitUndoPlan, okWidth, pictureRoom, restoreEach, rowsWidth, tableHeaderXml } from "../core/pageobjects";
+import {
+  FitStep,
+  LONG_TABLE_ROWS,
+  MIN_PIC_ROOM,
+  PageObj,
+  ROW_SAMPLE,
+  applyOrRollback,
+  fitPlan,
+  fitUndo,
+  fitUndoPlan,
+  fullScale,
+  inChunks,
+  oddIndent,
+  okWidth,
+  pictureRoom,
+  rowsPartial,
+  rowsWidth,
+  runThenRestore,
+  tableHeaderXml,
+  tooWide,
+  unmeasuredFixNote,
+  unmeasuredNote,
+} from "../core/pageobjects";
 import { ptToMm } from "../core/pageformat";
 
-type UndoStep = () => Promise<void>;
+type UndoStep = () => Promise<void | string>;
 type Supports = (v: string, set?: string) => boolean;
 
 const BORDERS = ["Top", "Bottom", "Left", "Right", "InsideHorizontal", "InsideVertical"] as const;
@@ -133,7 +155,9 @@ export async function readObjects(ctx: Word.RequestContext, supports: Supports, 
     const hx = xml && xmlOk ? tableHeaderXml(xml.value) : null;
     // Không đọc OOXML (bảng không phải ứng viên, hoặc lỗi) → -1: không báo thiếu hàng tiêu đề
     const head = hx ? { headerRows: hx.repeat, firstRowLook: hx.firstRowLook } : { headerRows: -1 };
-    objs.push({ kind: "table", n: k + 1, width: rowsWidth(widths), content: content(x.setup), rows: t.rowCount, ...head, borderless: borderless[k], ...(id && paraIndex?.has(id) ? { p: paraIndex.get(id) } : {}) });
+    // Ô không đọc được bề rộng → "không đo đủ": không kết luận vừa, không tự thu (ChatGPT rà 5/12/2026)
+    const partial = rowsPartial(widths);
+    objs.push({ kind: "table", n: k + 1, width: rowsWidth(widths), content: content(x.setup), rows: t.rowCount, ...head, borderless: borderless[k], ...(partial ? { partial } : {}), ...(id && paraIndex?.has(id) ? { p: paraIndex.get(id) } : {}) });
     refs.push({ id });
     cells.push(widths);
     cols.push(cellCols[k]);
@@ -151,12 +175,15 @@ export async function readObjects(ctx: Word.RequestContext, supports: Supports, 
     cells.push(null);
     cols.push(null);
   });
+  const unmeasured = unmeasuredNote(objs);
+  if (unmeasured) limits.push(unmeasured);
   const floating = shapes ? shapes.items.length : -1;
   return { objs, refs, tables, pictures, cellCols: cols, cells, floating, limits };
 }
 
-/** Theo dõi thay đổi tắt trong lúc chạy `fn` (định dạng bề rộng không phải nội dung để duyệt; Hoàn tác bằng số đo cũ) */
-async function untracked<T>(ctx: Word.RequestContext, fn: () => Promise<T>): Promise<T> {
+/** Theo dõi thay đổi tắt trong lúc chạy `fn` (định dạng bề rộng không phải nội dung để duyệt; Hoàn tác bằng số đo cũ). Bật lại
+ *  lỗi thì không che lỗi của `fn`, báo qua `warn` (ChatGPT rà 5/12/2026) */
+async function untracked<T>(ctx: Word.RequestContext, fn: () => Promise<T>, warn: (m: string) => void): Promise<T> {
   ctx.document.load("changeTrackingMode");
   await ctx.sync();
   const mode = ctx.document.changeTrackingMode;
@@ -164,14 +191,16 @@ async function untracked<T>(ctx: Word.RequestContext, fn: () => Promise<T>): Pro
     ctx.document.changeTrackingMode = "Off" as any;
     await ctx.sync();
   }
-  try {
-    return await fn();
-  } finally {
-    if (mode !== "Off") {
-      ctx.document.changeTrackingMode = mode;
-      await ctx.sync();
-    }
-  }
+  return runThenRestore(
+    fn,
+    async () => {
+      if (mode !== "Off") {
+        ctx.document.changeTrackingMode = mode;
+        await ctx.sync();
+      }
+    },
+    warn
+  );
 }
 
 /** Số đo cũ của một đối tượng để Hoàn tác */
@@ -219,12 +248,16 @@ async function restoreOne(c2: Word.RequestContext, x: Old): Promise<void> {
   if (x.cells) {
     t.rows.load("items");
     await c2.sync();
-    const cs = t.rows.items.map((row) => {
-      const c = row.cells;
-      c.load("items");
-      return c;
-    });
-    await c2.sync();
+    // Bảng rất dài: nạp ô theo lô ~600 hàng mỗi lần sync (như readObjects)
+    const cs = await inChunks(
+      t.rows.items,
+      (row) => {
+        const c = row.cells;
+        c.load("items");
+        return c;
+      },
+      () => c2.sync()
+    );
     cs.forEach((c, ri) =>
       c.items.forEach((cell, ci) => {
         const w = x.cells?.[ri]?.[ci];
@@ -251,67 +284,110 @@ export async function fitObjects(ctx: Word.RequestContext, supports: Supports, r
   }
   const r = await readObjects(ctx, supports, index);
   if (r.note) return { note: r.note, undo: null, changed: 0 };
-  const limitNote = r.limits.length ? ` ${r.limits.join(" ")}` : "";
   const inRange = (k: number) => !index || (r.objs[k].p !== undefined && (r.objs[k].p as number) >= lo && (r.objs[k].p as number) <= hi);
+  // Bảng tràn mà không đo đủ bề rộng ô (fitPlan không thu): nêu ra để xem tay
+  const mine = r.objs.filter((_o, k) => inRange(k));
+  const partialFix = new Set(mine.filter((o) => o.kind === "table" && o.partial && tooWide(o)).map((o) => o.n));
+  const limitNote = r.limits.length ? ` ${r.limits.join(" ")}` : "";
   const plan: FitStep[] = fitPlan(r.objs).filter((s) => r.refs[s.k].id && inRange(s.k));
-  if (!plan.length) return { note: `Không có bảng, ảnh nào rộng quá vùng trình bày hay bảng dài thiếu hàng tiêu đề.${limitNote}`, undo: null, changed: 0 };
-  // Bảng cần thu: đọc bề rộng ô của MỌI hàng (lúc kiểm chỉ đọc ROW_SAMPLE hàng đầu)
+  // Ảnh trong đoạn thụt lề bất thường: fitPlan không thu (chỗ còn < 1 inch) — nêu ra để người dùng xem tay
+  const odd = mine.filter((o) => oddIndent(o) && tooWide(o)).map((o) => o.n);
+  const oddNote = odd.length ? ` Không thu ảnh ${odd.join(", ")}: đoạn chứa ảnh thụt lề bất thường (chỗ còn dưới 1 inch), xem lại thụt lề đoạn.` : "";
+  // Bảng cần thu: bề rộng ô của MỌI hàng. Bảng ≤ ROW_SAMPLE hàng dùng lại ô đã đọc; dài hơn thì nạp theo lô ~600 hàng / lần sync
   const full = new Map<number, Word.TableCellCollection[]>();
-  const toScale = plan.filter((s) => s.scale !== undefined && r.objs[s.k].kind === "table");
-  for (const s of toScale) {
+  for (const s of plan.filter((x) => x.scale !== undefined && r.objs[x.k].kind === "table")) {
     const t = r.tables[r.objs[s.k].n - 1];
-    full.set(
-      s.k,
-      t.rows.items.map((row) => {
-        const c = row.cells;
-        c.load("items/columnWidth");
-        return c;
-      })
-    );
+    const cached = r.cellCols[s.k];
+    if (cached && t.rowCount <= ROW_SAMPLE && cached.length === t.rows.items.length) full.set(s.k, cached);
+    else {
+      const cs = await inChunks(
+        t.rows.items,
+        (row) => {
+          const c = row.cells;
+          c.load("items/columnWidth");
+          return c;
+        },
+        () => ctx.sync()
+      );
+      const ws = cs.map((c) => c.items.map((cell) => cell.columnWidth));
+      // Hàng phía dưới có ô không đọc được: không đo đủ → không thu bảng này
+      if (rowsPartial(ws)) {
+        s.scale = undefined;
+        partialFix.add(r.objs[s.k].n);
+        continue;
+      }
+      full.set(s.k, cs);
+      // Hàng phía dưới rộng hơn mẫu 50 hàng đầu: thu thêm cho vừa
+      s.scale = fullScale(s.scale as number, r.objs[s.k].content, rowsWidth(ws));
+    }
   }
-  if (toScale.length) await ctx.sync();
+  const partialNote = partialFix.size ? ` ${unmeasuredFixNote([...partialFix].sort((x, y) => x - y))}` : "";
+  const steps = plan.filter((s) => s.scale !== undefined || s.header);
+  if (!steps.length) return { note: `Không có bảng, ảnh nào thu được hay bảng dài thiếu hàng tiêu đề.${partialNote}${oddNote}${limitNote}`, undo: null, changed: 0 };
   const olds: Old[] = [];
   const done: string[] = [];
   /** Bảng mà Hoàn tác sẽ GIỮ lặp hàng tiêu đề (Office.js không tắt riêng được) */
   const keepHeader: number[] = [];
-  await untracked(ctx, async () => {
-    for (const s of plan) {
-      const o = r.objs[s.k];
-      const ref = r.refs[s.k];
-      if (o.kind === "picture") {
-        const pic = r.pictures[o.n - 1];
-        olds.push({ name: `ảnh ${o.n}`, id: ref.id as string, pic: ref.pic, w: pic.width, h: pic.height, lock: pic.lockAspectRatio === true });
-        const w = o.content;
-        if (!pic.lockAspectRatio) pic.height = pic.height * (w / pic.width);
-        pic.width = w;
-        done.push(`ảnh ${o.n}: ${ptToMm(o.width)} → ${ptToMm(w)} mm`);
-      } else {
-        const t = r.tables[o.n - 1];
-        const u = fitUndoPlan(s, o);
-        const cs = full.get(s.k);
-        const widths = cs ? cs.map((c) => c.items.map((cell) => cell.columnWidth)) : undefined;
-        olds.push({ name: `bảng ${o.n}`, id: ref.id as string, ...(u.cells && widths ? { cells: widths } : {}), headerOff: u.headerOff, table: true });
-        if (s.scale !== undefined && cs) {
-          cs.forEach((c) => c.items.forEach((cell) => okWidth(cell.columnWidth) && (cell.columnWidth = cell.columnWidth * (s.scale as number))));
-          done.push(`bảng ${o.n}: ${ptToMm(o.width)} → ${ptToMm(o.width * s.scale)} mm`);
-        }
-        if (s.header) {
-          // headerRowCount đọc ra theo kiểu dáng "hàng đầu" (thường 1): giữ số đó nếu lớn hơn, tối thiểu 1 hàng lặp
-          t.headerRowCount = Math.max(1, Number(t.headerRowCount) || 0);
-          done.push(`bảng ${o.n}: lặp hàng tiêu đề`);
-          if (!u.headerOff) keepHeader.push(o.n);
-        }
-      }
-    }
-    await ctx.sync();
-  });
-  // Hoàn tác từng đối tượng trong lượt riêng; đối tượng nào không trả được thì nêu tên, các đối tượng khác vẫn trả (N6)
-  const undo: UndoStep = async () => {
-    const failed = await restoreEach(olds, (x) => Word.run((c2) => untracked(c2, () => restoreOne(c2, x))));
-    if (failed.length) throw new Error(`Không trả lại được ${failed.join(", ")} (đoạn chứa đã bị xóa hoặc đổi); các bảng, ảnh khác đã trả lại.`);
-  };
+  const warns: string[] = [];
+  const restoreWith = (ws: string[]) => (x: Old) => Word.run((c2) => untracked(c2, () => restoreOne(c2, x), (m) => ws.push(m)));
+  try {
+    await untracked(
+      ctx,
+      () =>
+        // Lỗi giữa lượt ghi: trả lại mọi đối tượng đã chụp số đo cũ rồi báo cái nào đã / chưa trả (ChatGPT rà 5/12/2026)
+        applyOrRollback(
+          async () => {
+            for (const s of steps) {
+              const o = r.objs[s.k];
+              const ref = r.refs[s.k];
+              if (o.kind === "picture") {
+                const pic = r.pictures[o.n - 1];
+                if (!okWidth(pic.width) || !(o.content >= MIN_PIC_ROOM)) continue;
+                olds.push({ name: `ảnh ${o.n}`, id: ref.id as string, pic: ref.pic, w: pic.width, h: pic.height, lock: pic.lockAspectRatio === true });
+                const w = o.content;
+                if (!pic.lockAspectRatio && okWidth(pic.height)) pic.height = pic.height * (w / pic.width);
+                pic.width = w;
+                done.push(`ảnh ${o.n}: ${ptToMm(o.width)} → ${ptToMm(w)} mm`);
+              } else {
+                const t = r.tables[o.n - 1];
+                const u = fitUndoPlan(s, o);
+                const cs = full.get(s.k);
+                const widths = cs ? cs.map((c) => c.items.map((cell) => cell.columnWidth)) : undefined;
+                // Chỉ ghi lại khi Hoàn tác có việc: trả bề rộng ô, hoặc tắt lặp hàng tiêu đề (bật lặp mà giữ khi Hoàn tác thì không cần)
+                if ((u.cells && widths) || u.headerOff) olds.push({ name: `bảng ${o.n}`, id: ref.id as string, ...(u.cells && widths ? { cells: widths } : {}), headerOff: u.headerOff, table: true });
+                if (s.scale !== undefined && cs) {
+                  cs.forEach((c) => c.items.forEach((cell) => okWidth(cell.columnWidth) && (cell.columnWidth = cell.columnWidth * (s.scale as number))));
+                  done.push(`bảng ${o.n}: ${ptToMm(o.width)} → ${ptToMm(o.width * s.scale)} mm`);
+                }
+                if (s.header) {
+                  // headerRowCount đọc ra theo kiểu dáng "hàng đầu" (thường 1): giữ số đó nếu lớn hơn, tối thiểu 1 hàng lặp
+                  t.headerRowCount = Math.max(1, Number(t.headerRowCount) || 0);
+                  done.push(`bảng ${o.n}: lặp hàng tiêu đề`);
+                  if (!u.headerOff) keepHeader.push(o.n);
+                }
+              }
+            }
+            await ctx.sync();
+          },
+          olds,
+          restoreWith(warns)
+        ),
+      (m) => warns.push(m)
+    );
+  } catch (e) {
+    const more = [...new Set(warns)].join(" ");
+    throw new Error(`${(e as Error)?.message || e}${more ? ` ${more}` : ""}`);
+  }
+  // Hoàn tác từng đối tượng trong lượt riêng; lỗi thì nêu tên (N6); xong thì nhắn phần giữ lặp hàng tiêu đề (ChatGPT rà)
+  const undoWarns: string[] = [];
+  const undo: UndoStep | null = fitUndo(olds, restoreWith(undoWarns), keepHeader, undoWarns);
   const keepNote = keepHeader.length
     ? ` Hoàn tác trả lại bề rộng nhưng giữ lặp hàng tiêu đề của bảng ${keepHeader.join(", ")}: Office.js không tắt riêng được (tắt sẽ xóa luôn tô màu hàng tiêu đề); muốn bỏ thì vào Bố trí bảng > Lặp lại Hàng Tiêu đề.`
     : "";
-  return { note: `Thu vừa vùng trình bày: ${done.join("; ")}.${keepNote}${limitNote}`, undo, changed: plan.length };
+  const warnNote = warns.length ? ` ${[...new Set(warns)].join(" ")}` : "";
+  return {
+    note: `${done.length ? `Thu vừa vùng trình bày: ${done.join("; ")}.` : "Không thu bảng, ảnh nào."}${keepNote}${partialNote}${oddNote}${warnNote}${limitNote}`,
+    undo,
+    changed: done.length,
+  };
 }

@@ -1799,7 +1799,12 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
         const t1 = await readT();
         expect(fit.changed === true && t1.header === 1, `fit_objects: ${JSON.stringify(fit).slice(0, 200)}; hàng tiêu đề ${t1.header}`);
         if (wide) expect(t1.width <= t1.content + 2, `fit_objects ghi bề rộng ô nhưng bảng vẫn rộng ${Math.round(t1.width)} pt > ${Math.round(t1.content)} pt`);
-        for (const u of log.slice(mark2).reverse()) await u.undo();
+        // Hoàn tác trả lời nhắn (ChatGPT rà 5/12/2026): bước có giữ lặp hàng tiêu đề thì lời nhắn nói rõ
+        const undoNotes: string[] = [];
+        for (const u of log.slice(mark2).reverse()) {
+          const m = await u.undo();
+          if (typeof m === "string" && m) undoNotes.push(m);
+        }
         log.length = mark2;
         const t2 = await readT();
         expect(Math.abs(t2.width - t0.width) < 1, `Hoàn tác fit_objects: bề rộng ${Math.round(t2.width)} pt (trước ${Math.round(t0.width)} pt)`);
@@ -1807,6 +1812,7 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
         // kiểu dáng tắt thì Hoàn tác tắt lặp, đúng y cũ
         const kept = t0.look !== false;
         if (kept) expect(t2.header === t1.header && t2.look === t0.look && /giữ lặp hàng tiêu đề/.test(String(fit.message)), `Hoàn tác fit_objects (kiểu dáng hàng đầu bật): lặp ${t2.header} (sau sửa ${t1.header}), kiểu dáng ${t2.look}; lời báo: ${String(fit.message).slice(0, 200)}`);
+        if (kept && wide) expect(undoNotes.some((m) => /hàng tiêu đề lặp của bảng \d+ vẫn giữ/.test(m)), `Hoàn tác fit_objects không nhắn phần giữ lặp hàng tiêu đề: ${JSON.stringify(undoNotes).slice(0, 200)}`);
         else expect(t2.header === 0, `Hoàn tác fit_objects (kiểu dáng hàng đầu tắt): còn ${t2.header} hàng lặp tiêu đề`);
         tableMsg = `; bảng 12 hàng: báo thiếu hàng tiêu đề${wide ? `, tràn lề ${Math.round(t0.width)} > ${Math.round(t0.content)} pt → thu còn ${Math.round(t1.width)} pt` : " (ghi columnWidth không làm bảng rộng ra — không thử được thu nhỏ)"}, hoàn tác trả bề rộng${kept ? ", giữ lặp hàng tiêu đề (có báo)" : " và hàng tiêu đề"}`;
       }
@@ -1824,6 +1830,143 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
           if (p) p.parentTable.delete();
           await ctx.sync();
         }).catch(() => undefined);
+      await removeTemp([tag]);
+    }
+  });
+
+  // 5/12/2026 (kiểm định văn phòng nhóm 2, chỉ báo): tiêu đề nhảy cấp (soát nhất quán, phép numbering); mục lục lệch tiêu đề (phép
+  // reference, trường TOC); thiếu số trang (kiểm thể thức). Mục lục và số trang cần WordApi 1.5 (chèn trường để thử).
+  await step("5/12/2026 · Cấu trúc văn bản: tiêu đề nhảy cấp, mục lục lệch tiêu đề, thiếu số trang (chỉ báo)", async () => {
+    const tag = `${code}-CT`;
+    const H1 = `${tag} Tiêu đề cấp một thử`;
+    const H3 = `${tag} Tiêu đề cấp ba thử`;
+    const MARK = `${tag} mốc mục lục`;
+    /** Mọi điểm của soát nhất quán (đi hết các trang next_start) */
+    const allIssues = async (args: any) => {
+      const out: any[] = [];
+      let start = 0;
+      for (let k = 0; k < 20; k++) {
+        const r = await run("word_check_consistency", { ...args, start });
+        out.push(...(r.issues || []));
+        if (r.next_start === undefined) break;
+        start = r.next_start;
+      }
+      return out;
+    };
+    const pageWarn = (pf: any) => (pf.warnings || []).find((w: any) => w.element === "Số trang" && /chưa có số trang/.test(w.actual));
+    await addTemp([MARK, H1, H3]);
+    let tocMade = false;
+    let pageMade = false;
+    const msgs: string[] = [];
+    try {
+      await untracked(async (ctx) => {
+        const ps = ctx.document.body.paragraphs;
+        ps.load("items/text");
+        await ctx.sync();
+        (ps.items.find((p) => p.text === H1) as Word.Paragraph).styleBuiltIn = "Heading1" as any;
+        (ps.items.find((p) => p.text === H3) as Word.Paragraph).styleBuiltIn = "Heading3" as any;
+        await ctx.sync();
+      });
+      const i3 = await need(H3);
+      const num = await allIssues({ checks: ["numbering"] });
+      const jump = num.find((x) => x.i === i3 && /nhảy cấp/.test(x.message));
+      expect(!!jump && /cấp 3 ngay sau tiêu đề cấp 1/.test(jump.message), `Tiêu đề cấp 1 → cấp 3 mà không báo nhảy cấp: ${JSON.stringify(num.filter((x) => x.i === i3)).slice(0, 300)}`);
+      msgs.push("báo Heading 1 → Heading 3");
+
+      if (!sup("1.5")) msgs.push("bỏ phần mục lục, số trang (cần WordApi 1.5)");
+      else {
+        // Mục lục chèn ngay trước tiêu đề thử (Word dựng mục từ mọi tiêu đề lúc chèn); rồi đổi chữ tiêu đề cấp ba → lệch
+        await untracked(async (ctx) => {
+          const ps = ctx.document.body.paragraphs;
+          ps.load("items/text");
+          await ctx.sync();
+          const p = ps.items.find((x) => x.text === MARK) as Word.Paragraph;
+          const f = p.insertParagraph("", "After").getRange("Start").insertField("Start" as any, "TOC" as any, '\\o "1-3" \\h \\z \\u');
+          await ctx.sync();
+          tocMade = true;
+          f.updateResult();
+          await ctx.sync();
+        });
+        const i3b = await need(H3);
+        const pre = (await allIssues({ checks: ["reference"] })).filter((x) => /mục lục/i.test(x.message) && (x.i === i3b || (x.also || []).includes(i3b)));
+        expect(!pre.length, `Mục lục vừa dựng mà vẫn báo tiêu đề thử lệch: ${JSON.stringify(pre).slice(0, 300)}`);
+        await untracked(async (ctx) => {
+          const ps = ctx.document.body.paragraphs;
+          ps.load("items/text");
+          await ctx.sync();
+          (ps.items.find((x) => x.text === H3) as Word.Paragraph).insertText(" đã đổi", "End");
+          await ctx.sync();
+        });
+        const i3c = await need(`${H3} đã đổi`);
+        const ref = (await allIssues({ checks: ["reference"] })).filter((x) => /mục lục/i.test(x.message));
+        expect(
+          ref.some((x) => /chưa có trong mục lục/.test(x.message) && (x.i === i3c || (x.also || []).includes(i3c))) && ref.some((x) => /không khớp tiêu đề/.test(x.message)) && ref.every((x) => /Update Table/.test(x.message)),
+          `Đổi chữ tiêu đề sau khi lập mục lục mà không báo lệch: ${JSON.stringify(ref).slice(0, 400)}`
+        );
+        msgs.push("mục lục: khớp thì không báo, đổi chữ tiêu đề thì báo cả mục thừa lẫn tiêu đề thiếu");
+
+        // Số trang: đặt một trường PAGE ở đầu trang phần 1 → không còn cảnh báo thiếu số trang; gỡ ra → trở lại như trước
+        const pf1 = await run("word_check_page_format", {});
+        await untracked(async (ctx) => {
+          const ss = ctx.document.sections;
+          ss.load("items");
+          await ctx.sync();
+          ss.items[0].getHeader("Primary" as any).getRange("End").insertField("End" as any, "Page" as any);
+          await ctx.sync();
+          pageMade = true;
+        });
+        const pf2 = await run("word_check_page_format", {});
+        expect(!pageWarn(pf2), `Đã có trường PAGE ở đầu trang mà vẫn báo thiếu số trang: ${JSON.stringify(pageWarn(pf2))}`);
+        await untracked(async (ctx) => {
+          const ss = ctx.document.sections;
+          ss.load("items");
+          await ctx.sync();
+          const fs = ss.items[0].getHeader("Primary" as any).fields;
+          fs.load("items/code");
+          await ctx.sync();
+          fs.items.filter((f) => /^\s*PAGE\b/i.test(f.code)).slice(-1).forEach((f) => f.delete());
+          await ctx.sync();
+          pageMade = false;
+        });
+        const pf3 = await run("word_check_page_format", {});
+        expect(!!pageWarn(pf3) === !!pageWarn(pf1), `Gỡ trường PAGE thử mà cảnh báo số trang không như lúc đầu (${!!pageWarn(pf1)} → ${!!pageWarn(pf3)})`);
+        msgs.push(`số trang: ${pageWarn(pf1) ? "văn bản thử chưa có → báo; thêm trường PAGE thì hết" : "văn bản thử đã có số trang hoặc ngắn → không báo; thêm trường PAGE vẫn không báo"}`);
+      }
+      return msgs.join("; ");
+    } finally {
+      await untracked(async (ctx) => {
+        if (tocMade) {
+          // Mục lục thử nằm giữa đoạn mốc và tiêu đề cấp một thử: xóa trường rồi xóa các đoạn còn lại ở giữa
+          const ps = ctx.document.body.paragraphs;
+          ps.load("items/text");
+          await ctx.sync();
+          let m = ps.items.findIndex((p) => p.text === MARK);
+          let h = ps.items.findIndex((p) => p.text === H1);
+          if (m >= 0 && h > m + 1) {
+            const fs = ps.items[m + 1].getRange("Start").expandTo(ps.items[h - 1].getRange("End")).fields;
+            fs.load("items/code");
+            await ctx.sync();
+            fs.items.forEach((f) => f.delete());
+            await ctx.sync();
+            ps.load("items/text");
+            await ctx.sync();
+            m = ps.items.findIndex((p) => p.text === MARK);
+            h = ps.items.findIndex((p) => p.text === H1);
+            for (let k = h - 1; k > m && m >= 0; k--) ps.items[k].delete();
+            await ctx.sync();
+          }
+        }
+        if (pageMade) {
+          const ss = ctx.document.sections;
+          ss.load("items");
+          await ctx.sync();
+          const fs = ss.items[0].getHeader("Primary" as any).fields;
+          fs.load("items/code");
+          await ctx.sync();
+          fs.items.filter((f) => /^\s*PAGE\b/i.test(f.code)).slice(-1).forEach((f) => f.delete());
+          await ctx.sync();
+        }
+      }).catch(() => undefined);
       await removeTemp([tag]);
     }
   });

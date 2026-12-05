@@ -95,7 +95,7 @@ Mọi điều dưới đây đã thăm dò trong Office hoặc đã trả giá; 
   - Quốc hiệu ngắt bằng Shift+Enter được nhận ra; chữ thường chỉ báo một lần và không báo khi allCaps; tên loại gộp trích yếu bằng Shift+Enter chỉ xét in hoa dòng đầu.
   - Căn cứ chỉ là khối liền ngay trước "QUYẾT ĐỊNH:" / "Điều 1.".
   - Có phụ lục (dòng in hoa "PHỤ LỤC" sau Nơi nhận hoặc khối ký): khối ký, Nơi nhận tìm trước phụ lục; phụ lục không xét như nội dung.
-  - Dấu cách không ngắt: "Chương I - Quy định chung" vẫn nối; chỉ chặn dải "Chương I - III", "điểm a - c". Biểu thức dựng sẵn khi nạp mô-đun: 200.000 ký tự dưới 500 ms (trước ~670 ms). Đầu vào phải là NFC (vị trí trả về theo chuỗi gốc); chữ tổ hợp thì bỏ sót, không sửa sai; phần đếm tự đổi NFC.
+  - Dấu cách không ngắt: "Chương I - Quy định chung" vẫn nối; chỉ chặn dải "Chương I - III", "điểm a - c". Biểu thức dựng sẵn khi nạp mô-đun: 200.000 ký tự dưới 500 ms (trước ~670 ms). Đầu vào phải là NFC (vị trí trả về theo chuỗi gốc); chữ tổ hợp thì bỏ sót, không sửa sai; phần đếm KHÔNG đổi NFC (khớp phần sửa) và kèm lời nhắc chạy `normalize` trước (Gemini vòng 2).
   - Ví dụ xem trước của `nonbreak` đánh dấu U+00A0 bằng "␣" (`mark`).
   - Kiểm thử `nonbreak.test.ts` chặn U+00A0 / U+202F / U+2007 thật trong mã nguồn; các tệp cũ có sẵn được miễn theo danh sách.
   - Bảng, ảnh:
@@ -107,3 +107,42 @@ Mọi điều dưới đây đã thăm dò trong Office hoặc đã trả giá; 
     - bước chỉ thu bề rộng không đụng hàng tiêu đề.
 
 - Đo 5/12/2026 (`kiem-thu/cdp-bai/tham-do-word-bang-anh-hoan-tac.js`, WordApi 1.9, WordApiDesktop 1.4): ghi `cell.columnWidth` thì `table.width`, `gridCol`, `tcW` theo luôn (thu 0,5 lần: 467,5 → 233,7 pt; `tblW` vẫn "auto") — không cần ghi `table.width`. Đoạn đầu của bảng có bảng lồng ở ô (0,0) nằm trong bảng lồng (`tableNestingLevel` 2); đi ngược `parentTableOrNullObject` lên được bảng cấp 1. Không có `getParagraphByUniqueLocalIdOrNullObject`; tìm đoạn đã xóa theo định danh ném `ItemNotFound` → Hoàn tác từng đối tượng trong `Word.run` riêng. `paragraph.outlineLevel` trả SỐ (tiêu đề 1 = 1, đoạn thường = 10), không phải chuỗi enum.
+
+## Nhóm 2 kiểm định văn phòng và rà vòng 2 (5/12/2026, lõi `docstructure.ts`, `nd30check.ts`, `pageobjects.ts`, `vn/nonbreak.ts`)
+
+- **Chỉ báo, không tự sửa, ưu tiên không báo nhầm**:
+  - Tiêu đề nhảy cấp (Heading N → N+2) vào phép `numbering`.
+  - Mục lục lệch tiêu đề (so CHỮ từng mục, bỏ số trang sau tab; không so số trang) vào phép `reference`, gợi ý "cập nhật mục lục (References → Update Table)".
+  - Thiếu số trang (không có trường PAGE / NUMPAGES ở đầu, chân trang; nhiều trang theo số trang Word hoặc > 40 đoạn) vào cảnh báo của `word_check_page_format`.
+  - Văn bản NĐ30 trích quy định Phụ lục I mục II.7 (toàn văn dòng 611, 795).
+  - Không thêm loại enum mới cho công cụ; mô tả công cụ không đổi.
+- **NĐ30**:
+  - Ký hiệu hợp đồng, phụ lục, biên bản bàn giao / nghiệm thu / thanh lý, ủy quyền trong dòng Số không phải dấu hiệu tự chạy (HĐND, HĐQT, HĐTV vẫn là).
+  - Tên hợp đồng, thỏa thuận chỉ xét trong vùng tên (trước Kính gửi / Căn cứ / Điều 1), kể cả đoạn allCaps.
+  - Danh sách loại = Điều 7 (dòng 123, `ND30_DIEU7`); công văn, hợp đồng, bản ghi nhớ, bản thỏa thuận, giấy ủy quyền không là dấu hiệu tự chạy, có lý do trong `ND30_NOT_AUTO`.
+  - Tên cơ quan chỉ lấy ở ô trái CÙNG HÀNG với ô Quốc hiệu (lớp Office đọc `rowIndex`, `cellIndex`); ngoài bảng, hộp chữ, không rõ ô thì bỏ phép kiểm này.
+  - Cách đoạn so với đoạn có chữ kế tiếp; đoạn trống xen giữa, đoạn sau trong bảng, danh sách hay khối ký thì không xét. Thụt lề không đọc được thì bỏ, không coi là 0.
+  - Quốc hiệu chung đoạn với thành phần khác: ghi chú "không kiểm được định dạng".
+  - "Từ Sơn, ngày …" là địa danh.
+- **Dấu cách không ngắt**:
+  - Dải nhiều khoảng trắng giữa số – đơn vị, nhãn – số thay bằng MỘT U+00A0, đếm cùng cách.
+  - "Điều 5a", "khoản 2a", "điểm 3b" được nối.
+  - Thêm cm², mm², ml, °C, km/h. KHÔNG thêm "l" trơn.
+- **fit_objects**:
+  - Ảnh có chỗ < 72 pt (thụt lề bất thường) hoặc bề rộng không đọc được thì không thu, có ghi chú.
+  - Bảng có ô không đọc được bề rộng là "không đo đủ": không kết luận vừa, không thu, có ghi chú.
+  - Bảng dài nạp ô theo lô 600 hàng; hệ số thu tính lại theo mọi hàng (chỉ thu thêm).
+  - Lượt ghi lỗi giữa chừng thì trả lại mọi đối tượng đã chụp, báo cái đã trả và cái không.
+  - Bật lại Theo dõi thay đổi lỗi không che lỗi gốc, có báo.
+  - Hàng tiêu đề lặp chỉ đếm các hàng liền nhau từ hàng 1.
+  - Cảnh báo bảng dài là khuyến nghị.
+  - `word_set_page_format`: thu bảng, ảnh lỗi sau khi đã đổi thể thức trang thì trả `ok: false, partial: true` kèm phần đã làm.
+- **Hoàn tác có lời nhắn**:
+  - `UndoEntry.undo` / `UndoStep` được trả chuỗi; khung hiện chuỗi đó cùng "Đã hoàn tác N thao tác".
+  - fit_objects dùng chỗ này để nói "hàng tiêu đề lặp vẫn giữ vì Office.js không tắt riêng được".
+  - Không có gì để trả thì không tạo bước Hoàn tác.
+- **Mã phát hiện** (`findingcodes.ts`, `docs/quy-tac/ma-phat-hien.md`):
+  - Soát nhất quán: WN01–WN13. Luật con `rule` (heading_jump, toc_orphan, toc_missing) có mã riêng.
+  - Cảnh báo thể thức trang: WT01–WT26 (số trang, bảng / ảnh, từng thành phần NĐ30 theo `ND30_ELEMENTS`).
+  - Mã không đổi, không dùng lại.
+- **Chặn bằng máy**: `nonbreak.test.ts` trượt khi mã nguồn hay kiểm thử chứa ký tự điều khiển thật (lỗi lặp lại: "\b" trong chuỗi thành ký tự 0x08).
