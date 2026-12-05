@@ -66,3 +66,8 @@ Bản chọn phương án Q1–Q12, gói gửi kiểm toán và câu trả lời
 - **Kiểm sau sửa:**
   - `npm test`: 1.709 đạt; tsc 0 lỗi; lint 0 lỗi.
   - Tự kiểm tra bản cục bộ: Word 48/48, Excel 53/53, PowerPoint 30/30.
+- **Vòng 2:** gửi bằng chứng trên cho ChatGPT trong cùng chat. Kết luận: "Phát hành được", 0 Nặng. Để đợt sau: Chạy thật luồng sửa (Track Changes, hỏi trước khi ghi, Hoàn tác) và thử thêm model, nhà cung cấp khác.
+- **Phát hành:**
+  - `main@1137012` → `gh-pages@a5625d5`; CI xanh trên đúng commit đó.
+  - Pages phục vụ `taskpane.cebbf018.js`, trùng với bản build cục bộ.
+  - Tự kiểm tra trên bản đã phát hành (`--ban-khac`, vì gói `react` của CI khác mã băm bản cục bộ; số phiên bản v4.23 tự kiểm trong bài): Word 48/48, Excel 53/53, PowerPoint 30/30.

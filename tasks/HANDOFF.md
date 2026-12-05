@@ -7,8 +7,8 @@ Cập nhật 6/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa t
 
 ## 1. Trạng thái
 
-- **4.23.0** (6/12/2026, nhánh `dot-kiem-dinh-van-phong`): 12 phép kiểm tài liệu văn phòng (nhóm 1 + nhóm 2) và sửa theo kiểm toán nhóm 2 (Gemini + ChatGPT web) — `tasks/viec-le/kiem-dinh-van-phong/kiem-dinh-van-phong.md`. Kiểm thử máy 1.709; Tự kiểm tra bản cục bộ Word 48/48, Excel 53/53, PowerPoint 30/30; Chạy thật soát chỉ báo ở cả ba ứng dụng (model trả đúng mã, không sửa tài liệu). Phản biện phát hành: Gemini "phát hành được"; ChatGPT chặn 2 điểm Nặng, đã sửa và kiểm bù. Trạng thái phát hành: xem mục 5 bước 0.
-- **v4.22.0** (5/12/2026, `main@b02887e` → `gh-pages@40029ce`): tiện ích chữ PowerPoint; thẻ key Gemini hiện sẵn ở Trả phí. Các bản trước: `tasks/luu/HANDOFF-den-2026-12-05.md`, `tasks/luu/HANDOFF-den-2026-12-02.md`.
+- **v4.23.0** (6/12/2026, `main@1137012` → `gh-pages@a5625d5`, CI xanh): 12 phép kiểm tài liệu văn phòng (nhóm 1 + nhóm 2) và sửa theo kiểm toán nhóm 2 (Gemini + ChatGPT web) — `tasks/viec-le/kiem-dinh-van-phong/kiem-dinh-van-phong.md`. Kiểm thử máy 1.709; Tự kiểm tra bản cục bộ Word 48/48, Excel 53/53, PowerPoint 30/30; Chạy thật soát chỉ báo ở cả ba ứng dụng (model trả đúng mã, không sửa tài liệu). Phản biện phát hành: Gemini "phát hành được"; ChatGPT chặn 2 điểm Nặng, đã sửa và kiểm bù. Tự kiểm tra trên bản đã phát hành: Word 48/48, Excel 53/53, PowerPoint 30/30.
+- Các bản trước: `tasks/luu/HANDOFF-den-2026-12-05.md`, `tasks/luu/HANDOFF-den-2026-12-02.md`.
 
 ## 2. Phiên bản gần đây
 
@@ -81,7 +81,7 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 
 ## 5. Bước tiếp theo
 
-0. **4.23.0**: phát hành theo lời anh 6/12/2026 ("kiểm toán AI antigravity và GPT rồi chọn phương án tốt nhất không cần hỏi lại tôi"), sau khi Gemini và ChatGPT phản biện quyết định phát hành; kết quả ghi ở tệp đợt. Còn để lại của đợt: nhóm mã XP cho phép soát bản in Excel; ô giữ chỗ chứa ảnh / bảng che chữ; Chạy thật luồng sửa (mới đo luồng soát chỉ báo, một model).
+0. **4.23.0 đã phát hành** (6/12/2026) theo lời anh ("kiểm toán AI antigravity và GPT rồi chọn phương án tốt nhất không cần hỏi lại tôi"): Gemini "phát hành được"; ChatGPT vòng 1 chặn 2 điểm Nặng, kiểm bù xong thì vòng 2 "phát hành được". Còn để lại của đợt: nhóm mã XP cho phép soát bản in Excel; ô giữ chỗ chứa ảnh / bảng che chữ; Chạy thật luồng sửa (mới đo luồng soát chỉ báo, một model).
 1. Từ 27/11 anh giao tự triển khai và tự quyết phát hành; chỉ hỏi khi đổi kiến trúc, đụng tiền, mật khẩu, lộ thông tin.
 2. Việc cũ còn mở (chi tiết ở bản lưu 5/12, mục 5): AI tự viết dòng bằng chữ thay vì gọi `word_text_tools`; model miễn phí tự đổi hoa thường "Xóm/Xã", thêm đầu trang thừa; nguyên tắc Excel cho model không hơn nền (nhánh cục bộ `claude/tien-ich-khong-ai`, `claude/do-nguyen-tac-phan-bien`, không phát hành).
 3. **Buổi kiểm bù** khi anh đã nạp tiền hoặc có key: chạy hết nhóm "chưa kiểm được" ở mục 4.
