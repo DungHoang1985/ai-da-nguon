@@ -1,7 +1,8 @@
 /** ppt_check_deck, nhóm 2 (5/12/2026, quyết định Q9: chỉ cảnh báo, không chặn): slide quá nhiều chữ, chuỗi slide dày chữ liền nhau,
  *  chữ bị hình khác che. Quy tắc ở docs/quy-tac/powerpoint.md. Mỗi phép kiểm có ca cố ý sai (phải không báo / phải báo). */
 import * as assert from "assert";
-import { DeckFill, DeckShape, DeckSlide, DENSE_RUN_EACH, DENSE_SLIDE, checkDeck, countSyllables, opaqueCover, slideSyllables } from "../../src/core/deckcheck";
+import { DeckFill, DeckShape, DeckSlide, DENSE_RUN_EACH, DENSE_SLIDE, checkDeck, countSyllables, deckIssuesOut, opaqueCover, slideSyllables, unionArea } from "../../src/core/deckcheck";
+import { DECK_CODES } from "../../src/core/findingcodes";
 
 const O = { slideW: 960, slideH: 540, themeFonts: ["Calibri"] };
 const NOFILL: DeckFill = { type: "NoFill", color: "", transparency: 1 };
@@ -125,6 +126,36 @@ describe("PowerPoint · kiểm bài nhóm 2: chữ dày, chuỗi dày, chữ b�
       // a bị c che, b bị c che: 2 covered_text; a–b là chữ đè chữ: 1 overlap
       assert.strictEqual(r.filter((i) => i.kind === "covered_text").length, 2);
       assert.strictEqual(r.filter((i) => i.kind === "overlap").length, 1);
+    });
+    // Kiểm toán nhóm 2 (ChatGPT B1, 6/12/2026): tỷ lệ che theo DIỆN TÍCH HỢP của mọi hình che
+    it("hai hình mỗi hình che 15%, không chồng nhau → tổng 30% → báo, nêu cả hai hình và tổng", () => {
+      // Vùng chữ ước lượng của text(): chiều ngang 300 → mỗi hình rộng 45 (15%) phủ hết chiều cao
+      const a: DeckShape = { name: "Che A", type: "GeometricShape", z: 2, fill: solid("#4472C4"), box: [100, 190, 45, 60] };
+      const b: DeckShape = { name: "Che B", type: "GeometricShape", z: 3, fill: solid("#4472C4"), box: [355, 190, 45, 60] };
+      const r = kinds([slide(1, [text(), a, b])], "covered_text");
+      assert.strictEqual(r.length, 1);
+      assert.match(r[0].message, /“Che A”.*“Che B”|“Che B”.*“Che A”/);
+      assert.match(r[0].message, /tổng cộng \d+% vùng chữ bị che/);
+    });
+    it("ca cố ý sai: hai hình 20% CHỒNG LÊN NHAU (cùng chỗ) → hợp vẫn 20% → không báo (không đếm trùng)", () => {
+      const a: DeckShape = { name: "Che A", type: "GeometricShape", z: 2, fill: solid("#4472C4"), box: [340, 190, 60, 60] };
+      const b: DeckShape = { name: "Che B", type: "GeometricShape", z: 3, fill: solid("#4472C4"), box: [340, 190, 60, 60] };
+      assert.deepStrictEqual(kinds([slide(1, [text(), a, b])], "covered_text"), []);
+    });
+    it("unionArea: hợp hình chữ nhật, phần chồng không đếm trùng, hình rỗng bỏ qua", () => {
+      assert.strictEqual(unionArea([]), 0);
+      assert.strictEqual(unionArea([[0, 0, 10, 10]]), 100);
+      assert.strictEqual(unionArea([[0, 0, 10, 10], [5, 5, 15, 15]]), 175);
+      assert.strictEqual(unionArea([[0, 0, 10, 10], [0, 0, 10, 10]]), 100);
+      assert.strictEqual(unionArea([[0, 0, 10, 10], [20, 0, 10, 10]]), 100); // hình rỗng (phải < trái)
+    });
+    it("kết quả gửi model (deckIssuesOut) giữ mã PPxx ở mọi điểm; chữ bị che là PP12 mức cảnh báo (vùng chữ là ước lượng)", () => {
+      const rep = checkDeck([slide(1, [text(), { name: "Che", type: "Image", z: 2, box: [100, 190, 300, 60] }]), withSyllables(2, DENSE_SLIDE + 5)], O);
+      const out = deckIssuesOut(rep.issues);
+      assert.ok(out.length >= 2);
+      for (const i of out) assert.match(i.code, /^PP\d\d$/, i.kind);
+      assert.strictEqual(out.find((i) => i.kind === "covered_text")?.code, "PP12");
+      assert.strictEqual(DECK_CODES.covered_text.level, "cảnh báo");
     });
     it("opaqueCover: ảnh / bảng / biểu đồ luôn che; tô Solid độ trong dưới 0,5; không đọc được nền tô thì không", () => {
       assert.strictEqual(opaqueCover({ name: "a", type: "Image", box: [0, 0, 1, 1] }), true);

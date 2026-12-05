@@ -206,6 +206,27 @@ export const keepHeaderNote = (tables: number[]): string =>
     ? `Hoàn tác trả bề rộng; hàng tiêu đề lặp của bảng ${tables.join(", ")} vẫn giữ vì Office.js không tắt riêng được (muốn bỏ: Bố trí bảng > Lặp lại Hàng Tiêu đề).`
     : "";
 
+/** Số đối tượng fit_objects đã chỉnh: một bảng vừa thu bề rộng vừa bật lặp hàng tiêu đề là MỘT đối tượng (kiểm toán nhóm 2,
+ *  6/12/2026, Gemini/ChatGPT: trước đây đếm theo số dòng mô tả nên đếm trùng) */
+export const fitChangedCount = (done: readonly { name: string }[]): number => new Set(done.map((d) => d.name)).size;
+
+/** Bề rộng bảng TRƯỚC khi thu để báo (kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT): đã đọc đủ mọi hàng thì lấy hàng rộng nhất của cả
+ *  bảng (`rowsWidth`), không thì bề rộng đo trên mẫu ROW_SAMPLE hàng đầu */
+export const tableWidthBefore = (sample: number, full?: number[][]): number => {
+  const w = full ? rowsWidth(full) : 0;
+  return okWidth(w) ? w : sample;
+};
+
+/** Lời lỗi khi thu bảng, ảnh hỏng giữa lượt (kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT): ngoài cảnh báo phụ, nhắc bảng đã bật lặp
+ *  hàng tiêu đề mà Hoàn tác GIỮ (Office.js không tắt riêng được) — phần trả lại khi lỗi không đụng tới nên có thể vẫn bật */
+export function fitErrorMessage(err: unknown, warns: readonly string[], keepHeader: readonly number[]): string {
+  const more = [...new Set(warns)].join(" ");
+  const keep = keepHeader.length
+    ? ` Bảng ${keepHeader.join(", ")}: đã bật lặp hàng tiêu đề, có thể không được trả lại (Office.js không tắt riêng được) — muốn bỏ: Bố trí bảng > Lặp lại Hàng Tiêu đề.`
+    : "";
+  return `${(err as Error)?.message || err}${more ? ` ${more}` : ""}${keep}`;
+}
+
 /** Bước Hoàn tác của fit_objects. Không có gì để trả (chỉ bật lặp hàng tiêu đề mà giữ) thì null (Gemini rà vòng 2). Có thì trả từng
  *  đối tượng độc lập, lỗi thì nêu tên; thành công thì trả lời nhắn (giữ hàng tiêu đề; cảnh báo phụ như không bật lại được Theo dõi
  *  thay đổi) để khung hiện cùng "Đã hoàn tác" (ChatGPT rà 5/12/2026). `warns` do `restore` điền thêm trong lúc chạy. */

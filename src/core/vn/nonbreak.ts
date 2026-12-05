@@ -69,9 +69,9 @@ const runAt = (t: string, k: number) => {
   while (j < t.length && isJoinSpace(t[j])) j++;
   return j - k;
 };
-/** Hậu tố một chữ thường sau số của nhãn: "Điều 5a", "khoản 2a", "điểm 3b" (sau đó không dính chữ, số, gạch chéo — mã "15/2023/NĐ-CP"
- *  vẫn bị loại ở plainNumber) */
-const SUFFIX_RE = /^[a-zđ](?![\p{L}\p{N}\p{M}_/\\])/u;
+/** Hậu tố một chữ sau số của nhãn: "Điều 5a", "khoản 2a", "điểm 3b"; cả chữ in hoa "Điều 5A", "Phụ lục 1A" (kiểm toán nhóm 2,
+ *  6/12/2026, Gemini/ChatGPT). Sau đó không dính chữ, số, gạch chéo — mã "15/2023/NĐ-CP" vẫn bị loại ở plainNumber */
+const SUFFIX_RE = /^[a-zđA-ZĐ](?![\p{L}\p{N}\p{M}_/\\])/u;
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 const isWordChar = (c: string | undefined) => !!c && (LETTER_OR_DIGIT.test(c) || c === "_" || /\p{M}/u.test(c));
@@ -231,6 +231,13 @@ export function nonBreakReport(
   if (!nb.missing && !nfd) return { suffix: "" };
   return {
     suffix: nb.missing ? `; ${nb.missing} chỗ thiếu dấu cách không ngắt (số – đơn vị, nhãn – số)${nfd ? ` — ${note}` : ""}` : `; ${note}`,
-    field: { missing: nb.missing, paragraphs: nb.paragraphs, examples: nb.examples, fix: "word_text_tools action=nonbreak (preview=true first)", ...(nfd ? { note } : {}) },
+    // Chỉ có chữ tổ hợp, không thiếu chỗ nào (đếm trên chữ tổ hợp bỏ sót): việc cần làm là chuẩn hóa (kiểm toán nhóm 2, 6/12/2026)
+    field: {
+      missing: nb.missing,
+      paragraphs: nb.paragraphs,
+      examples: nb.examples,
+      fix: nb.missing === 0 && nfd ? "word_text_tools action=normalize (preview=true first)" : "word_text_tools action=nonbreak (preview=true first)",
+      ...(nfd ? { note } : {}),
+    },
   };
 }

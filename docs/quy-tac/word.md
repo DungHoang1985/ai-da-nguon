@@ -113,7 +113,9 @@ Mọi điều dưới đây đã thăm dò trong Office hoặc đã trả giá; 
 - **Chỉ báo, không tự sửa, ưu tiên không báo nhầm**:
   - Tiêu đề nhảy cấp (Heading N → N+2) vào phép `numbering`.
   - Mục lục lệch tiêu đề (so CHỮ từng mục, bỏ số trang sau tab; không so số trang) vào phép `reference`, gợi ý "cập nhật mục lục (References → Update Table)".
+    - Kiểm toán nhóm 2 (6/12/2026): chỉ lấy trường TOC TIÊU ĐỀ (bỏ `\c`, `\a`; bỏ `\f` không kèm `\o`). Mã có `\t` / `\f` thì không báo mục thừa; mã có `\b` hoặc mục lục > 400 dòng thì không báo tiêu đề thiếu. Số trang kèm số chương ("1-1", "II-3", "A-4") cũng bỏ. Tiêu đề thiếu ghép một-một theo thứ tự (hai tiêu đề trùng chữ cần hai mục).
   - Thiếu số trang (không có trường PAGE / NUMPAGES ở đầu, chân trang; nhiều trang theo số trang Word hoặc > 40 đoạn) vào cảnh báo của `word_check_page_format`.
+    - "Số trang ở chân trang" (NĐ30) chỉ khi văn bản nhiều trang, chân trang có trường PAGE (NUMPAGES một mình không tính) và đầu trang không có hình / hộp chữ (có thì không kết luận).
   - Văn bản NĐ30 trích quy định Phụ lục I mục II.7 (toàn văn dòng 611, 795).
   - Không thêm loại enum mới cho công cụ; mô tả công cụ không đổi.
 - **NĐ30**:

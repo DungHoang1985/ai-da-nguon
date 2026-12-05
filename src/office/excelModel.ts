@@ -6,7 +6,7 @@ import { ToolSpec, UndoEntry } from "../core/agent/types";
 import { bulkTrail, getRange, restoreFrom, snapshot } from "./excelCore";
 import { cellAddress, lettersToCol, OVERWRITE_UNCHECKED, splitAddress, topLeft, truncate, undoNote } from "./util";
 import { formulaRisksOf } from "../core/formularisk";
-import { auditModel } from "../core/modelaudit";
+import { auditModel, modelFindingsOut } from "../core/modelaudit";
 import { cleanNumberList, goalSeek, tidy } from "../core/goalseek";
 import { PrintCheckResult, runPrintCheck } from "./excelPrintCheck";
 
@@ -871,7 +871,8 @@ export async function executeExcelModel(name: string, a: any, log: UndoEntry[]):
         const res = auditModel({ r1c1: range.formulasR1C1, formulas: range.formulas, values: range.values, sheet: ws.name, origin: tl, addr: cellAddress });
         const sheetName = ws.name;
         const pref = (c: string) => `${/[^\p{L}\p{N}_]/u.test(sheetName) ? `'${sheetName.replace(/'/g, "''")}'` : sheetName}!${c}`;
-        const findings = res.findings.slice(0, 80).map((f) => ({ kind: f.kind, cell: pref(f.cell), ...(f.count > 1 ? { count: f.count, cells: f.cells.map(pref) } : {}), detail: f.detail, ...(f.suggestion ? { suggestion: f.suggestion } : {}), ...(f.level ? { level: f.level } : {}) }));
+        // Kiểm toán nhóm 2, 6/12/2026: ánh xạ qua hàm thuần để giữ mã XM (bản cũ tự ánh xạ ở đây, bỏ mất code)
+        const findings = modelFindingsOut(res.findings, pref, 80);
         const c = res.counts;
         const brief = `${c.hardcoded} hằng số gõ cứng, ${c.inconsistent} công thức lệch, ${c.embedded_rate} ô có tỷ lệ gõ trong công thức, ${c.external_link} ô liên kết tệp ngoài${c.npv_year0 ? `, ${c.npv_year0} ô NPV chiết khấu cả năm 0` : ""}`;
         return {

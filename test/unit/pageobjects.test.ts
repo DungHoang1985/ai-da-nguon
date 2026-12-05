@@ -8,6 +8,8 @@ import {
   PageObj,
   WIDTH_TOL_PT,
   applyOrRollback,
+  fitChangedCount,
+  fitErrorMessage,
   fitPlan,
   fitUndo,
   fitUndoPlan,
@@ -26,6 +28,7 @@ import {
   runThenRestore,
   setPageResult,
   tableHeaderXml,
+  tableWidthBefore,
   tooWide,
   unmeasuredFixNote,
   unmeasuredNote,
@@ -303,5 +306,34 @@ describe("word_set_page_format — bước con lỗi (ChatGPT rà nd30check mụ
     assert.strictEqual(r.brief, "đã đặt lại thể thức trang; đã chỉnh 1 bảng/ảnh");
     assert.match(r.message, /^Thể thức trang: .*Thu vừa vùng trình bày: bảng 1\. Thay đổi này không ghi thành sửa đổi/);
     assert.strictEqual(setPageResult({ onlyFit: true, page: { note: "", changed: false }, fit: { note: "Không thu bảng, ảnh nào.", changed: 0 } }).brief, "không có bảng, ảnh cần chỉnh");
+  });
+});
+
+describe("fit_objects — kiểm toán nhóm 2 (6/12/2026, Gemini/ChatGPT)", () => {
+  it("6a. đếm đối tượng duy nhất: bảng vừa thu bề rộng vừa bật lặp hàng tiêu đề là MỘT", () => {
+    const done = [
+      { name: "bảng 1", text: "bảng 1: 200 → 165 mm" },
+      { name: "bảng 1", text: "bảng 1: lặp hàng tiêu đề" },
+      { name: "ảnh 2", text: "ảnh 2: 180 → 165 mm" },
+    ];
+    assert.strictEqual(fitChangedCount(done), 2);
+    assert.strictEqual(fitChangedCount([]), 0);
+  });
+
+  it("6b. bề rộng báo: đọc đủ hàng thì theo hàng rộng nhất cả bảng, không theo mẫu 50 hàng đầu", () => {
+    // Mẫu 50 hàng đầu rộng 500 pt, hàng 51 rộng 600 pt
+    const full = [...Array.from({ length: 50 }, () => [250, 250]), [300, 300]];
+    assert.strictEqual(tableWidthBefore(500, full), 600);
+    // Không đọc đủ (bảng ngắn dùng mẫu) / số đo lạ: giữ bề rộng mẫu
+    assert.strictEqual(tableWidthBefore(500), 500);
+    assert.strictEqual(tableWidthBefore(500, [[0, -1]]), 500);
+  });
+
+  it("6c. lỗi giữa lô: lời lỗi nhắc bảng đã bật lặp hàng tiêu đề có thể không được trả lại", () => {
+    const m = fitErrorMessage(new Error("Thu bảng, ảnh lỗi giữa chừng (GeneralException)."), ["Không bật lại được Theo dõi thay đổi.", "Không bật lại được Theo dõi thay đổi."], [2, 5]);
+    assert.match(m, /^Thu bảng, ảnh lỗi giữa chừng \(GeneralException\)\. Không bật lại được Theo dõi thay đổi\. Bảng 2, 5: đã bật lặp hàng tiêu đề, có thể không được trả lại/);
+    assert.strictEqual((m.match(/Theo dõi thay đổi/g) || []).length, 1, "cảnh báo trùng chỉ nêu một lần");
+    // Không bảng nào giữ lặp hàng tiêu đề: không nhắc
+    assert.strictEqual(fitErrorMessage(new Error("x"), [], []), "x");
   });
 });

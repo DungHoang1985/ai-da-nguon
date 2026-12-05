@@ -35,6 +35,7 @@ import { WORD_FORM_SPECS, createWordFormTools } from "./wordForm";
 import { WORD_TEXT_SPECS, createWordTextTools } from "./wordText";
 import { WORD_SPECIAL_LINE } from "../core/toolgroups";
 import { newTextCheck } from "../core/textcheck";
+import { attempt, newUndoLog, runUndoSteps, undoFailure } from "../core/undosteps";
 /** Lệnh ghi chữ mới mà kết quả cần kiểm từ lạ (tham số text) */
 const NEW_TEXT_TOOLS = new Set(["word_set_paragraph_text", "word_insert_paragraphs", "word_insert_clause"]);
 import {
@@ -635,27 +636,28 @@ export function createWordTools(getSettings: () => WordSettings): HostToolSet {
           label: (UNDO_LABEL[name] || `Hoàn tác ${name.replace(/^word_/, "")} (${d.added.length + d.merged.length} sửa đổi)`) + (reasonOf(name, a) ? ` — lý do: ${reasonOf(name, a)}` : ""),
           undo: async () => {
             if (blind) throw new Error("không chụp được danh sách sửa đổi trước khi sửa nên không gỡ tự động được; xem thẻ Review của Word");
-            // Bước nào trả lời nhắn (vd. fit_objects giữ lặp hàng tiêu đề) thì gom lại, khung hiện cùng "Đã hoàn tác"
-            const notes: string[] = [];
-            for (const x of u.extra.slice().reverse()) {
-              const m = await x();
-              if (typeof m === "string" && m) notes.push(m);
-            }
+            // Bước nào trả lời nhắn (vd. fit_objects giữ lặp hàng tiêu đề) thì gom lại, khung hiện cùng "Đã hoàn tác".
+            // Kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT: một bước lỗi (vd. fo.undo() của word_set_page_format) KHÔNG bỏ dở các bước
+            // sau (pg.undo() trả lề, từ chối sửa đổi, inverse / fallback, after) — gom lỗi, chạy hết, cuối cùng ném MỘT lỗi tổng hợp
+            // kèm lời nhắn của các bước đã chạy (src/core/undosteps.ts). Nhóm inverse / fallback trả chữ theo thứ tự nên lỗi thì dừng
+            // nhóm đó như trước, phần sau nhóm vẫn chạy.
+            const log = newUndoLog();
+            await runUndoSteps(u.extra.slice().reverse(), log);
             let missing = 0;
-            if (wants.length) missing = wants.length - (await rejectWanted(wants));
+            if (wants.length) missing = wants.length - ((await attempt(log, () => rejectWanted(wants))) ?? wants.length);
             if (tangled) {
-              if (!u.inverse.length) {
-                throw new Error("một phần thay đổi đã nhập vào sửa đổi có từ trước nên không hoàn tác riêng được; xem thẻ Review của Word");
-              }
-              for (const x of u.inverse.slice().reverse()) await x();
+              if (!u.inverse.length) log.errors.push("một phần thay đổi đã nhập vào sửa đổi có từ trước nên không hoàn tác riêng được; xem thẻ Review của Word");
+              else await runUndoSteps(u.inverse.slice().reverse(), log, { stopOnError: true });
             } else if (untracked) {
-              for (const x of u.fallback.slice().reverse()) await x();
+              await runUndoSteps(u.fallback.slice().reverse(), log, { stopOnError: true });
             }
-            for (const x of (u.after || []).slice().reverse()) await x();
+            await runUndoSteps((u.after || []).slice().reverse(), log);
             if (missing > 0 && !tangled) {
-              throw new Error(`${missing} sửa đổi của bước này không còn nguyên (đã được chấp nhận, từ chối hoặc sửa tiếp) nên không gỡ được`);
+              log.errors.push(`${missing} sửa đổi của bước này không còn nguyên (đã được chấp nhận, từ chối hoặc sửa tiếp) nên không gỡ được`);
             }
-            return notes.join(" ") || undefined;
+            const fail = undoFailure(log);
+            if (fail) throw fail;
+            return log.notes.join(" ") || undefined;
           },
         });
       }

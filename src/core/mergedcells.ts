@@ -93,6 +93,9 @@ export interface UnmergeDone {
   value?: any;
 }
 
+/** Mã lỗi công thức: kiểu General đặt giữa ô (như TRUE/FALSE) */
+const GENERAL_CENTERED_ERROR = /^#(N\/A|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|NULL!|SPILL!|CALC!|FIELD!|BLOCKED!|CONNECT!|BUSY!|UNKNOWN!|GETTING_DATA)$/;
+
 /** Câu kết quả bỏ trộn: nói đúng vùng nào giữ được hình thức, vùng nào chỉ bỏ trộn. Tách (phản biện Gemini vòng 2): không đọc được căn cũ,
  *  căn phải, vùng General chứa số (số nằm bên phải, bỏ trộn xong vẫn căn phải nhưng ở mép ô đầu), căn trái / General chứa chữ.
  *  userAlign: lệnh có kèm horizontal_alignment thì mọi vùng căn theo đó. */
@@ -104,12 +107,20 @@ export function centerAcrossMessage(done: UnmergeDone[], userAlign?: string | nu
   const unknown = k.filter((x) => x.align === undefined || x.align === null || x.align === "");
   const right = k.filter((x) => x.align === "Right");
   const num = k.filter((x) => x.align === "General" && typeof x.value === "number");
-  const left = k.filter((x) => !unknown.includes(x) && !right.includes(x) && !num.includes(x));
+  // Kiểm toán nhóm 2, 6/12/2026: chỉ Left và General chứa chữ (hoặc trống) mới là "căn trái". Bản cũ gom mọi kiểu còn lại vào "căn trái":
+  // Justify, Distributed, Fill, General chứa TRUE/FALSE hay mã lỗi (Excel đặt giữa ô) — nay tách thành nhóm "giữ cách căn cũ".
+  const generalCentered = (x: UnmergeDone) => x.align === "General" && (typeof x.value === "boolean" || (typeof x.value === "string" && GENERAL_CENTERED_ERROR.test(x.value)));
+  const left = k.filter((x) => !unknown.includes(x) && !right.includes(x) && !num.includes(x) && (x.align === "Left" || (x.align === "General" && !generalCentered(x))));
+  const other = k.filter((x) => !unknown.includes(x) && !right.includes(x) && !num.includes(x) && !left.includes(x));
   const parts: string[] = [];
   if (c.length) parts.push(`${c.length} vùng căn giữa → Căn giữa qua vùng chọn (${list(c)}), hình thức như cũ`);
   if (left.length) parts.push(`${left.length} vùng căn trái chỉ bỏ trộn, giữ căn lề (${list(left)})`);
   if (right.length) parts.push(`${right.length} vùng căn phải chỉ bỏ trộn, giữ căn lề (${list(right)}) — chữ dời về mép phải ô đầu`);
   if (num.length) parts.push(`${num.length} vùng chứa số (căn General nên số nằm bên phải) chỉ bỏ trộn (${list(num)}) — số vẫn căn phải nhưng dời về mép ô đầu`);
+  if (other.length) {
+    const kinds = [...new Set(other.map((x) => (generalCentered(x) ? "General chứa TRUE/FALSE hoặc mã lỗi" : String(x.align))))].join(", ");
+    parts.push(`${other.length} vùng căn kiểu khác (${kinds}) chỉ bỏ trộn, giữ cách căn cũ (${list(other)}) — hình thức có thể đổi, xem lại`);
+  }
   if (unknown.length) parts.push(`${unknown.length} vùng không đọc được căn cũ chỉ bỏ trộn, giữ căn lề (${list(unknown)}) — xem lại hình thức`);
   return `bỏ trộn ${done.length} vùng: ${parts.join("; ")}`;
 }

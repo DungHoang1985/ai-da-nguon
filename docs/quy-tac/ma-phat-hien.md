@@ -17,7 +17,7 @@ Sinh từ `src/core/findingcodes.ts` — sửa ở đó rồi chạy `GOLDEN_UPD
 | PP09 | `contrast` | Tương phản chữ/nền thấp (WCAG) | lỗi | đổi màu chữ theo màu gợi ý |
 | PP10 | `dense_text` | Slide quá nhiều chữ (> 200 âm tiết) | cảnh báo | tách slide hoặc rút gọn |
 | PP11 | `dense_run` | Nhiều slide dày chữ liên tiếp | cảnh báo | xen slide hình, sơ đồ hoặc rút gọn |
-| PP12 | `covered_text` | Chữ bị hình khác che | lỗi | dời hình che hoặc đưa khung chữ lên trên |
+| PP12 | `covered_text` | Chữ bị hình khác che | cảnh báo | dời hình che hoặc đưa khung chữ lên trên |
 
 ## Excel — soát bảng (excel_check_table)
 

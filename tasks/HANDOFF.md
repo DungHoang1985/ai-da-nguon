@@ -1,26 +1,24 @@
 # Bàn giao — AI Đa Nguồn
 
-Cập nhật 5/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa tại chỗ, gạch hoặc xóa mục đã xong. Chi tiết cũ vào `tasks/luu/`, chi tiết đợt vào tệp đợt, bài học vào `docs/bai-hoc.md`.
+Cập nhật 6/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa tại chỗ, gạch hoặc xóa mục đã xong. Chi tiết cũ vào `tasks/luu/`, chi tiết đợt vào tệp đợt, bài học vào `docs/bai-hoc.md`.
 
-- Bản đầy đủ tới 24/11/2026 (mọi quyết định nguyên văn, diễn biến từng đợt): `tasks/luu/HANDOFF-den-2026-11-24.md`; trước đó `tasks/luu/HANDOFF-den-2026-11-17.md`.
+- Bản tới 5/12/2026 (chi tiết 4.19–4.22, mục 2–2f cũ): `tasks/luu/HANDOFF-den-2026-12-05.md`. Bản đầy đủ tới 24/11/2026 (mọi quyết định nguyên văn, diễn biến từng đợt): `tasks/luu/HANDOFF-den-2026-11-24.md`; trước đó `tasks/luu/HANDOFF-den-2026-11-17.md`.
 - Bài học (Office.js, WebView2, bài thử, quy trình): `docs/bai-hoc.md`.
 
 ## 1. Trạng thái
 
-- **Đang chạy: v4.22.0** (phát hành 5/12/2026, `main@b02887e` → `gh-pages@40029ce`; Tự kiểm tra trên bản phát hành: Word 46/46, Excel 50/50, PowerPoint 28/28; thẻ Gemini hiện sẵn ở Trả phí; kiểm thử máy 1.450/1.450). Trước đó: **v4.21.0** (`main@ec6a9cd` → `gh-pages@63db662`).
-- **4.22.0** — tiện ích chữ PowerPoint (mục 2f); thẻ nhập key Google Gemini luôn hiện sẵn ở Cài đặt (cả Trả phí), không nằm trong mục thu gọn (`ALWAYS_SHOWN_PROVIDERS` trong `providers.ts`, kiểm ở `test/unit/the-key-cai-dat.test.ts`).
-- **4.21.0** — mục 2c–2e dưới đây: soát nhất quán Word mở rộng, soát bảng Excel, đối chiếu hai bảng (học từ Kutools), sửa chèn hợp đồng sát bảng; `cdp.mjs eval` từ chối chạy bài khi khung không chạy đúng bản đang dựng.
-- **4.19.0** (2/12/2026): tiện ích chữ không AI, trình bày lại văn bản hành chính bằng mã — chi tiết cuối `tasks/luu/HANDOFF-den-2026-12-02.md`.
-- Các bản 4.13.2 → 4.18.0: `tasks/luu/HANDOFF-den-2026-12-02.md`.
+- **4.23.0** (6/12/2026, nhánh `dot-kiem-dinh-van-phong`): 12 phép kiểm tài liệu văn phòng (nhóm 1 + nhóm 2) và sửa theo kiểm toán nhóm 2 (Gemini + ChatGPT web) — `tasks/viec-le/kiem-dinh-van-phong/kiem-dinh-van-phong.md`. Kiểm thử máy 1.707; Tự kiểm tra bản cục bộ Word 48/48, Excel 53/53, PowerPoint 30/30. Trạng thái phát hành: xem mục 5 bước 0.
+- **v4.22.0** (5/12/2026, `main@b02887e` → `gh-pages@40029ce`): tiện ích chữ PowerPoint; thẻ key Gemini hiện sẵn ở Trả phí. Các bản trước: `tasks/luu/HANDOFF-den-2026-12-05.md`, `tasks/luu/HANDOFF-den-2026-12-02.md`.
 
 ## 2. Phiên bản gần đây
 
 | Bản | Ngày | Nội dung | Chi tiết |
 |---|---|---|---|
-| 4.22.0 | 5/12 | Tiện ích chữ PowerPoint không AI; thẻ key Gemini hiện sẵn | mục 2f |
-| 4.21.0 | 5/12 | Word soát nhất quán mở rộng; Excel soát bảng, đối chiếu hai bảng; sửa chèn sát bảng | mục 2c–2e |
+| 4.23.0 | 6/12 | Kiểm định văn phòng nhóm 1 + 2 (Word NĐ30, mục lục, số trang, dấu cách không ngắt; Excel cố định tiêu đề, chữ bị cắt, cột tràn trang in, NPV năm 0, ô trộn; PowerPoint tương phản, chữ dày, chữ bị che); sổ mã phát hiện dùng chung | `tasks/viec-le/kiem-dinh-van-phong/` |
+| 4.22.0 | 5/12 | Tiện ích chữ PowerPoint không AI; thẻ key Gemini hiện sẵn | bản lưu 5/12, mục 2f |
+| 4.21.0 | 5/12 | Word soát nhất quán mở rộng; Excel soát bảng, đối chiếu hai bảng | bản lưu 5/12, mục 2c–2e |
 
-4.20.0 (3/12): trần bước Miễn phí, Excel soát bản in — `test/unit/soat-ban-in.test.ts`. Bản 4.13.2 → 4.19.1: cuối `tasks/luu/HANDOFF-den-2026-12-02.md`. Các bản cũ hơn (đợt 0A → 12, bản 3.6 → 4.12.0): bảng "Đã xong" trong `tasks/luu/HANDOFF-den-2026-11-24.md`; mỗi đợt có thư mục `tasks/dot/dot-<N>/`.
+Bản 4.20.0 trở về trước: bản lưu 5/12 và `tasks/luu/HANDOFF-den-2026-12-02.md`.
 
 ## 3. Quyết định còn hiệu lực
 
@@ -83,15 +81,9 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 
 ## 5. Bước tiếp theo
 
-0. Mức 3 xong (4.17.0). Để lại: chưa Chạy thật xem AI có ghi key_message và sửa theo style_warnings không; bỏ `sort` của biểu đồ. Bước tiếp theo cũ (rà soát kiến trúc, 4.13.x): `tasks/luu/HANDOFF-den-2026-12-02.md`. Từ 27/11 anh giao tự triển khai và tự quyết phát hành; chỉ hỏi khi đổi kiến trúc, đụng tiền, mật khẩu, lộ thông tin.
-1. Rà soát kiến trúc 20/11 đã xong hết (B8 không làm, B14 giữ nguyên).
-2. **Tiện ích chữ không AI**: đã phát hành trong 4.19.0 (anh chốt gộp và phát hành 2/12/2026).
-   - Trình bày lại văn bản có sẵn: đã làm (`trinh-bay-lai.md`). Lỗi Tự kiểm tra Word trượt khi có bảng + sửa đổi chờ duyệt: 5/12 không tái hiện trên v4.21 (4 ca, kể cả ca gốc, đều 46/46), đã đóng. Còn: AI tự viết dòng bằng chữ thay vì gọi `word_text_tools`.
-   - So sánh Miễn phí / Trả phí 3/12 (`tien-ich-khong-ai/so-sanh-tra-phi.md`, một lần mỗi bên): Word ngang nhau (10–11 lần gọi AI, bản in đạt). Excel: Sonnet 5.5 11 lần, bản in đạt; Nemotron free 26 lần, số liệu đúng nhưng bản in không đạt.
-   - Đã làm ở 4.20.0: add-in Excel bắt các lỗi bản in đó; Nemotron free lần 9 đạt. Còn (model tự chọn, chưa chặn): đổi hoa thường địa chỉ "Xóm/Xã", thêm đầu trang thừa; Word miễn phí giữ "UỶ". Mỗi bản mới chạy một lần, chưa đo dao động.
-2b. **Tư duy Excel cho model** (3–4/12, `tasks/viec-le/ky-nang-excel-van-phong/do-nguyen-tac.md`): trên 4 bài chưa nhìn nguyên tắc **không hơn** nền (14/20 so 15/20), token +5–7%; đề nghị không phát hành nguyên tắc như hiện tại. Ở nhánh cục bộ `claude/tien-ich-khong-ai` + `claude/do-nguyen-tac-phan-bien`, chưa lên main.
-2c–2e (soát nhất quán mở rộng; `excel_check_table`; `excel_compare_ranges`) đã phát hành ở 4.21.0 — chi tiết ở `tasks/viec-le/soat-nhat-quan-mo-rong/`, commit `a2ad571`, `900be27`. Đối chứng Kutools: `_luu-cuc-bo/` (ngoài Git).
-2f. **Tiện ích chữ PowerPoint, không AI** (5/12, phát hành 4.22.0): `ppt_text_tools` (lõi `src/core/ppttext.ts`, Office `src/office/pptText.ts`; nhóm Miễn phí `chu_slide`; thẻ trên trang Tiện ích): chuẩn hóa, hoa/thường, TCVN3/VNI → Unicode, kiểu bỏ dấu, soát và sửa chính tả; khung chữ, hình trong nhóm, ô bảng; phạm vi cả bài / hình đang chọn / chữ bôi đen. Chỉ thay từng từ khác đi, giữ đậm, màu, phông từng dòng; ô bảng lẫn kiểu chữ bỏ qua và báo. Thăm dò ghi ở `docs/quy-tac/powerpoint.md`. Tác tử soát mã tìm 10 điểm (nặng nhất: IN HOA ghi cả khung một lần, mất chữ đậm): sửa 9, #4 (gán phông ô bảng) không làm vì trái quy tắc phông chủ đề. Trần Trả phí PowerPoint 21.550 / Miễn phí 15.100. PowerPoint thật: Tự kiểm tra 28/28 (bước mới), bài nút `tien-ich-chu-ppt.js` đạt, 0 yêu cầu mạng.
+0. **4.23.0**: phát hành theo lời anh 6/12/2026 ("kiểm toán AI antigravity và GPT rồi chọn phương án tốt nhất không cần hỏi lại tôi"), sau khi Gemini và ChatGPT phản biện quyết định phát hành; kết quả ghi ở tệp đợt. Còn để lại của đợt: nhóm mã XP cho phép soát bản in Excel; ô giữ chỗ chứa ảnh / bảng che chữ; Chạy thật với model các phép kiểm mới.
+1. Từ 27/11 anh giao tự triển khai và tự quyết phát hành; chỉ hỏi khi đổi kiến trúc, đụng tiền, mật khẩu, lộ thông tin.
+2. Việc cũ còn mở (chi tiết ở bản lưu 5/12, mục 5): AI tự viết dòng bằng chữ thay vì gọi `word_text_tools`; model miễn phí tự đổi hoa thường "Xóm/Xã", thêm đầu trang thừa; nguyên tắc Excel cho model không hơn nền (nhánh cục bộ `claude/tien-ich-khong-ai`, `claude/do-nguyen-tac-phan-bien`, không phát hành).
 3. **Buổi kiểm bù** khi anh đã nạp tiền hoặc có key: chạy hết nhóm "chưa kiểm được" ở mục 4.
 4. Việc tùy chọn (mục D của `tasks/dot/dot-5/dot-5.md`), anh chọn: tải bản ghi hội thoại, gợi ý gạch chân bấm để chấp nhận trong Word, connectors (MCP), công cụ chạy mã Office.js do AI viết, phím tắt mở khung, đọc một trang web cụ thể, Outlook, Sign in with Poe, hàm `=AI(…)` trong ô Excel. Đã làm: điền mẫu (Đợt 8), bộ nhớ dài hạn (Đợt 12 E).
 

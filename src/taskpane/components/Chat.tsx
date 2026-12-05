@@ -1122,9 +1122,10 @@ const Chat: React.FC<Props> = ({ storage, host, version, onOpenSettings, onOpenT
       }
     }
     setItems((prev) => prev.map((x, i) => (i === index ? { ...x, undone: true } : x)));
+    // Có lỗi vẫn nêu lời nhắn của các thao tác đã hoàn tác (kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT)
     setNotice(
       errors.length
-        ? { text: `Hoàn tác ${ok}/${it.undo.length} thao tác. Lỗi: ${errors.join("; ")}`, err: true }
+        ? { text: `Hoàn tác ${ok}/${it.undo.length} thao tác. Lỗi: ${errors.join("; ")}${notes.length ? ` ${notes.join(" ")}` : ""}`, err: true }
         : { text: `Đã hoàn tác ${ok} thao tác.${notes.length ? ` ${notes.join(" ")}` : ""}` }
     );
   };

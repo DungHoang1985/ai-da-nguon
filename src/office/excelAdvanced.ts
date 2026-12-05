@@ -2,7 +2,7 @@
 /** Công cụ Excel nâng cao: tìm kiếm, quét lỗi, lần công thức, lọc, PivotTable, định dạng có điều kiện, danh sách chọn, nhận xét ô, chèn/xóa hàng cột, thao tác sheet. */
 import { ToolSpec, UndoEntry } from "../core/agent/types";
 import { getRange, restoreFrom, snapshot } from "./excelCore";
-import { cellAddress, lettersToCol, MAX_UNDO_CELLS, normalize2D, noUndoSuffix, OVERWRITE_UNCHECKED, sanitizeSheetName, splitAddress, splitAreas, topLeft, truncate, undoNote } from "./util";
+import { cellAddress, lettersToCol, MAX_UNDO_CELLS, normalize2D, noUndoSuffix, OVERWRITE_UNCHECKED, sanitizeSheetName, sheetPrefixed, splitAddress, splitAreas, topLeft, truncate, undoNote } from "./util";
 import { formulaRiskMessage } from "../core/formularisk";
 import { centerAcrossRiskItems } from "../core/mergedcells";
 
@@ -287,13 +287,13 @@ export async function excelRisk(name: string, a: any): Promise<string | null> {
   if (name === "excel_clear_range") {
     const cells = await rangeCells(a);
     const note = cells === null ? " (không kiểm được cỡ vùng; vùng trên 10.000 ô thì KHÔNG hoàn tác được)" : undoNote(cells);
-    return `Xóa ${a.what === "all" ? "nội dung và định dạng" : a.what === "formats" ? "định dạng" : "nội dung"} vùng ${a.sheet ? a.sheet + "!" : ""}${a.address}${note}.`;
+    return `Xóa ${a.what === "all" ? "nội dung và định dạng" : a.what === "formats" ? "định dạng" : "nội dung"} vùng ${sheetPrefixed(a.sheet, a.address)}${note}.`;
   }
   // B1: sắp xếp vùng lớn không chụp được để Hoàn tác → hỏi; vùng nhỏ có Hoàn tác thì không hỏi như trước
   if (name === "excel_sort_range") {
     const cells = await rangeCells(a);
-    if (cells === null) return `Sắp xếp vùng ${a.sheet ? a.sheet + "!" : ""}${a.address}: không kiểm được cỡ vùng; vùng trên 10.000 ô thì KHÔNG hoàn tác được.`;
-    return cells > MAX_UNDO_CELLS ? `Sắp xếp vùng ${a.sheet ? a.sheet + "!" : ""}${a.address}${undoNote(cells)}.` : null;
+    if (cells === null) return `Sắp xếp vùng ${sheetPrefixed(a.sheet, a.address)}: không kiểm được cỡ vùng; vùng trên 10.000 ô thì KHÔNG hoàn tác được.`;
+    return cells > MAX_UNDO_CELLS ? `Sắp xếp vùng ${sheetPrefixed(a.sheet, a.address)}${undoNote(cells)}.` : null;
   }
   if (name === "excel_insert_delete" && String(a.action).startsWith("delete")) {
     const what = await readLines(a);
@@ -304,11 +304,12 @@ export async function excelRisk(name: string, a: any): Promise<string | null> {
     // Chỉ bỏ trộn: Hoàn tác chụp riêng từng vùng trộn (nhỏ) nên không hỏi; kèm định dạng khác thì bản chụp là cả vùng
     // Mỗi vùng (mỗi phần của address, mỗi mục của more) chạy như một lệnh riêng với bản chụp và Hoàn tác riêng → so ngưỡng theo từng vùng
     // (trong một vùng, tổng ô các vùng trộn so ngưỡng ở excel_format_range: centerAcrossTooBig)
+    // Kiểm toán nhóm 2, 6/12/2026: p có thể đã kèm tên sheet ("Sheet2!A1:Z1000") → ghép tên sheet qua sheetPrefixed
     for (const it of centerAcrossRiskItems(a)) {
       for (const p of splitAreas(it.address)) {
         const cells = await rangeCells({ address: p, sheet: it.sheet });
-        if (cells === null) return `Bỏ trộn ô ở ${it.sheet ? it.sheet + "!" : ""}${p}: không kiểm được cỡ vùng; vùng trên 10.000 ô thì KHÔNG hoàn tác được.`;
-        if (cells > MAX_UNDO_CELLS) return `Bỏ trộn ô, căn giữa qua vùng chọn ở ${it.sheet ? it.sheet + "!" : ""}${p}${undoNote(cells)}.`;
+        if (cells === null) return `Bỏ trộn ô ở ${sheetPrefixed(it.sheet, p)}: không kiểm được cỡ vùng; vùng trên 10.000 ô thì KHÔNG hoàn tác được.`;
+        if (cells > MAX_UNDO_CELLS) return `Bỏ trộn ô, căn giữa qua vùng chọn ở ${sheetPrefixed(it.sheet, p)}${undoNote(cells)}.`;
       }
     }
     return null;

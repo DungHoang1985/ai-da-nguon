@@ -138,7 +138,30 @@ export function opaqueCover(o: DeckShape): boolean {
   const f = o.fill;
   return !!f && f.type === "Solid" && typeof f.transparency === "number" && f.transparency >= 0 && f.transparency < 0.5;
 }
+/** Hình chữ nhật [trái, trên, phải, dưới] */
+type Rect4 = [number, number, number, number];
+/** Diện tích hợp các hình chữ nhật (nén tọa độ; số hình trên một slide nhỏ nên O(n³) đủ nhanh). Hình rỗng bỏ qua. */
+export function unionArea(rects: Rect4[]): number {
+  const rs = rects.filter((q) => q[2] > q[0] && q[3] > q[1]);
+  if (!rs.length) return 0;
+  const xs = [...new Set(rs.flatMap((q) => [q[0], q[2]]))].sort((a, b) => a - b);
+  const ys = [...new Set(rs.flatMap((q) => [q[1], q[3]]))].sort((a, b) => a - b);
+  let s = 0;
+  for (let i = 0; i + 1 < xs.length; i++)
+    for (let j = 0; j + 1 < ys.length; j++) {
+      const cx = (xs[i] + xs[i + 1]) / 2;
+      const cy = (ys[j] + ys[j + 1]) / 2;
+      if (rs.some((q) => cx > q[0] && cx < q[2] && cy > q[1] && cy < q[3])) s += (xs[i + 1] - xs[i]) * (ys[j + 1] - ys[j]);
+    }
+  return s;
+}
 export const deckIssueLabel = (k: DeckIssueKind) => LABEL[k];
+
+/** Kết quả ppt_check_deck gửi model: mỗi điểm GIỮ mã sổ mã chung (kiểm toán nhóm 2, Gemini N2, 6/12/2026: lớp Office từng dựng lại
+ *  đối tượng mà bỏ mất `code`). Lớp Office chỉ gọi hàm này; kiểm thử chặn thiếu mã. */
+export function deckIssuesOut(issues: DeckIssue[], max = 120) {
+  return issues.slice(0, max).map((i) => ({ kind: i.kind, code: i.code as string, slide: i.slide, ...(i.shape ? { shape: i.shape } : {}), message: i.message, ...(i.fix ? { fix: i.fix } : {}) }));
+}
 
 const norm = (f: string) => f.trim().toLowerCase();
 const cut = (s: string, n = 40) => (s.length > n ? s.slice(0, n) + "…" : s);
@@ -324,23 +347,30 @@ export function checkDeck(slides: DeckSlide[], o: DeckOptions): DeckReport {
       const r = textRect(t);
       const area = r[2] * r[3];
       if (area <= 0) continue;
+      // Kiểm toán nhóm 2 (ChatGPT B1, 6/12/2026): tỷ lệ che tính trên DIỆN TÍCH HỢP phần giao của mọi hình che (hai hình 15% không
+      // chồng nhau = 30% → báo; hai hình chồng nhau không đếm trùng), không xét riêng từng hình.
       const tops = s.shapes
         .filter((u) => u !== t && typeof u.z === "number" && u.z > (t.z as number) && opaqueCover(u))
         .map((u) => {
-          const ox = Math.min(r[0] + r[2], u.box[0] + u.box[2]) - Math.max(r[0], u.box[0]);
-          const oy = Math.min(r[1] + r[3], u.box[1] + u.box[3]) - Math.max(r[1], u.box[1]);
-          return { u, share: ox > 0 && oy > 0 ? (ox * oy) / area : 0 };
+          const x0 = Math.max(r[0], u.box[0]);
+          const y0 = Math.max(r[1], u.box[1]);
+          const x1 = Math.min(r[0] + r[2], u.box[0] + u.box[2]);
+          const y1 = Math.min(r[1] + r[3], u.box[1] + u.box[3]);
+          const hit: Rect4 = [x0, y0, x1, y1];
+          return { u, hit, share: x1 > x0 && y1 > y0 ? ((x1 - x0) * (y1 - y0)) / area : 0 };
         })
-        .filter((x) => x.share > COVER_SHARE)
+        .filter((x) => x.share > 0)
         .sort((a, b) => b.share - a.share);
-      if (!tops.length) continue;
+      const union = unionArea(tops.map((x) => x.hit)) / area;
+      if (!(union > COVER_SHARE)) continue;
       coveredBy.set(t, new Set(tops.map((x) => x.u)));
       const what = (u: DeckShape) => (u.type === "Image" ? "ảnh" : u.type === "Table" ? "bảng" : u.type === "Chart" ? "biểu đồ" : "hình tô màu");
+      const sum = tops.length > 1 ? ` — tổng cộng ${Math.round(union * 100)}% vùng chữ bị che` : "";
       add({
         kind: "covered_text",
         slide: s.slide,
         shape: t.name,
-        message: `Slide ${s.slide}: chữ của ${q(t)} bị ${tops.map((x) => `${what(x.u)} ${q(x.u)} (${Math.round(x.share * 100)}% vùng chữ)`).join(", ")} nằm đè lên che mất.`,
+        message: `Slide ${s.slide}: chữ của ${q(t)} bị ${tops.map((x) => `${what(x.u)} ${q(x.u)} (${Math.round(x.share * 100)}% vùng chữ)`).join(", ")} nằm đè lên che mất${sum}.`,
         fix: "ppt_update_shape dời hoặc thu nhỏ hình đang che, hoặc dời khung chữ ra chỗ trống; rồi chụp lại slide để xem",
       });
     }

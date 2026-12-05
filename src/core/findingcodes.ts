@@ -35,7 +35,7 @@ export const DECK_CODES: Record<DeckIssueKind, FindingCode> = {
   contrast: { code: "PP09", name: "Tương phản chữ/nền thấp (WCAG)", level: "lỗi", fix: "đổi màu chữ theo màu gợi ý" },
   dense_text: { code: "PP10", name: "Slide quá nhiều chữ (> 200 âm tiết)", level: "cảnh báo", fix: "tách slide hoặc rút gọn" },
   dense_run: { code: "PP11", name: "Nhiều slide dày chữ liên tiếp", level: "cảnh báo", fix: "xen slide hình, sơ đồ hoặc rút gọn" },
-  covered_text: { code: "PP12", name: "Chữ bị hình khác che", level: "lỗi", fix: "dời hình che hoặc đưa khung chữ lên trên" },
+  covered_text: { code: "PP12", name: "Chữ bị hình khác che", level: "cảnh báo", fix: "dời hình che hoặc đưa khung chữ lên trên" },
 };
 
 export const TABLE_CODES: Record<TableIssueKind, FindingCode> = {

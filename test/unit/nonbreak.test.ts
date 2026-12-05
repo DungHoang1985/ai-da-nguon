@@ -229,3 +229,22 @@ describe("Dấu cách không ngắt (nonbreak.ts)", () => {
     assert.strictEqual(markNonBreak(`a${String.fromCharCode(0x202f)}b${String.fromCharCode(0x2007)}c`), `a${NBSP_MARK}b${NBSP_MARK}c`);
   });
 });
+
+describe("Dấu cách không ngắt — kiểm toán nhóm 2 (6/12/2026, Gemini/ChatGPT)", () => {
+  it("8a. hậu tố chữ IN HOA sau số của nhãn: “Điều 5A”, “Phụ lục 1A”; số hiệu, mã vẫn không bắt", () => {
+    assert.strictEqual(applyNonBreak("theo Điều 5A và Phụ lục 1A"), `theo Điều${N}5A và Phụ lục${N}1A`);
+    assert.deepStrictEqual(pairs("Điều 5A."), ["Điều 5A"]);
+    assert.deepStrictEqual(pairs("khoản 2Đ;"), ["khoản 2Đ"]);
+    // CA ĐỐI CHỨNG: mã văn bản, hậu tố hai chữ, hậu tố dính số / gạch chéo
+    for (const s of ["Điều 15/2023/NĐ-CP", "Điều 5AB", "Điều 5A1", "Điều 5A/2024", "Điều 5Ă"]) assert.deepStrictEqual(pairs(s), [], s);
+    assert.deepStrictEqual(pairs("theo Nghị định 15/2023/NĐ-CP"), []);
+  });
+
+  it("8b. chỉ có chữ tổ hợp (không thiếu chỗ nào): fix là chuẩn hóa; có chỗ thiếu thì vẫn là nonbreak", () => {
+    const nfd = "theo Điều 5".normalize("NFD");
+    assert.strictEqual(nonBreakReport([{ i: 0, text: nfd }], false).field?.fix, "word_text_tools action=normalize (preview=true first)");
+    // CA ĐỐI CHỨNG: có chỗ thiếu (dù có chữ tổ hợp) → nonbreak
+    assert.strictEqual(nonBreakReport([{ i: 0, text: nfd }, { i: 1, text: "giá 100 tỷ đồng" }], false).field?.fix, "word_text_tools action=nonbreak (preview=true first)");
+    assert.strictEqual(nonBreakReport([{ i: 1, text: "giá 100 tỷ đồng" }], false).field?.fix, "word_text_tools action=nonbreak (preview=true first)");
+  });
+});

@@ -21,6 +21,8 @@ import {
   applyOrRollback,
   fitPlan,
   fitUndo,
+  fitChangedCount,
+  fitErrorMessage,
   fitUndoPlan,
   fullScale,
   inChunks,
@@ -31,6 +33,7 @@ import {
   rowsWidth,
   runThenRestore,
   tableHeaderXml,
+  tableWidthBefore,
   tooWide,
   unmeasuredFixNote,
   unmeasuredNote,
@@ -325,7 +328,8 @@ export async function fitObjects(ctx: Word.RequestContext, supports: Supports, r
   const steps = plan.filter((s) => s.scale !== undefined || s.header);
   if (!steps.length) return { note: `Không có bảng, ảnh nào thu được hay bảng dài thiếu hàng tiêu đề.${partialNote}${oddNote}${limitNote}`, undo: null, changed: 0 };
   const olds: Old[] = [];
-  const done: string[] = [];
+  /** Việc đã làm, theo đối tượng (một bảng có thể hai dòng: thu bề rộng, lặp hàng tiêu đề) */
+  const done: { name: string; text: string }[] = [];
   /** Bảng mà Hoàn tác sẽ GIỮ lặp hàng tiêu đề (Office.js không tắt riêng được) */
   const keepHeader: number[] = [];
   const warns: string[] = [];
@@ -347,7 +351,7 @@ export async function fitObjects(ctx: Word.RequestContext, supports: Supports, r
                 const w = o.content;
                 if (!pic.lockAspectRatio && okWidth(pic.height)) pic.height = pic.height * (w / pic.width);
                 pic.width = w;
-                done.push(`ảnh ${o.n}: ${ptToMm(o.width)} → ${ptToMm(w)} mm`);
+                done.push({ name: `ảnh ${o.n}`, text: `ảnh ${o.n}: ${ptToMm(o.width)} → ${ptToMm(w)} mm` });
               } else {
                 const t = r.tables[o.n - 1];
                 const u = fitUndoPlan(s, o);
@@ -357,12 +361,14 @@ export async function fitObjects(ctx: Word.RequestContext, supports: Supports, r
                 if ((u.cells && widths) || u.headerOff) olds.push({ name: `bảng ${o.n}`, id: ref.id as string, ...(u.cells && widths ? { cells: widths } : {}), headerOff: u.headerOff, table: true });
                 if (s.scale !== undefined && cs) {
                   cs.forEach((c) => c.items.forEach((cell) => okWidth(cell.columnWidth) && (cell.columnWidth = cell.columnWidth * (s.scale as number))));
-                  done.push(`bảng ${o.n}: ${ptToMm(o.width)} → ${ptToMm(o.width * s.scale)} mm`);
+                  // Bề rộng báo: đọc đủ mọi hàng thì theo hàng rộng nhất cả bảng, không theo mẫu 50 hàng đầu (kiểm toán nhóm 2, 6/12/2026)
+                  const w0 = tableWidthBefore(o.width, widths);
+                  done.push({ name: `bảng ${o.n}`, text: `bảng ${o.n}: ${ptToMm(w0)} → ${ptToMm(w0 * s.scale)} mm` });
                 }
                 if (s.header) {
                   // headerRowCount đọc ra theo kiểu dáng "hàng đầu" (thường 1): giữ số đó nếu lớn hơn, tối thiểu 1 hàng lặp
                   t.headerRowCount = Math.max(1, Number(t.headerRowCount) || 0);
-                  done.push(`bảng ${o.n}: lặp hàng tiêu đề`);
+                  done.push({ name: `bảng ${o.n}`, text: `bảng ${o.n}: lặp hàng tiêu đề` });
                   if (!u.headerOff) keepHeader.push(o.n);
                 }
               }
@@ -375,8 +381,8 @@ export async function fitObjects(ctx: Word.RequestContext, supports: Supports, r
       (m) => warns.push(m)
     );
   } catch (e) {
-    const more = [...new Set(warns)].join(" ");
-    throw new Error(`${(e as Error)?.message || e}${more ? ` ${more}` : ""}`);
+    // Lỗi giữa lô: nhắc cả bảng đã bật lặp hàng tiêu đề mà không trả lại được (kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT)
+    throw new Error(fitErrorMessage(e, warns, keepHeader));
   }
   // Hoàn tác từng đối tượng trong lượt riêng; lỗi thì nêu tên (N6); xong thì nhắn phần giữ lặp hàng tiêu đề (ChatGPT rà)
   const undoWarns: string[] = [];
@@ -386,8 +392,9 @@ export async function fitObjects(ctx: Word.RequestContext, supports: Supports, r
     : "";
   const warnNote = warns.length ? ` ${[...new Set(warns)].join(" ")}` : "";
   return {
-    note: `${done.length ? `Thu vừa vùng trình bày: ${done.join("; ")}.` : "Không thu bảng, ảnh nào."}${keepNote}${partialNote}${oddNote}${warnNote}${limitNote}`,
+    note: `${done.length ? `Thu vừa vùng trình bày: ${done.map((d) => d.text).join("; ")}.` : "Không thu bảng, ảnh nào."}${keepNote}${partialNote}${oddNote}${warnNote}${limitNote}`,
     undo,
-    changed: done.length,
+    // Đếm đối tượng duy nhất (kiểm toán nhóm 2, 6/12/2026): bảng vừa thu vừa lặp tiêu đề không đếm hai lần
+    changed: fitChangedCount(done),
   };
 }

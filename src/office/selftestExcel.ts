@@ -62,6 +62,9 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     const odd = r.findings.filter((f: any) => f.kind === "inconsistent").map((f: any) => f.cell.split("!").pop());
     expect(hard.sort().join(",") === "C10,D2,E5", `Số gõ cứng tìm được: ${hard.join(",")} (cần C10, D2, E5)`);
     expect(odd.join(",") === "E6", `Công thức lệch tìm được: ${odd.join(",")} (cần E6)`);
+    // Kiểm toán nhóm 2, 6/12/2026: mã sổ mã chung (XM) phải tới được kết quả công cụ (bản cũ rơi mất ở lớp Office)
+    const noCodeM = (r.findings || []).filter((f: any) => !/^XM\d\d$/.test(String(f.code)));
+    expect(r.findings.length && !noCodeM.length, `Phát hiện thiếu mã XM: ${JSON.stringify(noCodeM).slice(0, 300)}`);
     // Bản sạch: sửa 4 chỗ rồi kiểm lại, không còn báo
     await run("excel_write_range", { sheet: M, address: "D2", values: [["=C2*(1+$B$8)"]] });
     await run("excel_write_range", { sheet: M, address: "E5", values: [["=E2*0.05"]] });
@@ -435,6 +438,10 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     const r = await run("excel_check_table", { sheet: M, address: "BE1:BI7" });
     const ks = (r.findings || []).map((f: any) => f.kind);
     for (const k of ["number_as_text", "lost_leading_zero", "duplicate_key", "stt", "name_variant"]) expect(ks.includes(k), `Soát bảng thiếu ${k}: ${JSON.stringify(r).slice(0, 600)}`);
+    // Kiểm toán nhóm 2, 6/12/2026: mã sổ mã chung (XB) phải tới được kết quả công cụ (bản cũ rơi mất ở lớp Office)
+    const noCodeB = (r.findings || []).filter((f: any) => !/^XB\d\d$/.test(String(f.code)));
+    expect(!noCodeB.length, `Phát hiện thiếu mã XB: ${JSON.stringify(noCodeB).slice(0, 300)}`);
+    expect((r.findings.find((f: any) => f.kind === "number_as_text") || {}).code === "XB01", "number_as_text phải mang mã XB01");
     expect(log.length === mark && JSON.stringify(await read("BE1:BI7", "formulas")) === JSON.stringify(before), "Soát bảng không được ghi gì vào sổ tính");
     const at = (k: string) => (r.findings.find((f: any) => f.kind === k) || {}).cell || "";
     expect(/BI4$/.test(at("number_as_text")) && /BG6$/.test(at("lost_leading_zero")) && /BG4$/.test(at("duplicate_key")) && /BE4$/.test(at("stt")), `Sai ô: ${JSON.stringify(r.findings.map((f: any) => [f.kind, f.cell]))}`);
@@ -648,6 +655,7 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     const at = (c: string) => npv.find((f: any) => f.cell.split("!").pop() === c);
     const cells = npv.map((f: any) => f.cell.split("!").pop()).sort();
     expect(cells.join(",") === "CB10,CD2", `NPV năm 0 tìm được: ${cells.join(",") || "không có"} (cần CB10, CD2): ${JSON.stringify(r.findings).slice(0, 600)}`);
+    expect(npv.every((f: any) => f.code === "XM05"), `npv_year0 phải mang mã XM05: ${JSON.stringify(npv.map((f: any) => f.code))}`);
     const sv = at("CD2").suggestion;
     const sh = at("CB10").suggestion;
     expect(sv === "=CB2+NPV(CE1,CB3:CB6)" && sh === "=CB9+NPV(CE1,CC9:CF9)", `Gợi ý sai chiều: ${sv} | ${sh}`);

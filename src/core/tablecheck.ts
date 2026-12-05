@@ -101,6 +101,9 @@ export interface DisplayCell {
   size?: number;
   /** horizontalAlignment: General, Left, Center, Right, CenterAcrossSelection, Fill, Justify, Distributed */
   align?: string;
+  /** textOrientation (độ, CellPropertiesFormat ExcelApi 1.9): -90..90, 180 = chữ dọc; khác 0 thì không xét chữ bị cắt
+   *  (kiểm toán nhóm 2, 6/12/2026). Không đọc được → coi như 0 (chữ ngang). */
+  orientation?: number;
 }
 
 /** Bảng dài hơn chừng này dòng dữ liệu mà chưa cố định dòng tiêu đề thì báo (ước lượng: quá một màn hình) */
@@ -111,8 +114,10 @@ export const FREEZE_MAX_HEADER_ROW = 15;
 export const CLIP_SLACK_CHARS = 3;
 
 /** Số hàng đang cố định từ địa chỉ `freezePanes.getLocationOrNullObject()` (đo 5/12/2026): null (chưa cố định) → 0;
- *  freezeRows(1) → "'S'!1:1" → 1; freezeColumns(2) → "'S'!A:B" → 0; freezeAt(B3) → "'S'!B3" (MỘT ô: cố định các hàng TRÊN ô đó) → 2;
- *  dạng vùng "A1:B2" (chưa gặp) → 2; undefined hoặc đọc không ra → undefined (không xét). */
+ *  freezeRows(1) → "'S'!1:1" → 1; freezeColumns(2) → "'S'!A:B" → 0; dạng vùng freezeAt(A1:B3) → "'S'!A1:B3" → 3;
+ *  MỘT ô freezeAt(B3) → "'S'!B3" → 3: đo bằng COM ActiveWindow (kiểm toán nhóm 2, Gemini N5, 6/12/2026) khung cố định chứa CHÍNH hàng
+ *  của ô (B3: SplitRow 1, ScrollRow 4 — chỉ hàng 3 đứng yên, hàng 1–2 cuộn khuất; A1 → hàng 1). Bản cũ trừ 1 nên báo nhầm "chưa cố định".
+ *  Hàm trả HÀNG CUỐI của vùng cố định (so với dòng tiêu đề); undefined hoặc đọc không ra → undefined (không xét). */
 export function frozenRowsOf(address: string | null | undefined): number | undefined {
   if (address === null) return 0;
   if (typeof address !== "string") return undefined;
@@ -121,7 +126,7 @@ export function frozenRowsOf(address: string | null | undefined): number | undef
   if (m) return Number(m[2]);
   if (/^[A-Za-z]{1,3}(:[A-Za-z]{1,3})?$/.test(a)) return 0;
   m = /^[A-Za-z]{1,3}(\d+)$/.exec(a);
-  if (m) return Number(m[1]) - 1;
+  if (m) return Number(m[1]);
   m = /^[A-Za-z]{1,3}\d+:[A-Za-z]{1,3}(\d+)$/.exec(a);
   if (m) return Number(m[1]);
   return undefined;
@@ -536,14 +541,22 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
     while (top < V.length && (V[top] || []).filter((v) => !isEmpty(v)).length <= 1 && !(V[top] || []).every(isEmpty)) top++;
   }
   // Phản biện Gemini V5: vùng trộn dọc bắt đầu ở dòng tiêu đề (tiêu đề hai tầng, STT A1:A2) là một phần tiêu đề, không phải thân bảng
-  // → nới phần tiêu đề xuống hết vùng trộn đó (tối đa 3 dòng, vùng trộn dài hơn thì vẫn coi là thân bảng). So với mép tiêu đề GỐC
-  // (initTop), không so với top đang nới: chuỗi vùng trộn nối đuôi (A1:A3, B3:B5, C5:C7) không kéo top xuống thân bảng (phản biện Gemini vòng 2).
+  // → nới phần tiêu đề xuống hết vùng trộn đó. Kiểm toán nhóm 2, 6/12/2026: vùng trộn bắt đầu trong phần tiêu đề ĐÃ NỚI cũng là tiêu đề
+  // (A1:A2 rồi B2:B3: tiêu đề ba tầng), duyệt theo hàng đến khi ổn định; trần tổng: phần tiêu đề dài thêm tối đa 3 dòng so với mép GỐC
+  // (initTop), nên chuỗi vùng trộn nối đuôi dài (A1:A3, B3:B5, C5:C7) vẫn không kéo top xuống thân bảng (phản biện Gemini vòng 2).
   const headFrom = header >= 0 ? header : 0;
   const initTop = top;
-  for (const m of input.merges || []) {
-    const r0 = m.row - input.origin.row;
-    const r1 = r0 + m.rows - 1;
-    if (m.rows >= 2 && r0 >= headFrom && r0 < initTop && r1 >= initTop && r1 - initTop < 3) top = Math.max(top, r1 + 1);
+  const vMerges = (input.merges || [])
+    .filter((m) => m.rows >= 2)
+    .map((m) => ({ r0: m.row - input.origin.row, r1: m.row - input.origin.row + m.rows - 1 }))
+    .sort((a, b) => a.r0 - b.r0 || a.r1 - b.r1);
+  for (let grown = true; grown; ) {
+    grown = false;
+    for (const { r0, r1 } of vMerges)
+      if (r0 >= headFrom && r0 < top && r1 >= top && r1 - initTop < 3) {
+        top = r1 + 1;
+        grown = true;
+      }
   }
 
   if (input.merges?.length) {
@@ -595,14 +608,20 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
   // Chữ bị cắt (5/12/2026, nhóm 2 — chỉ báo, ước lượng theo cỡ chữ): ô chữ (không phải số) từ dòng tiêu đề trở xuống, không xuống
   // dòng, không co chữ, không nằm trong vùng trộn, chữ dài hơn cột quá CLIP_SLACK_CHARS ký tự, và ô phía chữ tràn sang có dữ liệu
   // (General / Left: ô bên phải; Right: ô bên trái; Center: một trong hai). Ô sát mép vùng soát (không biết ô bên cạnh) bỏ qua.
+  // Kiểm toán nhóm 2, 6/12/2026: ô xoay chữ (textOrientation khác 0, kể cả chữ dọc 180) không xét; căn giữa: một bên có dữ liệu là bị cắt
+  // bên đó (chữ căn giữa tràn cả hai bên), kể cả khi bên kia là mép vùng soát.
   if (input.display) {
     const D = input.display;
-    const inMerge = (r: number, c: number) =>
-      (input.merges || []).some((m) => {
-        const rr = input.origin.row + r;
-        const cc = input.origin.col + c;
-        return rr >= m.row && rr < m.row + m.rows && cc >= m.col && cc < m.col + m.cols;
-      });
+    // Kiểm toán nhóm 2, 6/12/2026: dựng một lần tập ô thuộc vùng trộn (cắt theo vùng soát) để tra O(1), thay cho duyệt mọi vùng trộn từng ô
+    const mergedCells = new Set<number>();
+    for (const m of input.merges || []) {
+      const rA = Math.max(0, m.row - input.origin.row);
+      const rB = Math.min(V.length - 1, m.row - input.origin.row + m.rows - 1);
+      const cA = Math.max(0, m.col - input.origin.col);
+      const cB = Math.min(width - 1, m.col - input.origin.col + m.cols - 1);
+      for (let r = rA; r <= rB; r++) for (let c = cA; c <= cB; c++) mergedCells.add(r * width + c);
+    }
+    const inMerge = (r: number, c: number) => mergedCells.has(r * width + c);
     const filled = (r: number, c: number) => !isEmpty(V[r]?.[c]) || isFormula(F[r]?.[c]) || inMerge(r, c);
     const clipped: string[] = [];
     for (let r = headFrom; r < V.length; r++) {
@@ -612,6 +631,7 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
         const p = D.cells[r]?.[c] || {};
         const w = D.widths[c];
         if (p.wrap || p.shrink || !(w > 0) || inMerge(r, c)) continue;
+        if (typeof p.orientation === "number" && p.orientation !== 0) continue; // chữ xoay / chữ dọc: bề ngang không theo độ dài chữ
         const size = p.size || 11;
         const text = String(D.text[r]?.[c] ?? v);
         if (estimateWidth(text, size) <= w + CLIP_SLACK_CHARS * 0.55 * size) continue;
@@ -621,7 +641,7 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
         let cut: boolean | null;
         if (al === "general" || al === "left") cut = right;
         else if (al === "right") cut = left;
-        else if (al === "center") cut = left === null || right === null ? null : left || right;
+        else if (al === "center") cut = left === true || right === true;
         else cut = false; // Căn giữa qua vùng chọn, Fill, Justify, Distributed: không xét
         if (cut) clipped.push(at(r, c));
       }
@@ -688,6 +708,23 @@ export const TABLE_KIND_VI: Record<TableIssueKind, string> = {
   clipped_text: "chữ bị cắt (ô bên cạnh có dữ liệu)",
   not_frozen: "bảng dài chưa cố định dòng tiêu đề",
 };
+
+/** Một phát hiện trong kết quả công cụ excel_check_table */
+export interface TableFindingOut {
+  kind: TableIssueKind;
+  /** Mã sổ mã chung (XB01–XB15) */
+  code?: string;
+  cell: string;
+  count: number;
+  cells?: string[];
+  message: string;
+}
+
+/** Phát hiện của checkTable → kết quả công cụ (kiểm toán nhóm 2, 6/12/2026: lớp Office từng tự ánh xạ và bỏ mất `code`; đưa về hàm thuần
+ *  để kiểm thử chặn). `pref` gắn tên sheet vào địa chỉ. `code` đặt ngay sau `kind`. */
+export function tableFindingsOut(issues: TableIssue[], pref: (cell: string) => string): TableFindingOut[] {
+  return issues.map((i) => ({ kind: i.kind, code: i.code, cell: pref(i.cell), count: i.count, ...(i.count > 1 ? { cells: i.cells.map(pref) } : {}), message: i.message }));
+}
 
 export function tableBrief(counts: Partial<Record<TableIssueKind, number>>): string {
   const parts = TABLE_ISSUE_KINDS.filter((k) => counts[k]).map((k) => `${TABLE_KIND_VI[k]}: ${counts[k]}`);

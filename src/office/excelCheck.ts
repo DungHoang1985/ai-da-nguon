@@ -3,7 +3,7 @@
  *  dòng trùng, mã trùng, STT lệch, định dạng số lệch, số hiện bị làm tròn, tên viết khác nhau. Lõi thuần: src/core/tablecheck.ts.
  *  Dùng cho cả trang Tiện ích lẫn AI (Miễn phí: nhóm lam_sach_khoa). Không ghi gì vào sổ tính. */
 import { ToolSpec } from "../core/agent/types";
-import { DisplayCell, checkTable, frozenRowsOf, tableBrief } from "../core/tablecheck";
+import { DisplayCell, checkTable, frozenRowsOf, tableBrief, tableFindingsOut } from "../core/tablecheck";
 import { compareBrief, compareRanges } from "../core/rangecompare";
 import { getRange } from "./excelCore";
 import { readMergedAreas } from "./excelMerge";
@@ -129,11 +129,12 @@ export async function executeExcelCheck(a: any): Promise<any> {
     const nCells = range.values.length * width;
     if (nCells <= MAX_DISPLAY_CELLS) {
       try {
-        range.load("text,columnIndex");
-        const props = range.getCellProperties({ format: { wrapText: true, shrinkToFit: true, horizontalAlignment: true, font: { size: true } } });
-        await ctx.sync();
+        range.load("text");
+        // textOrientation: CellPropertiesFormat, ExcelApi 1.9 (cùng mức getCellProperties); -90..90, 180 = chữ dọc
+        const props = range.getCellProperties({ format: { wrapText: true, shrinkToFit: true, horizontalAlignment: true, textOrientation: true, font: { size: true } } });
+        // Kiểm toán nhóm 2, 6/12/2026: độ rộng cột nạp cùng lượt đồng bộ (bản cũ chờ columnIndex rồi mới nạp, tốn thêm một lượt)
         const cols = Array.from({ length: width }, (_, j) => {
-          const c = ws.getRangeByIndexes(0, range.columnIndex + j, 1, 1).getEntireColumn();
+          const c = range.getColumn(j).getEntireColumn();
           c.load("format/columnWidth");
           return c;
         });
@@ -144,7 +145,7 @@ export async function executeExcelCheck(a: any): Promise<any> {
           cells: props.value.map((row) =>
             row.map((p) => {
               const f: any = p.format || {};
-              return { wrap: !!f.wrapText, shrink: !!f.shrinkToFit, size: f.font?.size, align: f.horizontalAlignment };
+              return { wrap: !!f.wrapText, shrink: !!f.shrinkToFit, size: f.font?.size, align: f.horizontalAlignment, ...(typeof f.textOrientation === "number" ? { orientation: f.textOrientation } : {}) };
             })
           ),
         };
@@ -164,7 +165,8 @@ export async function executeExcelCheck(a: any): Promise<any> {
       display,
     });
     const pref = (c: string) => `${sheetRef(ws.name)}!${c}`;
-    const findings = res.issues.map((i) => ({ kind: i.kind, cell: pref(i.cell), count: i.count, ...(i.count > 1 ? { cells: i.cells.map(pref) } : {}), message: i.message }));
+    // Kiểm toán nhóm 2, 6/12/2026: ánh xạ qua hàm thuần để giữ mã XB (bản cũ tự ánh xạ ở đây, bỏ mất code)
+    const findings = tableFindingsOut(res.issues, pref);
     const brief = tableBrief(res.counts);
     return {
       ok: true,

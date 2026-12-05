@@ -4,7 +4,8 @@
  *    thăm dò 5/12/2026). Bỏ tiêu đề đầu tiên của văn bản, tiêu đề trong bảng, đoạn rỗng, đoạn đã xóa.
  *  - Mục lục lệch tiêu đề: so chữ từng mục của trường TOC (bỏ số trang sau dấu tab) với chữ tiêu đề (NFC, gộp khoảng trắng, không
  *    phân biệt hoa thường; có thể kèm số tự đánh "1.", "Chương I"). KHÔNG so số trang (Office.js không biết trang thật).
- *  - Thiếu số trang: không đầu / chân trang nào có trường PAGE (hay NUMPAGES) mà văn bản dài hơn một trang. */
+ *  - Thiếu số trang: không đầu / chân trang nào có trường PAGE (hay NUMPAGES) mà văn bản dài hơn một trang. Số trang ở chân trang
+ *    (văn bản hành chính) chỉ báo khi chân trang có trường PAGE và văn bản nhiều trang. */
 import type { Issue } from "./consistency";
 import { OutlineItem, ParaRow, clauseAt, clauseLabel } from "./outline";
 
@@ -44,6 +45,18 @@ export function tocLevels(code: string): [number, number] | null {
 /** Trường là mục lục: mã bắt đầu bằng "TOC" (không lẫn "TOA", "TC") */
 export const isTocCode = (code: string) => /^\s*TOC(?=\s|\\|$)/i.test(clean(code));
 
+/** Các khóa (switch) một chữ của mã trường, chữ thường, bỏ phần trong ngoặc kép: `TOC \o "1-3" \c "Hình"` → {o, c} */
+export const fieldSwitches = (code: string) => new Set([...clean(code).replace(/"[^"]*"/g, " ").matchAll(/\\([a-z])/gi)].map((m) => m[1].toLowerCase()));
+
+/** Mục lục TIÊU ĐỀ (kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT): danh mục bảng / hình cũng là trường TOC nhưng có \c (theo SEQ)
+ *  hoặc \a (theo SEQ, không kèm nhãn) → bỏ; chỉ có \f (lấy từ trường TC) mà không có \o → không phải mục lục tiêu đề, bỏ. */
+export function isHeadingTocCode(code: string): boolean {
+  if (!isTocCode(code)) return false;
+  const sw = fieldSwitches(code);
+  if (sw.has("c") || sw.has("a")) return false;
+  return !(sw.has("f") && !sw.has("o"));
+}
+
 /** Chữ so sánh: NFC, bỏ ký tự trường, tab / xuống dòng mềm thành dấu cách, gộp khoảng trắng, chữ thường, bỏ dấu câu cuối */
 export const tocNorm = (s: string) =>
   clean(s)
@@ -54,12 +67,18 @@ export const tocNorm = (s: string) =>
     .toLocaleLowerCase("vi")
     .replace(/[\s.:;,]+$/, "");
 
+/** Số trang của mục lục: số Ả Rập hay La Mã, có thể kèm số chương trước dấu nối ("1-1", "2-15", "II-3", "A-4", "3–7", "1.5", "2:4" —
+ *  Word: Page Number Format > Include chapter number; kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT) */
+const PAGE_NO = "(?:(?:[0-9]+|[ivxlcdm]+|[a-z])\\s*[-–—.:]\\s*)?(?:[0-9]+|[ivxlcdm]+)";
+const PAGE_AFTER_TAB = new RegExp(`^\\s*${PAGE_NO}\\s*$`, "i");
+const PAGE_AFTER_DOTS = new RegExp(`[ .…·_]{3,}\\s*${PAGE_NO}\\s*$`, "i");
+
 /** Bỏ số trang ở cuối mục: sau dấu tab (mục lục của Word luôn có tab trước số trang, dấu chấm dẫn là kiểu tab), hoặc sau ≥ 3 dấu chấm */
 export function tocEntryText(s: string): string {
   const t = clean(s).replace(/[\r\n]+$/, "");
   const tab = t.lastIndexOf("\t");
-  if (tab >= 0 && /^\s*([0-9]+|[ivxlcdm]+)\s*$/i.test(t.slice(tab + 1))) return t.slice(0, tab);
-  return t.replace(/[ .…·_]{3,}\s*([0-9]+|[ivxlcdm]+)\s*$/i, "");
+  if (tab >= 0 && PAGE_AFTER_TAB.test(t.slice(tab + 1))) return t.slice(0, tab);
+  return t.replace(PAGE_AFTER_DOTS, "");
 }
 
 /** Bỏ số đầu tiêu đề ("1.", "1.2.", "I.", "a)", "Chương I", "Mục 2:", "Điều 5.", "Phần II -") để so khi một bên có số tự đánh */
@@ -76,6 +95,8 @@ export interface TocInput {
   code: string;
   /** Các đoạn trong kết quả của trường mục lục: chỉ số đoạn trong thân văn bản (-1 nếu không định vị được) và chữ */
   entries: { i: number; text: string }[];
+  /** Mục lục dài hơn số mục đã đọc (lớp Office chỉ đọc 400 dòng đầu): không kết luận tiêu đề nào thiếu (kiểm toán nhóm 2, 6/12/2026) */
+  truncated?: boolean;
 }
 
 const variants = (r: ParaRow) => {
@@ -87,7 +108,12 @@ const variants = (r: ParaRow) => {
 const TOC_TITLE = new Set(["mục lục", "table of contents", "contents", "nội dung"]);
 
 /** Mục lục lệch tiêu đề: mục không khớp tiêu đề nào; tiêu đề trong các cấp mục lục lấy mà không có trong mục lục.
- *  Mỗi loại một điểm (kind "reference": mục lục là dẫn chiếu tới tiêu đề), kèm các đoạn khác ở `also`. */
+ *  Mỗi loại một điểm (kind "reference": mục lục là dẫn chiếu tới tiêu đề), kèm các đoạn khác ở `also`.
+ *  Kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT:
+ *  - mã có \t (mục lấy từ kiểu riêng) hoặc \f (từ trường TC): mục không ứng với tiêu đề outline là bình thường → bỏ `toc_orphan`;
+ *  - mã có \b (chỉ lấy trong bookmark) hoặc mục lục chưa đọc hết (`truncated`) → bỏ `toc_missing`;
+ *  - `toc_missing` ghép MỘT-MỘT theo thứ tự (mỗi mục lục dùng cho tối đa một tiêu đề): hai tiêu đề cùng chữ mà mục lục chỉ có một
+ *    mục thì tiêu đề sau là thiếu. `toc_orphan` vẫn xét tồn tại (Set) — mục lục có mục trùng chữ thì không báo nhầm. */
 export function checkToc(toc: TocInput, rows: ParaRow[], outline: OutlineItem[] = []): Issue[] {
   const fix = "cập nhật mục lục (References → Update Table)";
   const entryRows = new Set(toc.entries.map((e) => e.i).filter((i) => i >= 0));
@@ -96,10 +122,9 @@ export function checkToc(toc: TocInput, rows: ParaRow[], outline: OutlineItem[] 
   const heads = rows.filter((r) => levelOf(r) && !r.deleted && !entryRows.has(r.i) && tocNorm(r.text) && !TOC_TITLE.has(tocNorm(r.text)));
   const headSet = new Set<string>();
   heads.forEach((r) => variants(r).forEach((v) => v && headSet.add(v)));
-  const entrySet = new Set<string>();
-  entries.forEach((e) => [e.t, stripLabel(e.t)].forEach((v) => v && entrySet.add(v)));
+  const sw = fieldSwitches(toc.code);
   const out: Issue[] = [];
-  const orphan = entries.filter((e) => !headSet.has(e.t) && !headSet.has(stripLabel(e.t)));
+  const orphan = sw.has("t") || sw.has("f") ? [] : entries.filter((e) => !headSet.has(e.t) && !headSet.has(stripLabel(e.t)));
   if (orphan.length) {
     const at = orphan.find((e) => e.i >= 0)?.i ?? toc.entries.find((e) => e.i >= 0)?.i ?? -1;
     out.push({
@@ -113,8 +138,17 @@ export function checkToc(toc: TocInput, rows: ParaRow[], outline: OutlineItem[] 
     });
   }
   const lv = tocLevels(toc.code);
-  if (lv) {
-    const missing = heads.filter((r) => levelOf(r) >= lv[0] && levelOf(r) <= lv[1] && ![...variants(r)].some((v) => v && entrySet.has(v)));
+  if (lv && !sw.has("b") && !toc.truncated) {
+    // Ghép một-một theo thứ tự: mỗi tiêu đề lấy mục lục CHƯA dùng đầu tiên có chung một biến thể chữ
+    const pool = entries.map((e) => ({ keys: new Set([e.t, stripLabel(e.t)].filter(Boolean)), used: false }));
+    const missing: ParaRow[] = [];
+    for (const r of heads) {
+      if (levelOf(r) < lv[0] || levelOf(r) > lv[1]) continue;
+      const vs = [...variants(r)].filter(Boolean);
+      const hit = pool.find((e) => !e.used && vs.some((v) => e.keys.has(v)));
+      if (hit) hit.used = true;
+      else missing.push(r);
+    }
     if (missing.length)
       out.push({
         kind: "reference",
@@ -129,8 +163,37 @@ export function checkToc(toc: TocInput, rows: ParaRow[], outline: OutlineItem[] 
   return out;
 }
 
-/** Trường đánh số trang: PAGE (số trang) hoặc NUMPAGES ("Trang X / Y"); không lẫn PAGEREF (dẫn chiếu tới trang của bookmark) */
+/** Trường đánh số trang: PAGE (số trang) hoặc NUMPAGES ("Trang X / Y"); không lẫn PAGEREF (dẫn chiếu tới trang của bookmark).
+ *  Dùng cho câu hỏi "văn bản có số trang không". */
 export const isPageFieldCode = (code: string) => /^\s*(PAGE|NUMPAGES)(?=\s|\\|$)/i.test(clean(code));
+
+/** Chỉ trường PAGE (số của trang đang in) — dùng cho "số trang đặt ở chân trang": chân trang chỉ có NUMPAGES ("Văn bản gồm N
+ *  trang") không phải là đánh số trang ở chân trang (kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT) */
+export const isPageNumberCode = (code: string) => /^\s*PAGE(?=\s|\\|$)/i.test(clean(code));
+
+/** Đầu / chân trang đã quét (mọi phần, các loại trang đang bật) */
+export interface PageFieldScan {
+  /** Đầu trang có trường PAGE hoặc NUMPAGES */
+  headerAny: boolean;
+  /** Chân trang có trường PAGE */
+  footerPage: boolean;
+  /** Chân trang có trường PAGE hoặc NUMPAGES */
+  footerAny: boolean;
+  /** Đầu trang có hình, hộp chữ (số trang có thể nằm trong đó) */
+  headerShapes: boolean;
+  /** Chân trang có hình, hộp chữ */
+  footerShapes: boolean;
+}
+
+/** Số trang đặt ở đâu (kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT): "footer" chỉ khi chân trang có trường PAGE VÀ đầu trang không
+ *  có hình / hộp chữ (số trang có thể nằm trong hình ở đầu trang → "unknown"). Chân trang chỉ có NUMPAGES: có trường số trang nhưng
+ *  không phải đánh số trang ở chân → "unknown" (không báo thiếu, không báo sai chỗ). */
+export function pageFieldPlace(s: PageFieldScan): PageNumberInput["found"] {
+  if (s.headerAny) return "header";
+  if (s.footerPage) return s.headerShapes ? "unknown" : "footer";
+  if (s.footerAny || s.headerShapes || s.footerShapes) return "unknown";
+  return "none";
+}
 
 /** Văn bản dài hơn chừng này đoạn có chữ thì coi là nhiều trang khi không đọc được số trang */
 export const MULTI_PAGE_PARAS = 40;
@@ -159,10 +222,12 @@ export interface PageNumberInput {
 /** Cảnh báo số trang (chỉ báo). null = không báo. */
 export function pageNumberWarning(o: PageNumberInput): { kind: PageNumberKind; element: string; actual: string; expected: string } | null {
   if (o.found === "unknown" || o.found === "header") return null;
-  if (o.found === "footer") return o.nd30 ? { kind: "page_number_footer", element: "Số trang", actual: "số trang đặt ở chân trang", expected: ND30_PAGE_RULE } : null;
   const known = typeof o.pages === "number" && o.pages > 0;
   const multi = known ? (o.pages as number) > 1 : o.paragraphs > MULTI_PAGE_PARAS;
+  // Văn bản một trang: trang đầu không hiện số (NĐ30, "Khác trang đầu") nên số ở chân trang Primary không hiện ra — không báo
+  // (kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT: trước đây báo WT02 cả văn bản một trang)
   if (!multi) return null;
+  if (o.found === "footer") return o.nd30 ? { kind: "page_number_footer", element: "Số trang", actual: "số trang đặt ở chân trang", expected: ND30_PAGE_RULE } : null;
   return {
     kind: "page_number_missing",
     element: "Số trang",

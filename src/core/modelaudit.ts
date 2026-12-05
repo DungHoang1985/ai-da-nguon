@@ -210,6 +210,33 @@ export function auditModel(input: AuditInput): AuditResult {
   return { findings: withCodes(findings, MODEL_CODES), counts, scanned: { cells: rows * cols, formulas, constants } };
 }
 
+/** Một phát hiện trong kết quả công cụ excel_audit_model */
+export interface ModelFindingOut {
+  kind: AuditKind;
+  /** Mã sổ mã chung (XM01–XM05) */
+  code?: string;
+  cell: string;
+  count?: number;
+  cells?: string[];
+  detail: string;
+  suggestion?: string;
+  level?: "possible";
+}
+
+/** Phát hiện của auditModel → kết quả công cụ, tối đa `max` điểm (kiểm toán nhóm 2, 6/12/2026: lớp Office từng tự ánh xạ và bỏ mất
+ *  `code`; đưa về hàm thuần để kiểm thử chặn). `pref` gắn tên sheet vào địa chỉ. `code` đặt ngay sau `kind`. */
+export function modelFindingsOut(findings: AuditFinding[], pref: (cell: string) => string, max = 80): ModelFindingOut[] {
+  return findings.slice(0, max).map((f) => ({
+    kind: f.kind,
+    code: f.code,
+    cell: pref(f.cell),
+    ...(f.count > 1 ? { count: f.count, cells: f.cells.map(pref) } : {}),
+    detail: f.detail,
+    ...(f.suggestion ? { suggestion: f.suggestion } : {}),
+    ...(f.level ? { level: f.level } : {}),
+  }));
+}
+
 /* ---------- NPV chiết khấu cả dòng tiền năm 0 (5/12/2026, kiểm định văn phòng Q4; sửa theo phản biện Gemini N7, N8, V7) ----------
  * Excel NPV(r, v1…vn) = Σ vk/(1+r)^k: giá trị ĐẦU TIÊN bị chia (1+r). Mô hình đặt khoản đầu tư năm 0 (số âm) làm ô đầu của vùng thì
  * NPV bị chiết khấu thêm một kỳ (đo trong Excel 5/12/2026: D3 = −1000 → =NPV(H1,D3:D6) ra −19,12, =D3+NPV(H1,D4:D6) ra −21,04).

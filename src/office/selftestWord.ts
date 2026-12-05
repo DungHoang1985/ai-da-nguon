@@ -1875,21 +1875,29 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
 
       if (!sup("1.5")) msgs.push("bỏ phần mục lục, số trang (cần WordApi 1.5)");
       else {
-        // Mục lục chèn ngay trước tiêu đề thử (Word dựng mục từ mọi tiêu đề lúc chèn); rồi đổi chữ tiêu đề cấp ba → lệch
+        // Mục lục chèn ngay trước tiêu đề thử (Word dựng mục từ mọi tiêu đề lúc chèn); rồi đổi chữ tiêu đề cấp ba → lệch.
+        // Kiểm toán nhóm 2, 6/12/2026: chèn thêm một DANH MỤC HÌNH (trường TOC \c "Figure") ĐỨNG TRƯỚC mục lục tiêu đề — phép soát
+        // phải bỏ qua nó (bản cũ lấy trường TOC đầu tiên → so dòng "No table of figures entries found." với tiêu đề → báo mục thừa).
         await untracked(async (ctx) => {
           const ps = ctx.document.body.paragraphs;
           ps.load("items/text");
           await ctx.sync();
           const p = ps.items.find((x) => x.text === MARK) as Word.Paragraph;
-          const f = p.insertParagraph("", "After").getRange("Start").insertField("Start" as any, "TOC" as any, '\\o "1-3" \\h \\z \\u');
+          const holder = p.insertParagraph("", "After");
+          const f = holder.getRange("Start").insertField("Start" as any, "TOC" as any, '\\o "1-3" \\h \\z \\u');
+          const fig = holder.insertParagraph("", "Before").getRange("Start").insertField("Start" as any, "TOC" as any, '\\h \\z \\c "Figure"');
           await ctx.sync();
           tocMade = true;
           f.updateResult();
+          fig.updateResult();
           await ctx.sync();
         });
         const i3b = await need(H3);
-        const pre = (await allIssues({ checks: ["reference"] })).filter((x) => /mục lục/i.test(x.message) && (x.i === i3b || (x.also || []).includes(i3b)));
+        const ref0 = (await allIssues({ checks: ["reference"] })).filter((x) => /mục lục/i.test(x.message));
+        const pre = ref0.filter((x) => x.i === i3b || (x.also || []).includes(i3b));
         expect(!pre.length, `Mục lục vừa dựng mà vẫn báo tiêu đề thử lệch: ${JSON.stringify(pre).slice(0, 300)}`);
+        const orphan0 = ref0.filter((x) => /không khớp tiêu đề/.test(x.message));
+        expect(!orphan0.length, `Có danh mục hình (TOC \\c) đứng trước mà soát lại lấy nhầm nó làm mục lục, báo mục thừa: ${JSON.stringify(orphan0).slice(0, 300)}`);
         await untracked(async (ctx) => {
           const ps = ctx.document.body.paragraphs;
           ps.load("items/text");
@@ -1903,7 +1911,7 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
           ref.some((x) => /chưa có trong mục lục/.test(x.message) && (x.i === i3c || (x.also || []).includes(i3c))) && ref.some((x) => /không khớp tiêu đề/.test(x.message)) && ref.every((x) => /Update Table/.test(x.message)),
           `Đổi chữ tiêu đề sau khi lập mục lục mà không báo lệch: ${JSON.stringify(ref).slice(0, 400)}`
         );
-        msgs.push("mục lục: khớp thì không báo, đổi chữ tiêu đề thì báo cả mục thừa lẫn tiêu đề thiếu");
+        msgs.push("mục lục: bỏ qua danh mục hình (\\c) đứng trước; khớp thì không báo, đổi chữ tiêu đề thì báo cả mục thừa lẫn tiêu đề thiếu");
 
         // Số trang: đặt một trường PAGE ở đầu trang phần 1 → không còn cảnh báo thiếu số trang; gỡ ra → trở lại như trước
         const pf1 = await run("word_check_page_format", {});
@@ -1936,7 +1944,7 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
     } finally {
       await untracked(async (ctx) => {
         if (tocMade) {
-          // Mục lục thử nằm giữa đoạn mốc và tiêu đề cấp một thử: xóa trường rồi xóa các đoạn còn lại ở giữa
+          // Mục lục thử (và danh mục hình thử) nằm giữa đoạn mốc và tiêu đề cấp một thử: xóa trường rồi xóa các đoạn còn lại ở giữa
           const ps = ctx.document.body.paragraphs;
           ps.load("items/text");
           await ctx.sync();

@@ -674,6 +674,9 @@ export async function runSelfTest(tools: HostToolSet, onProgress: (steps: TestSt
         expect(fonts.length === 2 && fonts.some((x: any) => x.slide === a && /Comic Sans MS/.test(x.message)) && fonts.some((x: any) => x.slide === b && /Courier New/.test(x.message)), `Phông lạ: ${JSON.stringify(fonts.map((x: any) => x.message))}`);
         expect(small.length === 2 && small.some((x: any) => x.slide === a && /cỡ 9 pt/.test(x.message)) && small.some((x: any) => x.slide === b && /cỡ 10 pt/.test(x.message)), `Chữ nhỏ: ${JSON.stringify(small.map((x: any) => x.message))}`);
         expect(noTitle.length === 1 && noTitle[0].slide === c, `Thiếu tiêu đề: ${JSON.stringify(noTitle.map((x: any) => x.message))}`);
+        // Kiểm toán nhóm 2 (6/12/2026): mọi điểm mang mã sổ mã chung PPxx (lớp Office từng làm rơi mất)
+        const noCode = r.issues.filter((x: any) => !/^PP\d\d$/.test(String(x.code || "")));
+        expect(noCode.length === 0, `Điểm thiếu mã PPxx: ${JSON.stringify(noCode.map((x: any) => x.kind))}`);
         const other = r.issues.filter((x: any) => !["font", "small_text", "missing_title"].includes(x.kind));
         expect(other.length === 0, `Báo thêm điểm không cài: ${JSON.stringify(other.map((x: any) => x.message))}`);
         return `Tìm đủ 5/5: ${r.brief}; phông mẫu ${r.template_fonts.join(", ")}`;
@@ -718,6 +721,7 @@ export async function runSelfTest(tools: HostToolSet, onProgress: (steps: TestSt
         expect(dense.length === 1 && dense[0].slide === a, `Slide quá nhiều chữ: ${JSON.stringify(dense.map((x: any) => x.message))}`);
         expect(run.length === 1 && run[0].slide === a && run[0].message.startsWith(`Slide ${a}–${c}`), `Chuỗi dày chữ: ${JSON.stringify(run.map((x: any) => x.message))}`);
         expect(covered.length === 1 && covered[0].shape === hidden, `Chữ bị che: ${JSON.stringify(covered.map((x: any) => x.message))}`);
+        expect(covered[0].code === "PP12" && dense[0].code === "PP10" && run[0].code === "PP11", `Mã: ${covered[0].code}, ${dense[0].code}, ${run[0].code}`);
         expect(!of("overlap").some((x: any) => x.slide === d), `Báo thêm overlap cho cặp đã báo bị che: ${JSON.stringify(of("overlap").map((x: any) => x.message))}`);
         return `${dense[0].message} · ${run[0].message} · ${covered[0].message}`;
       });

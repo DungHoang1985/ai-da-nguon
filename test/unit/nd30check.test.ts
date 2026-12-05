@@ -546,3 +546,61 @@ describe("NĐ30 — rà nd30check (ChatGPT)", () => {
     assert.strictEqual(checkNd30(good()).notes, undefined, "đoạn riêng: không ghi chú");
   });
 });
+
+// Kiểm toán nhóm 2 (6/12/2026, Gemini/ChatGPT) — mỗi mục có ca cố ý sai phải trượt khi hoàn nguyên bản sửa
+describe("NĐ30 — kiểm toán nhóm 2 (6/12/2026)", () => {
+  const re = (ps: Omit<NdPara, "i">[]) => ps.map((p, i) => ({ ...p, i }));
+  const QH = { text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" };
+  const TN = { text: "Độc lập - Tự do - Hạnh phúc" };
+
+  it("7a. cách đoạn: spaceBefore của đoạn sau không đọc được (null) thì không xét, không coi là 0", () => {
+    const a = bad(15, { spaceAfter: 0 });
+    a[16] = { ...a[16], spaceBefore: null as unknown as number };
+    assert.ok(!els(a).includes("Nội dung (cách đoạn)@15"), JSON.stringify(els(a)));
+    a[16] = { ...a[16], spaceBefore: undefined };
+    assert.ok(!els(a).includes("Nội dung (cách đoạn)@15"), "undefined cũng không xét");
+    // CA ĐỐI CHỨNG: đọc được 0 thì vẫn báo
+    has(bad(15, { spaceAfter: 0 }), "Nội dung (cách đoạn)", 15);
+  });
+
+  it("7b. tự chạy: tên loại chỉ tìm trong vùng tên văn bản (trước Kính gửi, Căn cứ, Điều 1.) và tính đoạn kiểu in hoa (allCaps)", () => {
+    // Đơn (không phải văn bản hành chính) có dòng "BÁO CÁO" ở thân sau "Kính gửi": không tự chạy
+    assert.ok(!nd30Auto(re([QH, TN, { text: "ĐƠN ĐỀ NGHỊ" }, { text: "Kính gửi: Ủy ban nhân dân phường" }, { text: "BÁO CÁO" }, { text: "Tôi xin trình bày như sau." }])));
+    // CA ĐỐI CHỨNG: cùng dòng ở vùng tên thì tự chạy
+    assert.ok(nd30Auto(re([QH, TN, { text: "BÁO CÁO" }, { text: "Kính gửi: Ủy ban nhân dân phường" }])));
+    // Tên loại gõ chữ thường nhưng kiểu in hoa (allCaps) là dòng tên loại
+    assert.ok(nd30Auto(re([QH, TN, { text: "Quyết định", allCaps: true }, { text: "Về việc phê duyệt kế hoạch" }])));
+    // CA ĐỐI CHỨNG: chữ thường không allCaps thì không phải dòng tên loại
+    assert.ok(!nd30Auto(re([QH, TN, { text: "Quyết định", allCaps: false }, { text: "Về việc phê duyệt kế hoạch" }])));
+    // Các kiểm thử tự chạy có sẵn (quyết định, công văn, V/v) vẫn đúng
+    assert.ok(nd30Auto(good()));
+  });
+
+  it("7c. ký hiệu hợp đồng bất động sản trong dòng Số không phải dấu hiệu văn bản hành chính; HĐND, HĐQT, HĐTV vẫn là", () => {
+    for (const c of ["HĐMBCH", "HĐMBNƠ", "HĐNT", "HĐDV", "HĐTC", "HĐMG", "HĐGV", "HĐCT", "HĐTN", "TTĐC", "VBCN", "HĐCC"]) {
+      assert.ok(!soNd30(`Số: 01/2026/${c}-ABC`), c);
+      assert.ok(!soNd30(`Số: 05/CTY-${c}`), `${c} ở cuối`);
+    }
+    // chữ tổ hợp (NFD) vẫn nhận ra
+    assert.ok(!soNd30(`Số: 05/CTY-${"HĐMBNƠ".normalize("NFD")}`));
+    // CA ĐỐI CHỨNG: cơ quan ban hành văn bản hành chính
+    for (const s of ["Số: 15/NQ-HĐND", "Số: 05/QĐ-HĐQT", "Số: 03/QĐ-HĐTV", "Số: 05/QĐ-UBND"]) assert.ok(soNd30(s), s);
+    assert.ok(!nd30Auto(re([QH, TN, { text: "Số: 12/2026/HĐMBCH-ABC" }])));
+  });
+
+  it("7d. bảng phía trên (ô “Mật”) tách khỏi bảng đầu trang bằng đoạn trống ngoài bảng: không gộp vào tên cơ quan", () => {
+    const rows: Omit<NdPara, "i">[] = [
+      { ...cell, cell: { row: 0, col: 0 }, text: "Mật", size: 14, bold: true, italic: false },
+      { text: "", inTable: false, size: 14 },
+      ...good().map(({ i: _i, ...p }) => p),
+    ];
+    const r = checkNd30(re(rows));
+    assert.ok(r.found.includes("Tên cơ quan"), JSON.stringify(r.found));
+    const at0 = r.warnings.filter((w) => w.p === 0);
+    assert.deepStrictEqual(at0, [], `ô “Mật” bị coi là tên cơ quan: ${JSON.stringify(at0)}`);
+    // Tên cơ quan vẫn là hai dòng của bảng đầu trang: sửa cỡ dòng chủ quản thì báo đúng chỗ
+    const r2 = rows.slice();
+    r2[2] = { ...r2[2], size: 15 };
+    assert.ok(checkNd30(re(r2)).warnings.some((w) => w.p === 2 && w.element === "Tên cơ quan chủ quản"));
+  });
+});

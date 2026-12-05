@@ -81,7 +81,8 @@ describe("Sổ mã phát hiện — Word (WN, WT)", () => {
   it("cảnh báo thể thức trang mang loại có mã: số trang, bảng / ảnh, thành phần NĐ30", () => {
     const pn = pageNumberWarning({ found: "none", pages: 3, paragraphs: 10, nd30: false });
     assert.strictEqual(WORD_PAGE_CODES[pn!.kind].code, "WT01");
-    const ft = pageNumberWarning({ found: "footer", paragraphs: 10, nd30: true });
+    // chân trang chỉ báo khi nhiều trang (kiểm toán nhóm 2, 6/12/2026: văn bản một trang không báo)
+    const ft = pageNumberWarning({ found: "footer", pages: 3, paragraphs: 10, nd30: true });
     assert.strictEqual(WORD_PAGE_CODES[ft!.kind].code, "WT02");
     const ow = objectWarnings([{ kind: "table", n: 1, width: 700, content: 467, rows: 12, headerRows: 0 }]);
     assert.deepStrictEqual(ow.map((w) => WORD_PAGE_CODES[w.what].code), ["WT03", "WT05"]);

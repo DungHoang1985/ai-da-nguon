@@ -8,7 +8,7 @@ import { ALL_CHECKS, EXTRA_CHECKS, IssueKind, checkConsistency } from "../core/c
 import { PageSetupInfo, ParaFont, VAN_BAN_HANH_CHINH, checkPageFormat, customStandard } from "../core/pageformat";
 import { compareVersions } from "../core/compare";
 import { nonBreakReport } from "../core/vn/nonbreak";
-import { checkToc, isPageFieldCode, isTocCode, pageNumberWarning } from "../core/docstructure";
+import { PageFieldScan, checkToc, isHeadingTocCode, isPageFieldCode, isPageNumberCode, pageFieldPlace, pageNumberWarning } from "../core/docstructure";
 import { WORD_PAGE_CODES, consistencyCode } from "../core/findingcodes";
 import { NdPara, Nd30Result, checkNd30, isOutlineHeading, nd30Auto } from "../core/nd30check";
 import { isQuocHieu } from "../core/adminReformat";
@@ -175,20 +175,23 @@ export function createWordReviewTools(deps: ReviewDeps) {
           /* không đọc được ô điền mẫu: bỏ qua phần này */
         }
       }
-      // Mục lục lệch tiêu đề (5/12/2026, docstructure.ts): trường TOC đầu tiên; so chữ từng mục với tiêu đề, không so số trang
+      // Mục lục lệch tiêu đề (5/12/2026, docstructure.ts): trường TOC TIÊU ĐỀ đầu tiên (bỏ danh mục bảng / hình \c, \a và mục lục chỉ
+      // lấy trường TC \f — kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT); so chữ từng mục với tiêu đề, không so số trang.
+      // Mục lục dài hơn TOC_MAX dòng: chỉ đọc TOC_MAX dòng đầu và báo `truncated` để không kết luận tiêu đề thiếu.
       if (checks.includes("reference") && supports("1.4")) {
         try {
           const fs = ctx.document.body.fields;
           fs.load("items/code");
           await ctx.sync();
-          const toc = fs.items.find((f) => isTocCode(String(f.code || "")));
+          const toc = fs.items.find((f) => isHeadingTocCode(String(f.code || "")));
           if (toc) {
+            const TOC_MAX = 400;
             const tps = toc.result.paragraphs;
             tps.load(`items/text${supports("1.6") ? ",items/uniqueLocalId" : ""}`);
             await ctx.sync();
             const at = locator(rows, outline);
-            const entries = tps.items.slice(0, 400).map((p) => ({ i: at(p).i ?? -1, text: String(p.text || "") }));
-            for (const x of checkToc({ code: String(toc.code), entries }, rows, outline))
+            const entries = tps.items.slice(0, TOC_MAX).map((p) => ({ i: at(p).i ?? -1, text: String(p.text || "") }));
+            for (const x of checkToc({ code: String(toc.code), entries, truncated: tps.items.length > TOC_MAX }, rows, outline))
               issues.push({ kind: x.kind, code: consistencyCode(x), i: x.p, ...(x.clause ? { clause: x.clause } : {}), message: x.message, ...(x.also?.length ? { also: x.also } : {}) });
           }
         } catch {
@@ -593,6 +596,8 @@ export function createWordReviewTools(deps: ReviewDeps) {
       }
       // Số trang (5/12/2026, docstructure.ts): trường PAGE / NUMPAGES ở đầu, chân trang của mọi phần (trang đầu khác, trang chẵn khi
       // phần đó bật); văn bản nhiều trang mà không có → cảnh báo. Đầu / chân trang có hình, hộp chữ (số trang có thể nằm trong đó) → không báo.
+      // Kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT: "số trang ở chân trang" chỉ khi chân trang có trường PAGE (NUMPAGES "Văn bản gồm N
+      // trang" không tính) và đầu trang không có hình / hộp chữ; tách hình ở đầu trang với hình ở chân trang (pageFieldPlace).
       let pageWarn: ReturnType<typeof pageNumberWarning> = null;
       if (supports("1.3", "WordApiDesktop") && supports("1.4")) {
         try {
@@ -616,17 +621,17 @@ export function createWordReviewTools(deps: ReviewDeps) {
             return { sec, parts };
           });
           await ctx.sync();
-          let inHeader = false;
-          let inFooter = false;
-          let shapes = false;
+          const scan: PageFieldScan = { headerAny: false, footerPage: false, footerAny: false, headerShapes: false, footerShapes: false };
           for (const x of list) {
             const st = x.sec.pageSetup;
             for (const q of x.parts) {
               if (q.t === "FirstPage" && !st.differentFirstPageHeaderFooter) continue;
               if (q.t === "EvenPages" && !st.oddAndEvenPagesHeaderFooter) continue;
-              if (q.h.fields.items.some((f) => isPageFieldCode(String(f.code || "")))) inHeader = true;
-              if (q.f.fields.items.some((f) => isPageFieldCode(String(f.code || "")))) inFooter = true;
-              if ((q.hs?.items.length || 0) + (q.fsh?.items.length || 0) > 0) shapes = true;
+              if (q.h.fields.items.some((f) => isPageFieldCode(String(f.code || "")))) scan.headerAny = true;
+              if (q.f.fields.items.some((f) => isPageNumberCode(String(f.code || "")))) scan.footerPage = true;
+              if (q.f.fields.items.some((f) => isPageFieldCode(String(f.code || "")))) scan.footerAny = true;
+              if ((q.hs?.items.length || 0) > 0) scan.headerShapes = true;
+              if ((q.fsh?.items.length || 0) > 0) scan.footerShapes = true;
             }
           }
           // Số trang Word cho biết (WordApiDesktop 1.2, cửa sổ đang mở); không đọc được thì ước theo số đoạn có chữ
@@ -642,7 +647,7 @@ export function createWordReviewTools(deps: ReviewDeps) {
             }
           }
           pageWarn = pageNumberWarning({
-            found: inHeader ? "header" : inFooter ? "footer" : shapes ? "unknown" : "none",
+            found: pageFieldPlace(scan),
             pages,
             paragraphs: fonts.filter((f) => f.chars > 0).length,
             nd30: wantNd,

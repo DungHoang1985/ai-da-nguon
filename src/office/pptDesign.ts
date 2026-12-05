@@ -4,7 +4,7 @@
  *  Các API dùng ở đây đã thăm dò trong PowerPoint 16/11/2026 (kiem-thu/cdp-bai/tham-do-3-ppt.js, bảng ở tasks/dot/dot-3/dot-3.md).
  *  Không có API cho ghi chú diễn giả và phông chủ đề: phông chủ đề đọc từ gói tệp của một slide xuất ra (chỉ đọc). */
 import { ToolSpec, UndoEntry } from "../core/agent/types";
-import { DeckFill, DeckPara, DeckShape, DeckSlide, checkDeck, deckBrief } from "../core/deckcheck";
+import { DeckFill, DeckPara, DeckShape, DeckSlide, checkDeck, deckBrief, deckIssuesOut } from "../core/deckcheck";
 import { exportSlide, fitTableToSlide, restoreSlideUndo, slideSizePt } from "./pptAdvanced";
 import { themeColors } from "./pptCore";
 import { shapeOn, slideAt, supports } from "./pptCore";
@@ -243,11 +243,22 @@ async function readTableCells(ctx: PowerPoint.RequestContext, kept: Kept[]) {
       tabs.push({ d: k.deck.shapes[n], t });
     });
   if (!tabs.length) return;
+  const put = ({ d, t }: { d: DeckShape; t: PowerPoint.Table }) => (d.cells = (t.values || []).map((r) => r.map((c) => String(c ?? ""))));
   try {
     await ctx.sync();
-    tabs.forEach(({ d, t }) => (d.cells = (t.values || []).map((r) => r.map((c) => String(c ?? "")))));
+    tabs.forEach(put);
   } catch {
-    /* không đọc được bảng: slide đó đếm thiếu chữ trong bảng (chỉ có thể báo ít hơn, không báo sai) */
+    // Kiểm toán nhóm 2 (Gemini V7, 6/12/2026): một bảng hỏng làm hỏng cả lô → đọc lại TỪNG bảng (như readContrastData). Bảng vẫn
+    // hỏng thì để trống: slide đó đếm thiếu chữ trong bảng (chỉ có thể báo ít hơn, không báo sai).
+    for (const x of tabs) {
+      try {
+        x.t.load("values");
+        await ctx.sync();
+        put(x);
+      } catch {
+        /* bỏ qua bảng này */
+      }
+    }
   }
 }
 
@@ -420,7 +431,7 @@ export async function executePptDesign(name: string, a: any, log: UndoEntry[]): 
             : note,
           ...(images.length ? { check_list: SLIDE_CHECKLIST } : {}),
           ...(note && images.length ? { note } : {}),
-          measured: layout.map((i) => i.message),
+          measured: layout.map((i) => `[${i.code}] ${i.message}`),
           shapes: shapesOf(data[0]),
           ...(data.length > 1 ? { other_slides: data.slice(1).map((d) => ({ slide: d.slide, shapes: shapesOf(d) })) } : {}),
           ...(images.length ? { __images: images } : {}),
@@ -441,7 +452,7 @@ export async function executePptDesign(name: string, a: any, log: UndoEntry[]): 
           min_font_size: rep.minSize,
           problems: rep.issues.length,
           counts: rep.counts,
-          issues: rep.issues.slice(0, 120).map((i) => ({ kind: i.kind, slide: i.slide, ...(i.shape ? { shape: i.shape } : {}), message: i.message, ...(i.fix ? { fix: i.fix } : {}) })),
+          issues: deckIssuesOut(rep.issues, 120),
           message: rep.issues.length ? `Có ${rep.issues.length} điểm cần xem. Chữ tràn khung là ước lượng: muốn chắc thì chụp slide đó bằng ppt_get_slide_image.` : "Không thấy điểm lệch mẫu nào bằng phép kiểm bằng mã.",
         };
       });

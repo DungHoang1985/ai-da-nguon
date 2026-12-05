@@ -78,13 +78,13 @@ Quy tắc:
 Ngưỡng là ước lượng; không tự sửa.
 
 Đo trong Excel 5/12/2026 (`kiem-thu/cdp-bai/tham-do-nhom2-excel.js`):
-- `freezePanes.getLocationOrNullObject()`: chưa cố định → null; `freezeRows(1)` → "'S'!1:1"; `freezeColumns(2)` → "'S'!A:B"; `freezeAt(B3)` → "'S'!B3" (MỘT ô: cố định các hàng trên B3 và các cột trái B).
+- `freezePanes.getLocationOrNullObject()`: chưa cố định → null; `freezeRows(1)` → "'S'!1:1"; `freezeColumns(2)` → "'S'!A:B"; `freezeAt(B3)` → "'S'!B3" (MỘT ô). Số hàng thật đo bằng COM `ActiveWindow` (6/12/2026): khung cố định chứa CHÍNH hàng và cột của ô — B3: SplitRow 1, SplitColumn 1, ScrollRow 4 (chỉ hàng 3 đứng yên, hàng 1–2 cuộn khuất); A1 → hàng 1; `freezeAt(A1:B3)` → "'S'!A1:B3", 3 hàng, 2 cột. Ghi chú cũ "cố định các hàng TRÊN B3" là suy luận, sai.
 - Sheet mới: `pageLayout.paperSize` đọc **null** (chưa đặt — trường hợp phổ biến), `orientation` "Portrait", lề trái / phải 50,4 (pt), `zoom` {scale: 100, horizontalFitToPages: null}. Đặt A4 → "A4". Co vừa 1 trang ngang → horizontalFitToPages 1, `scale` **null**.
 - Cột ẩn: `getEntireColumn().format.columnWidth` = 0.
 - `getCellProperties` đọc đúng `shrinkToFit`, `wrapText`, `horizontalAlignment` (ô chưa đặt: "General"), `font.size`.
 
 Quy tắc:
-- `excel_check_table` `not_frozen`: có dòng tiêu đề, hơn 30 dòng dữ liệu, dòng tiêu đề ở trên hàng 16, và hàng cuối vùng cố định (`frozenRowsOf`: null → 0; "1:1" → 1; "A:B" → 0; "B3" → 2 hàng; dạng vùng "A1:B2" → 2; đọc không ra → không xét) không nằm trong phần tiêu đề (gồm tiêu đề nhiều tầng do trộn dọc) → gợi ý `excel_sheet freeze_rows`.
+- `excel_check_table` `not_frozen`: có dòng tiêu đề, hơn 30 dòng dữ liệu, dòng tiêu đề ở trên hàng 16, và hàng cuối vùng cố định (`frozenRowsOf`: null → 0; "1:1" → 1; "A:B" → 0; "B3" → 3 (hàng cuối của vùng cố định, đo 6/12); dạng vùng "A1:B2" → 2; đọc không ra → không xét) không nằm trong phần tiêu đề (gồm tiêu đề nhiều tầng do trộn dọc) → gợi ý `excel_sheet freeze_rows`.
 - `excel_check_table` `clipped_text` (vùng ≤ 20.000 ô): ô CHỮ từ dòng tiêu đề trở xuống, không xuống dòng, không co chữ, không trong vùng trộn, `estimateWidth` > độ rộng cột + 3 ký tự (0,55 × cỡ chữ), ô phía chữ tràn sang có dữ liệu (kể cả công thức trả ""): General / Left → ô phải; Right → ô trái; Center → một trong hai; Căn giữa qua vùng chọn, Fill, Justify không xét; ô sát mép vùng soát bỏ qua.
 - Soát bản in (`excel_page_setup`) cảnh báo cột tràn sang trang in thứ 2 (`columnSpill`): khổ trong `PAPER_PT` (khổ chưa đặt — null — tính theo A4, câu báo ghi "khổ giấy chưa đặt, tính theo A4"; khổ lạ thì không xét), hướng, lề trái / phải (pt), `zoom.scale`; đã co vừa trang (ngang hoặc chỉ theo chiều cao; lúc đó `scale` null) hoặc thiếu hướng / lề / tỷ lệ thì không xét. Tính theo độ rộng SAU khi thu cột rộng quá mức; dung sai 2pt; cột rộng 0 (ẩn) không in. Gợi ý: xoay ngang (nói rõ có vừa không), thu cột, co vừa 1 trang ngang kèm tỷ lệ co ước tính (dưới 75% thì cảnh báo chữ in rất nhỏ).
 
@@ -92,7 +92,16 @@ Quy tắc:
 
 - `center_across` kèm `horizontal_alignment`: cách căn người dùng chọn thắng (`alignAfterUnmerge(align, userAlign)`).
 - Câu kết quả bỏ trộn tách: căn trái / General chứa chữ; căn phải; General chứa SỐ (số nằm bên phải, bỏ trộn xong vẫn căn phải ở mép ô đầu — cần `values` của `snapshotMany`); không đọc được căn cũ.
-- Tiêu đề nhiều tầng: vùng trộn dọc chỉ nới phần tiêu đề khi bắt đầu trên mép tiêu đề GỐC (chuỗi A1:A3, B3:B5, C5:C7 không kéo xuống thân bảng).
+- Tiêu đề nhiều tầng: vùng trộn dọc nới phần tiêu đề, tối đa thêm 3 dòng so với mép tiêu đề GỐC (chuỗi A1:A3, B3:B5, C5:C7 không kéo xuống thân bảng; A1:A2 rồi B2:B3 vẫn là tiêu đề — xem mục kiểm toán nhóm 2 dưới).
 - `restoreThenMerge`: từng bản chụp một lần đồng bộ; chỉ trộn lại vùng đã trả được nội dung (`remergePlan`); chưa trọn thì ném "Hoàn tác một phần: …" nêu đúng vùng (khung chat hiện thành lỗi Hoàn tác).
 - `excelRisk` xét cả mục trong `more` (`centerAcrossRiskItems`); ngưỡng 10.000 ô so theo từng vùng (mỗi vùng có bản chụp và Hoàn tác riêng), trong một vùng so TỔNG ô các vùng trộn (`centerAcrossTooBig`).
 - `npv_year0`: gợi ý giữ `$` từng phần (`=NPV($H$1,$D$4:$D$9)` → `=$D$4+NPV($H$1,$D$5:$D$9)`). Dãy số trơn 1, 2, 3… chỉ là nhãn kỳ khi ô tiêu đề (≤ 3 ô trước dãy) có Năm / Kỳ / Tháng / Quý / Year…, hoặc dãy từ 0, hoặc là năm dương lịch; không thì coi như cột STT. Chỉ đoán theo độ lớn (không có nhãn kỳ 0) → `level: "possible"`, câu hỏi "có thể … kiểm tra lại"; nhãn năm dương lịch thì nói "không rõ kỳ 0".
+
+## Kiểm toán nhóm 2 (6/12/2026)
+
+- Kết quả `excel_check_table` / `excel_audit_model` ánh xạ qua `tableFindingsOut` / `modelFindingsOut` (hàm thuần, giữ `code` XB/XM ngay sau `kind`); lớp Office không tự map lại. Tự kiểm tra khẳng định mọi phát hiện có mã.
+- Phần tiêu đề nới theo vùng trộn dọc bắt đầu trong phần tiêu đề ĐÃ NỚI (A1:A2 rồi B2:B3), duyệt theo hàng đến khi ổn định; trần tổng thêm 3 dòng so với mép gốc.
+- `clipped_text`: căn giữa thì một bên có dữ liệu là bị cắt (kể cả bên kia là mép vùng); ô xoay chữ (`textOrientation` khác 0, CellPropertiesFormat ExcelApi 1.9 — chưa đo trong Excel) không xét.
+- `columnSpill`: cột cuối là cột cuối CÓ IN; co vừa trang tối đa 100%; cột tự nó rộng hơn bề ngang in được → câu riêng, chỉ báo.
+- Câu hỏi rủi ro nêu địa chỉ qua `sheetPrefixed` (không ghép tên sheet hai lần).
+- Câu kết quả bỏ trộn: chỉ Left và General chứa chữ / trống là "căn trái"; Justify, Distributed, Fill, General chứa TRUE/FALSE hay mã lỗi → "căn kiểu khác … giữ cách căn cũ".

@@ -97,7 +97,8 @@ export function printableWidth(p: PageInfo, landscape?: boolean): number | null 
 /** Cột in tràn sang trang thứ hai trở đi theo chiều ngang (chỉ báo). Excel ngắt trang ở ranh giới cột: cột không còn chỗ trên trang
  *  hiện tại sang trang sau. Không báo khi đã co vừa số trang ngang (fitWide; đo 5/12/2026: lúc đó zoom.scale đọc ra null), khi chỉ co
  *  theo chiều cao (không biết tỷ lệ ngang), khi khổ giấy lạ hoặc không đọc được hướng, lề, tỷ lệ. Khổ chưa đặt (null) tính theo A4.
- *  Cột ẩn (rộng 0, đo 5/12/2026) không in. widths: pt ở tỷ lệ 100%. */
+ *  Cột ẩn (rộng 0, đo 5/12/2026) không in. widths: pt ở tỷ lệ 100%. Cột tự nó rộng hơn bề ngang in được: câu riêng (kiểm toán nhóm 2,
+ *  6/12/2026), nối sau câu tràn trang nếu có. */
 export function columnSpill(widths: number[], col0: number, p: PageInfo): string | null {
   if ((p.fitWide ?? 0) > 0 || (p.fitTall ?? 0) > 0) return null;
   const scale = typeof p.scale === "number" && p.scale > 0 ? p.scale / 100 : null;
@@ -118,26 +119,42 @@ export function columnSpill(widths: number[], col0: number, p: PageInfo): string
     used += w;
     pageOf[j] = page;
   });
-  if (page < 2) return null;
+  // Kiểm toán nhóm 2, 6/12/2026: một cột tự nó rộng hơn bề ngang in được (đứng đầu trang nên không làm sang trang, bản cũ bỏ qua)
+  const tooWide = widths.map((w0, j) => ({ j, w: Math.max(0, w0 || 0) * scale })).filter((x) => x.w > avail + SPILL_TOLERANCE);
+  if (page < 2 && !tooWide.length) return null;
   const letter = (j: number) => a1(0, col0 + j).replace(/\d+/, "");
-  const first = pageOf.findIndex((x) => x >= 2);
-  const last = widths.length - 1;
-  const cols = first === last ? `cột ${letter(first)}` : `cột ${letter(first)}–${letter(last)}`;
   const o = String(p.orientation).toLowerCase();
   const pct = Math.round(scale * 100);
-  const how: string[] = [];
-  if (o === "portrait") {
-    const land = printableWidth(p, true)!;
-    how.push(total <= land + SPILL_TOLERANCE ? "xoay giấy ngang (orientation landscape) là vừa một trang" : "xoay giấy ngang (vẫn chưa vừa)");
-  }
-  how.push("thu hẹp cột");
-  const fit = Math.max(10, Math.floor((avail / total) * pct));
-  how.push(
-    `co vừa 1 trang ngang (fit_width 1): chữ co còn ~${fit}%` +
-      (fit < SMALL_PRINT ? " — bảng rộng (dòng tiền nhiều năm) co nhiều thì chữ in rất nhỏ, khó đọc; nên xoay ngang hoặc chia bảng trước" : "")
-  );
   const paper = p.paper ? `khổ ${p.paper}` : "khổ giấy chưa đặt, tính theo A4";
-  return `${cols} tràn sang trang in thứ ${page > 2 ? `2–${page}` : "2"} theo chiều ngang (${paper} ${o === "portrait" ? "dọc" : "ngang"}, in được ~${Math.round(avail)}pt, các cột rộng ~${Math.round(total)}pt ở tỷ lệ ${pct}%; ước lượng). Nên: ${how.join("; ")}`;
+  const land = o === "portrait" ? printableWidth(p, true)! : null;
+  const out: string[] = [];
+  if (page >= 2) {
+    const first = pageOf.findIndex((x) => x >= 2);
+    // Kiểm toán nhóm 2, 6/12/2026: cột cuối là cột cuối CÓ IN (rộng > 0) ở trang 2 trở đi — bản cũ lấy cột cuối của vùng, kể cả cột ẩn
+    let last = first;
+    widths.forEach((w, j) => {
+      if (pageOf[j] >= 2 && Math.max(0, w || 0) > 0) last = j;
+    });
+    const cols = first === last ? `cột ${letter(first)}` : `cột ${letter(first)}–${letter(last)}`;
+    const how: string[] = [];
+    if (land !== null) how.push(total <= land + SPILL_TOLERANCE ? "xoay giấy ngang (orientation landscape) là vừa một trang" : "xoay giấy ngang (vẫn chưa vừa)");
+    how.push("thu hẹp cột");
+    // Co vừa trang chỉ thu nhỏ, không phóng to (kiểm toán nhóm 2, 6/12/2026): tỷ lệ đang > 100% thì co vừa trang cao nhất là 100%
+    const fit = Math.min(100, Math.max(10, Math.floor((avail / total) * pct)));
+    how.push(
+      `co vừa 1 trang ngang (fit_width 1): chữ co còn ~${fit}%` +
+        (fit < SMALL_PRINT ? " — bảng rộng (dòng tiền nhiều năm) co nhiều thì chữ in rất nhỏ, khó đọc; nên xoay ngang hoặc chia bảng trước" : "")
+    );
+    out.push(`${cols} tràn sang trang in thứ ${page > 2 ? `2–${page}` : "2"} theo chiều ngang (${paper} ${o === "portrait" ? "dọc" : "ngang"}, in được ~${Math.round(avail)}pt, các cột rộng ~${Math.round(total)}pt ở tỷ lệ ${pct}%; ước lượng). Nên: ${how.join("; ")}`);
+  }
+  if (tooWide.length) {
+    const list = tooWide.slice(0, 3).map((x) => `${letter(x.j)} (~${Math.round(x.w)}pt)`).join(", ") + (tooWide.length > 3 ? `, và ${tooWide.length - 3} cột khác` : "");
+    const turn = land !== null && tooWide.every((x) => x.w <= land + SPILL_TOLERANCE) ? "; xoay giấy ngang (orientation landscape) là đủ chỗ" : "";
+    out.push(
+      `cột ${list} tự nó rộng hơn bề ngang trang in (in được ~${Math.round(avail)}pt, ${paper} ${o === "portrait" ? "dọc" : "ngang"}, tỷ lệ ${pct}%; ước lượng): cột không in trọn trên một trang. Chỉ báo — nên: thu hẹp cột kèm xuống dòng (excel_format_range wrap_text)${turn}`
+    );
+  }
+  return out.join(". ");
 }
 
 export type PrintFix =

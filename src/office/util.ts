@@ -26,6 +26,13 @@ export function splitAddress(full: string, sheet?: string): { sheet?: string; ad
   return { sheet: sheet || undefined, address: s.replace(/\$/g, "") };
 }
 
+/** Địa chỉ để nêu trong câu hỏi / cảnh báo: chỉ ghép tên sheet khi địa chỉ chưa có (kiểm toán nhóm 2, 6/12/2026 — bản cũ ghép
+ *  `${sheet}!${p}` thành "Sheet1!Sheet2!A1:Z1000" khi p đã kèm sheet). */
+export function sheetPrefixed(sheet: any, address: any): string {
+  const a = String(address ?? "");
+  return sheet && !a.includes("!") ? `${sheet}!${a}` : a;
+}
+
 /** Tách "A1:B2,'Quý 1, 2026'!C3:D4" thành từng vùng: dấu phẩy nằm trong tên sheet đặt trong nháy đơn không phải dấu ngăn. */
 export function splitAreas(address: any): string[] {
   const s = String(address ?? "");

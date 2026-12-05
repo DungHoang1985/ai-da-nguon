@@ -40,8 +40,11 @@ describe("Nhóm 2 · 1. Bảng dài chưa cố định dòng tiêu đề", () =>
     assert.strictEqual(frozenRowsOf("'thamdo nhom2'!1:1"), 1, "freezeRows(1)");
     assert.strictEqual(frozenRowsOf("'thamdo nhom2'!A:B"), 0, "freezeColumns(2)");
     // CỐ Ý SAI theo bản trước: "B3" (freezeAt B3) đọc thành 3 hàng; đúng là các hàng TRÊN B3 = 2 hàng
-    assert.strictEqual(frozenRowsOf("'thamdo nhom2'!B3"), 2, "freezeAt(B3)");
-    assert.strictEqual(frozenRowsOf("'thamdo nhom2'!B1"), 0, "freezeAt(B1): chỉ cố định cột");
+    // Đo COM 6/12/2026 (kiểm toán nhóm 2, Gemini N5): một ô → khung cố định chứa chính hàng đó (B3 → hàng 3; A1 → hàng 1)
+    assert.strictEqual(frozenRowsOf("'thamdo nhom2'!B3"), 3, "freezeAt(B3)");
+    assert.strictEqual(frozenRowsOf("Sheet1!A1"), 1, "freezeAt(A1): hàng 1 đứng yên, không phải chưa cố định");
+    assert.strictEqual(frozenRowsOf("Sheet1!A1:B3"), 3, "freezeAt(A1:B3)");
+    assert.strictEqual(frozenRowsOf("'thamdo nhom2'!B1"), 1, "freezeAt(B1): hàng 1 đứng yên");
     assert.strictEqual(frozenRowsOf(undefined), undefined);
     assert.strictEqual(frozenRowsOf("không đọc được"), undefined);
   });
@@ -68,6 +71,10 @@ describe("Nhóm 2 · 1. Bảng dài chưa cố định dòng tiêu đề", () =>
     assert.strictEqual(kinds(run(long(40, true), 3), "not_frozen").length, 0);
     assert.strictEqual(kinds(run(long(30), 0), "not_frozen").length, 0, "30 dòng chưa quá ngưỡng");
     assert.strictEqual(kinds(run(long(40), undefined), "not_frozen").length, 0);
+    // Kiểm toán nhóm 2 (Gemini N5): cố định bằng MỘT ô đọc qua frozenRowsOf — tiêu đề hàng 3 cố định bằng freezeAt(B3), tiêu đề hàng 1
+    // cố định bằng freezeAt(A1) → KHÔNG báo (bản cũ trừ 1 hàng nên báo nhầm "chưa tới dòng tiêu đề" / "chưa cố định")
+    assert.strictEqual(kinds(run(long(40, true), frozenRowsOf("Sheet1!B3")), "not_frozen").length, 0, "freezeAt(B3), tiêu đề hàng 3");
+    assert.strictEqual(kinds(run(long(40), frozenRowsOf("Sheet1!A1")), "not_frozen").length, 0, "freezeAt(A1), tiêu đề hàng 1");
     const deep = checkTable({ values: long(40), origin: { row: 20, col: 0 }, frozenRows: 0 });
     assert.strictEqual(kinds(deep, "not_frozen").length, 0, "bảng thứ hai ở hàng 21: cố định tới đó chiếm gần hết màn hình");
   });

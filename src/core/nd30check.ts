@@ -133,15 +133,17 @@ const ND30_TITLES = new Set(ND30_DIEU7.filter((t) => !(t in ND30_NOT_AUTO)));
 /** Hợp đồng, thỏa thuận, biên bản thỏa thuận / bàn giao, ủy quyền, cam kết: có Quốc hiệu nhưng KHÔNG trình bày theo NĐ30 → không tự kiểm */
 const NOT_ND30 = /^(hop dong|ban thoa thuan|thoa thuan|van ban thoa thuan|van ban chuyen nhuong|phu luc hop dong|phu luc so|bien ban (thoa thuan|ban giao|ghi nho|thanh ly|nghiem thu)|ban ghi nho|giay uy quyen|hop dong uy quyen|ban cam ket|giay cam ket|van ban cam ket|cam ket|giay xac nhan)( |$)/;
 /** Ký hiệu hợp đồng, phụ lục, biên bản bàn giao / nghiệm thu / thanh lý, ủy quyền trong dòng "Số:" (Gemini rà vòng 2). Danh sách
- *  đóng: KHÔNG gồm HĐND, HĐQT, HĐTV (Hội đồng nhân dân, quản trị, thành viên — cơ quan ban hành văn bản hành chính). */
-const CONTRACT_CODE = /^(HĐ|HĐMB|HĐĐC|HĐCN|VBTT|PLHĐ|PL\d*|BBBG|BBNT|BBTL|UQ)$/u;
+ *  đóng: KHÔNG gồm HĐND, HĐQT, HĐTV (Hội đồng nhân dân, quản trị, thành viên — cơ quan ban hành văn bản hành chính).
+ *  Kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT: thêm ký hiệu hợp đồng bất động sản hay gặp — HĐMBCH, HĐMBNƠ, HĐNT, HĐDV, HĐTC,
+ *  HĐMG, HĐGV, HĐCT, HĐTN (thuê nhà), TTĐC, VBCN, HĐCC. Ký hiệu so sau khi đổi NFC (chữ tổ hợp "Ơ" vẫn khớp). */
+const CONTRACT_CODE = /^(HĐ|HĐMB|HĐĐC|HĐCN|HĐMBCH|HĐMBNƠ|HĐNT|HĐDV|HĐTC|HĐMG|HĐGV|HĐCT|HĐTN|HĐCC|TTĐC|VBCN|VBTT|PLHĐ|PL\d*|BBBG|BBNT|BBTL|UQ)$/u;
 /** Dòng "Số: …/…-XX" của văn bản hành chính, không mang ký hiệu hợp đồng, phụ lục, biên bản bàn giao */
 export function soNd30(line: string): boolean {
   if (!SO_ND30.test(line)) return false;
   const codes = line
     .replace(/^Số\s*:?\s*/u, "")
     .split(/[/\-\s]+/)
-    .map((t) => t.toLocaleUpperCase("vi"))
+    .map((t) => t.normalize("NFC").toLocaleUpperCase("vi"))
     .filter(Boolean);
   return !codes.some((t) => CONTRACT_CODE.test(t));
 }
@@ -167,7 +169,9 @@ export function nd30Auto(paras: { text: string; allCaps?: boolean | null }[]): b
       zone.push({ l, caps: x.caps });
     }
   if (zone.some(({ l, caps }) => (caps || isCaps(l)) && NOT_ND30.test(key(l)))) return false;
-  return items.flatMap((x) => x.lines).some((l) => (isCaps(l) && ND30_TITLES.has(key(l))) || /^V\/v(?=[\s:])/u.test(l) || soNd30(l));
+  // Dấu hiệu văn bản hành chính cũng chỉ tìm trong vùng tên văn bản và tính cả đoạn kiểu in hoa (kiểm toán nhóm 2, 6/12/2026,
+  // Gemini/ChatGPT): trước đây quét mọi dòng (cả thân bài: "BÁO CÁO" trong điều khoản hợp đồng…) và bỏ cờ caps
+  return zone.some(({ l, caps }) => ((caps || isCaps(l)) && ND30_TITLES.has(key(l))) || /^V\/v(?=[\s:])/u.test(l) || soNd30(l));
 }
 
 /** Đoạn kiểu tiêu đề: outlineLevel 1–9. Word trả số hoặc chuỗi "OutlineLevel1".."OutlineLevel9" ("OutlineLevelBodyText" = thân) (N2) */
@@ -417,8 +421,12 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
     const qc = qh.p.cell;
     const before = head.filter((x) => x.k < qh!.k);
     // Liền một bảng tới Quốc hiệu: từ dòng tên cơ quan tới Quốc hiệu không có đoạn ngoài bảng (hai bảng liền nhau Word gộp làm một)
+    // Đoạn TRỐNG ngoài bảng không có trong `before` (đã lọc đoạn có chữ): bảng phía trên (vd. ô dấu "Mật") tách khỏi bảng đầu trang
+    // bằng đoạn trống thì chữ của nó bị gộp vào tên cơ quan → chỉ nối khi MỌI đoạn gốc giữa hai đoạn đều trong bảng (kiểm toán nhóm 2,
+    // 6/12/2026, Gemini; đã tái hiện bằng kiểm thử trước khi sửa)
+    const joined = (from: Item, to: Item) => paras.slice(from.at + 1, to.at).every((q) => q.inTable === true);
     let s = before.length;
-    while (s > 0 && before[s - 1].p.inTable && before[s - 1].p.cell?.row === qc.row && (before[s - 1].p.cell?.col ?? qc.col) < qc.col) s--;
+    while (s > 0 && before[s - 1].p.inTable && before[s - 1].p.cell?.row === qc.row && (before[s - 1].p.cell?.col ?? qc.col) < qc.col && joined(before[s - 1], s < before.length ? before[s] : qh)) s--;
     org = before.slice(s).filter((x) => !used.has(x));
   }
   if (!org.length && tn && so && so.k > tn.k) org = head.filter((x) => x.k > tn!.k && x.k < so.k && !used.has(x) && isCaps(x.first));
@@ -601,8 +609,9 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
     if (!n || n.at !== x.at + 1 || n.p.inTable || n.p.isList || n.k >= sigMin) return null;
     return n;
   };
-  const gapOf = (x: Item) => (x.p.spaceAfter as number) + (nextOf(x)?.p.spaceBefore ?? 0);
-  const badGap = body.filter((x) => typeof x.p.spaceAfter === "number" && nextOf(x) && gapOf(x) < PARA_GAP_MIN);
+  const gapOf = (x: Item) => (x.p.spaceAfter as number) + (nextOf(x)?.p.spaceBefore as number);
+  // spaceBefore của đoạn sau không đọc được (null: lẫn kiểu) thì không xét, không coi là 0 (kiểm toán nhóm 2, 6/12/2026, Gemini/ChatGPT)
+  const badGap = body.filter((x) => typeof x.p.spaceAfter === "number" && typeof nextOf(x)?.p.spaceBefore === "number" && gapOf(x) < PARA_GAP_MIN);
   group("Nội dung (cách đoạn)", badGap, (n) => `${sz(Math.round(gapOf(badGap[0]) * 10) / 10)} pt${n > 1 ? ` (${n} đoạn)` : ""}`, "tối thiểu 6 pt giữa các đoạn");
   const badLine = body.filter((x) => typeof x.p.lineSpacing === "number" && x.p.lineSpacing > 0 && (x.p.lineSpacing < LINE_MIN || x.p.lineSpacing >= LINE_DOUBLE));
   group("Nội dung (giãn dòng)", badLine, (n) => `${sz(Math.round(((badLine[0].p.lineSpacing as number) / 12) * 100) / 100)} dòng${n > 1 ? ` (${n} đoạn)` : ""}`, "từ dòng đơn tới 1,5 dòng");
