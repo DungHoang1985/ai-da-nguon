@@ -952,6 +952,109 @@ export async function runSelfTest(tools: HostToolSet, onProgress: (steps: TestSt
         return `${seen.length} đoạn chữ (ô chữ, hình, 2 sơ đồ, bảng) đều ${ref}`;
       });
 
+      await step("Tiện ích chữ (không AI): chuẩn hóa hình đang chọn giữ chữ đậm đỏ và phông từng chữ, ô bảng; chuyển mã .VnTime; Hoàn tác về y cũ", async () => {
+        const lay = theme.layouts.find((l: any) => l.placeholders.some((p: string) => p === "Title")) || theme.layouts[0];
+        const n = (await go("ppt_add_slide", { layout: lay.name, title: `Tiện ích chữ ${tag}` })).slide;
+        const raw = `Hợp  đồng thuê   nhà ,bên thuê trả  trước ${tag}`;
+        const legacy = `Hîp ®ång ${tag}`;
+        // Dựng thẳng bằng Office.js (không qua công cụ ghi, để Hoàn tác của bước này chỉ có tiện ích chữ)
+        const ids = await PowerPoint.run(async (ctx) => {
+          const s = ctx.presentation.slides.getItemAt(n - 1);
+          const a = s.shapes.addTextBox(raw, { left: 40, top: 130, width: 520, height: 40 });
+          const b = s.shapes.addTextBox(legacy, { left: 40, top: 190, width: 300, height: 40 });
+          const t = s.shapes.addTable(1, 3, { values: [["Hạng  mục", "Giá ,đồng", "x"]], left: 40, top: 250, width: 480, height: 40 });
+          const c = s.shapes.addTextBox(`Không  được  chọn ${tag}`, { left: 40, top: 320, width: 300, height: 40 });
+          s.load("id");
+          [a, b, t, c].forEach((x) => x.load("id"));
+          await ctx.sync();
+          const r = a.textFrame.textRange.getSubstring(raw.indexOf("thuê"), 4);
+          r.font.bold = true;
+          r.font.color = "#C00000";
+          b.textFrame.textRange.font.name = ".VnTime";
+          // Ô lẫn kiểu chữ (một khúc đỏ): ghi lại sẽ mất màu → phải bỏ qua và báo (soát mã #5)
+          t.getTable().getCellOrNullObject(0, 2).textRuns = [{ text: "Phí  đỏ ", font: { color: "#FF0000" } }, { text: "đen" }];
+          await ctx.sync();
+          return { slide: s.id, a: a.id, b: b.id, t: t.id, c: c.id };
+        });
+        /** Chữ, phông từng ký tự, ký tự đậm của khung a; chữ khung b, c; ô bảng */
+        const read = () =>
+          PowerPoint.run(async (ctx) => {
+            const sh = ctx.presentation.slides.getItem(ids.slide).shapes;
+            const ra = sh.getItem(ids.a).textFrame.textRange;
+            const rb = sh.getItem(ids.b).textFrame.textRange;
+            const rc = sh.getItem(ids.c).textFrame.textRange;
+            ra.load("text");
+            rb.load("text");
+            rb.font.load("name");
+            rc.load("text");
+            const cell = sh.getItem(ids.t).getTable().getCellOrNullObject(0, 0);
+            cell.load("text");
+            const mixed = sh.getItem(ids.t).getTable().getCellOrNullObject(0, 2);
+            mixed.load("text");
+            await ctx.sync();
+            const chars = [...ra.text].map((_, i) => {
+              const ch = ra.getSubstring(i, 1);
+              ch.font.load("name,bold,color");
+              return ch;
+            });
+            await ctx.sync();
+            return {
+              a: ra.text,
+              bold: chars.map((ch, i) => (ch.font.bold && ch.font.color === "#C00000" ? ra.text[i] : "")).join(""),
+              fonts: [...new Set(chars.map((ch) => String(ch.font.name)))],
+              b: rb.text,
+              bFont: rb.font.name,
+              c: rc.text,
+              cell: cell.text,
+              mixed: mixed.text,
+            };
+          });
+        const before = await read();
+        expect(before.bold === "thuê" && before.bFont === ".VnTime", `Dựng hình thử sai: ${JSON.stringify(before)}`);
+        // Chọn khung a và bảng (không chọn c)
+        await PowerPoint.run(async (ctx) => {
+          ctx.presentation.setSelectedSlides([ids.slide]);
+          await ctx.sync();
+          ctx.presentation.slides.getItem(ids.slide).setSelectedShapes([ids.a, ids.t]);
+          await ctx.sync();
+        });
+        const mark = mine.length;
+        const pv = await go("ppt_text_tools", { action: "normalize", scope: "selection", preview: true });
+        // 3 chỗ: khung a, ô "Hạng  mục", ô "Giá ,đồng"; ô lẫn kiểu chữ bỏ qua và báo
+        expect(pv.would_change === 3 && /bỏ qua 1 ô bảng/.test(pv.message) && (await read()).a === raw, `Xem trước phải báo 3 chỗ, bỏ qua 1 ô và không ghi: ${JSON.stringify(pv)}`);
+        const r = await go("ppt_text_tools", { action: "normalize", scope: "selection" });
+        const after = await read();
+        const want = `Hợp đồng thuê nhà, bên thuê trả trước ${tag}`;
+        expect(after.a === want, `Chuẩn hóa khung chữ: “${after.a}”`);
+        expect(after.bold === "thuê", `Chữ đậm đỏ “thuê” không giữ được: “${after.bold}”`);
+        expect(after.fonts.length === 1 && after.fonts[0] === before.fonts[0], `Phông đổi sau khi ghi chữ có “ư”: ${JSON.stringify(before.fonts)} → ${JSON.stringify(after.fonts)}`);
+        expect(after.cell === "Hạng mục", `Ô bảng: “${after.cell}”`);
+        expect(after.c === before.c && after.b === before.b, "Sửa cả khung không được chọn");
+        expect(after.mixed === before.mixed, `Ô lẫn kiểu chữ bị ghi đè: “${after.mixed}”`);
+        // IN HOA cả khung a: mỗi từ một lần thay, chữ đậm đỏ giữa câu vẫn đậm đỏ (soát mã #1: trước đây cả khung một lần ghi)
+        await PowerPoint.run(async (ctx) => {
+          ctx.presentation.slides.getItem(ids.slide).setSelectedShapes([ids.a]);
+          await ctx.sync();
+        });
+        await go("ppt_text_tools", { action: "change_case", case: "upper", scope: "selection" });
+        const up = await read();
+        expect(up.a === want.toUpperCase() && up.bold === "THUÊ", `IN HOA: “${up.a}”, chữ đậm đỏ: “${up.bold}”`);
+        expect(up.fonts.length === 1 && up.fonts[0] === before.fonts[0], `Phông đổi sau khi IN HOA: ${JSON.stringify(up.fonts)}`);
+        // Chuyển mã: chỉ khung b
+        await PowerPoint.run(async (ctx) => {
+          ctx.presentation.slides.getItem(ids.slide).setSelectedShapes([ids.b]);
+          await ctx.sync();
+        });
+        const cv = await go("ppt_text_tools", { action: "convert_legacy", scope: "selection" });
+        const conv = await read();
+        expect(conv.b === `Hợp đồng ${tag}` && conv.bFont !== ".VnTime" && !!conv.bFont, `Chuyển mã: “${conv.b}”, phông ${conv.bFont}`);
+        // Hoàn tác cả hai lần ghi (mới trước)
+        for (const u of mine.splice(mark).reverse()) await u.undo();
+        const back = await read();
+        expect(back.a === raw && back.bold === "thuê" && back.cell === before.cell && back.b === legacy && back.bFont === ".VnTime", `Hoàn tác chưa về y cũ: ${JSON.stringify(back)}`);
+        return `${r.message} IN HOA giữ chữ đậm đỏ “THUÊ”. ${cv.message} Hoàn tác: chữ, chữ đậm, ô bảng, phông .VnTime về y cũ`;
+      });
+
       await step("Dọn các slide thử của Đợt 3", async () => {
         await cleanup();
         const n = await countSlides();

@@ -9,6 +9,7 @@ import { findAttachedImage, listAttachedImages } from "../core/attachedFiles";
 import { imageBox } from "../core/imagefit";
 import { tableColumnWidths } from "../core/tablefit";
 import { PPT_DESIGN_SPECS, executePptDesign } from "./pptDesign";
+import { PPT_TEXT_SPECS, executePptText } from "./pptText";
 import { PPT_SPECIAL_LINE } from "../core/toolgroups";
 
 /** Đợt 11: viết gọn (slide đánh số từ 1 đã nói ở lời nhắc) */
@@ -652,7 +653,7 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
 }
 
 const PPT_RISKY = new Set(["ppt_delete_slide", "ppt_delete_shape", "ppt_set_shape_text", "ppt_edit_table"]);
-const ALL_PPT_SPECS = [...PPT_SPECS, ...PPT_ADV_SPECS, ...PPT_DESIGN_SPECS];
+const ALL_PPT_SPECS = [...PPT_SPECS, ...PPT_ADV_SPECS, ...PPT_DESIGN_SPECS, ...PPT_TEXT_SPECS];
 /** Cổng cuối lượt 4.12.0 (phỏng theo bản chính thức): lệnh làm đổi bố cục slide phải được xem lại (ảnh slide hoặc kiểm bài) trước khi báo xong */
 export const PPT_NEEDS_LOOK = new Set([
   "ppt_add_slide",
@@ -698,6 +699,7 @@ export const pptTools: HostToolSet = {
   })),
   execute: async (name, a, ctx) => {
     if (PPT_DESIGN_SPECS.some((sp) => sp.name === name)) return executePptDesign(name, a || {}, ctx.log);
+    if (PPT_TEXT_SPECS.some((sp) => sp.name === name)) return executePptText(name, a || {}, ctx.log);
     const adv = PPT_ADV_SPECS.some((sp) => sp.name === name);
     const r = adv ? await executePptAdvanced(name, a || {}, ctx.log) : await execute(name, a || {}, ctx);
     // Mức 3 việc 10: soát văn phong, cỡ chữ, tiêu đề của chữ vừa ghi — cảnh báo đi trong kết quả

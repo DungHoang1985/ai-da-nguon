@@ -173,6 +173,13 @@ export const PPT_TOOL_GROUPS: ToolGroup[] = [
     skills: ["kiem-tra-bai-trinh-chieu"],
   },
   {
+    // 5/12/2026: tiện ích chữ chạy bằng mã cho slide (pptText.ts) — cùng công cụ với trang Tiện ích của khung
+    id: "chu_slide",
+    label: "chính tả, chuẩn hóa chữ, TCVN3/VNI, hoa/thường",
+    tools: ["ppt_text_tools"],
+    keywords: ["chinh ta", "chuan hoa", "khoang trang", "dau cach", "dau cau", "tcvn3", "tcvn", "vni", "vntime", "chuyen ma", "loi font", "font loi", "loi phong", "phong loi", "unicode", "in hoa", "viet hoa", "chu hoa", "chu thuong", "hoa dau", "bo dau", "kieu bo dau", "dau thanh", "loi go", "go sai", "sai chinh ta"],
+  },
+  {
     id: "hinh_anh",
     label: "chèn ảnh đính kèm",
     tools: ["ppt_insert_image"],
@@ -217,10 +224,10 @@ export const EXCEL_SPECIAL_LINE_FREE =
 
 /** Dòng chỉ đường tới công cụ chuyên trong lời nhắc PowerPoint (Đợt 11, chế độ Trả phí) */
 export const PPT_SPECIAL_LINE =
-  "- CÔNG CỤ CHUYÊN: số liệu → ppt_add_chart (biểu đồ gốc theo màu chủ đề); quy trình, các bước, mốc thời gian → ppt_add_process_flow; sắp xếp slide → ppt_move_slide, ppt_duplicate_slide, ppt_delete_slide; đổi bố cục → ppt_set_layout; sửa bảng có sẵn → ppt_edit_table; ảnh người dùng đính kèm → ppt_insert_image; kiểm cả bài → ppt_check_deck.";
+  "- CÔNG CỤ CHUYÊN: số liệu → ppt_add_chart (biểu đồ gốc theo màu chủ đề); quy trình, các bước, mốc thời gian → ppt_add_process_flow; sắp xếp slide → ppt_move_slide, ppt_duplicate_slide, ppt_delete_slide; đổi bố cục → ppt_set_layout; sửa bảng có sẵn → ppt_edit_table; ảnh người dùng đính kèm → ppt_insert_image; kiểm cả bài → ppt_check_deck; chính tả, chuẩn hóa chữ, TCVN3/VNI, hoa/thường → ppt_text_tools (mã làm).";
 
 export const PPT_SPECIAL_LINE_FREE =
-  "- CÔNG CỤ CHUYÊN (xem mục Nhóm công cụ chuyên): biểu đồ số liệu, quy trình, các bước, mốc thời gian → nhóm bieu_do_so_do; sắp xếp, nhân bản, xóa slide, đổi bố cục → nhóm sap_xep; sửa bảng có sẵn → nhóm bang; ảnh đính kèm → nhóm hinh_anh; kiểm cả bài → nhóm kiem_bai; ứng dụng Office khác → nhóm ngoai.";
+  "- CÔNG CỤ CHUYÊN (xem mục Nhóm công cụ chuyên): biểu đồ số liệu, quy trình, các bước, mốc thời gian → nhóm bieu_do_so_do; sắp xếp, nhân bản, xóa slide, đổi bố cục → nhóm sap_xep; sửa bảng có sẵn → nhóm bang; ảnh đính kèm → nhóm hinh_anh; kiểm cả bài → nhóm kiem_bai; chính tả, chuẩn hóa chữ, TCVN3/VNI → nhóm chu_slide; ứng dụng Office khác → nhóm ngoai.";
 
 /** Cấu hình nạp theo việc của từng ứng dụng: nhóm chuyên và cặp dòng chỉ đường (Trả phí theo tên công cụ, Miễn phí theo tên nhóm) */
 const HOST_GROUPS: Record<string, { groups: ToolGroup[]; line: string; freeLine: string }> = {

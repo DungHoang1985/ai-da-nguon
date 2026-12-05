@@ -133,6 +133,8 @@ const Utilities: React.FC<Props> = ({ storage, host, aiBusy, onBack }) => {
   const [titleRows, setTitleRows] = React.useState("1:1");
   /** Bảng thứ hai để đối chiếu với vùng đang chọn (tên sheet hoặc Sheet!A1:D50) */
   const [otherTable, setOtherTable] = React.useState("");
+  /** PowerPoint: số chỗ có gợi ý chắc chắn của lần soát chính tả gần nhất */
+  const [pptSure, setPptSure] = React.useState(0);
   const running = status?.kind === "busy";
   const locked = aiBusy || running || !tools;
   const aiBusyRef = React.useRef(aiBusy);
@@ -589,14 +591,66 @@ const Utilities: React.FC<Props> = ({ storage, host, aiBusy, onBack }) => {
     </>
   );
 
+  const P = "ppt_text_tools";
+  const pptScopeSelect = (
+    <Select size="small" value={scope} onChange={(_, d) => setScope(d.value as any)} aria-label="Phạm vi">
+      <option value="document">Cả bài</option>
+      <option value="selection">Hình đang chọn</option>
+    </Select>
+  );
   const ppt = (
-    <div className={s.card}>
-      <Text className={s.title}>Kiểm bài trình chiếu</Text>
-      <Text className={s.muted}>Chữ tràn, cỡ chữ quá nhỏ, phông lệch, hình chồng nhau — kiểm bằng mã.</Text>
-      <div className={s.row}>
-        <B primary label="Kiểm bài" onClick={() => run("Kiểm bài trình chiếu", "ppt_check_deck", {})} />
+    <>
+      <div className={s.card}>
+        <Text className={s.title}>Kiểm bài trình chiếu</Text>
+        <Text className={s.muted}>Chữ tràn, cỡ chữ quá nhỏ, phông lệch, hình chồng nhau — kiểm bằng mã.</Text>
+        <div className={s.row}>
+          <B primary label="Kiểm bài" onClick={() => run("Kiểm bài trình chiếu", "ppt_check_deck", {})} />
+        </div>
       </div>
-    </div>
+      <div className={s.card}>
+        <Text className={s.title}>Chuẩn hóa chữ</Text>
+        <Text className={s.muted}>Unicode dựng sẵn, khoảng trắng thừa, khoảng trắng quanh dấu câu, ngoặc kép thẳng → “ ”. Khung chữ, hình trong nhóm, ô bảng; giữ định dạng chữ.</Text>
+        <div className={s.row}>
+          {pptScopeSelect}
+          <Checkbox label="Ngoặc kép “ ”" checked={quotes} onChange={(_, d) => setQuotes(!!d.checked)} />
+          <B primary label="Xem trước" onClick={() => previewThen("Chuẩn hóa chữ", P, { action: "normalize", scope, quotes })} />
+        </div>
+      </div>
+      <div className={s.card}>
+        <Text className={s.title}>Soát chính tả</Text>
+        <Text className={s.muted}>Theo luật ghép vần tiếng Việt và danh sách lỗi hay gặp (không cần mạng). Tên riêng, chữ viết tắt được bỏ qua.</Text>
+        <div className={s.row}>
+          {pptScopeSelect}
+          <B primary label="Soát" onClick={() => run("Soát chính tả", P, { action: "spell_check", scope }, (r) => setPptSure(Array.isArray(r?.issues) ? r.issues.filter((x: any) => x.suggest).length : 0))} />
+          {pptSure > 0 && <B label={`Sửa ${pptSure} chỗ có gợi ý`} onClick={() => previewThen("Sửa chính tả", P, { action: "spell_fix", scope })} />}
+        </div>
+      </div>
+      <div className={s.card}>
+        <Text className={s.title}>Đổi kiểu chữ (hình hoặc chữ đang chọn)</Text>
+        <div className={s.row}>
+          <B label="IN HOA" onClick={() => run("In hoa", P, { action: "change_case", case: "upper", scope: "selection" })} />
+          <B label="chữ thường" onClick={() => run("Chữ thường", P, { action: "change_case", case: "lower", scope: "selection" })} />
+          <B label="Hoa đầu câu" onClick={() => run("Hoa đầu câu", P, { action: "change_case", case: "sentence", scope: "selection" })} />
+          <B label="Hoa Mỗi Từ" onClick={() => run("Hoa mỗi từ", P, { action: "change_case", case: "title", scope: "selection" })} />
+        </div>
+      </div>
+      <div className={s.card}>
+        <Text className={s.title}>Chuyển mã TCVN3 / VNI → Unicode</Text>
+        <Text className={s.muted}>Nhận theo phông (.VnTime, VNI-Times…) hoặc theo chữ; đổi sang phông Unicode hay dùng nhất trong bài.</Text>
+        <div className={s.row}>
+          {pptScopeSelect}
+          <B primary label="Xem trước" onClick={() => previewThen("Chuyển mã sang Unicode", P, { action: "convert_legacy", scope })} />
+        </div>
+      </div>
+      <div className={s.card}>
+        <Text className={s.title}>Kiểu bỏ dấu</Text>
+        <div className={s.row}>
+          {pptScopeSelect}
+          <B label="hòa, khỏe, thúy (mới)" onClick={() => previewThen("Bỏ dấu kiểu mới", P, { action: "retone", style: "new", scope })} />
+          <B label="hoà, khoẻ, thuý (cũ)" onClick={() => previewThen("Bỏ dấu kiểu cũ", P, { action: "retone", style: "old", scope })} />
+        </div>
+      </div>
+    </>
   );
 
   return (

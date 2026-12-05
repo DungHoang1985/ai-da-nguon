@@ -282,7 +282,8 @@ describe("Đợt 11 — chặn phình lại (số ký tự phần cố định c
   // 3/12/2026: Excel +1.500 / +1.400 cho "Cách nghĩ trước khi làm" và "Soát lỗi bảng có sẵn" (CORE_GUIDES.Excel, đo bằng bộ bài cố định) — đo 30.882 / 17.868 (gồm câu Pivot, điều kiện "người dùng chỉ định", ngày chốt kỳ)
   // 4/12/2026: Excel Trả phí +550 cho excel_check_table (soát lỗi nhập liệu của bảng, chỉ đọc) và dòng chỉ đường — đo 31.446; Miễn phí giữ trần (công cụ nằm trong nhóm lam_sach_khoa)
   // 4/12/2026: Excel +550 / +50 cho excel_compare_ranges (đối chiếu hai bảng, chỉ đọc) và nhãn nhóm lam_sach_khoa — đo 31.992 / 17.912
-  const CAP: Record<string, { paid: number; free: number }> = { Excel: { paid: 32000, free: 17950 }, PowerPoint: { paid: 20550, free: 14980 } };
+  // 5/12/2026: PowerPoint +1.000 / +120 cho ppt_text_tools (tiện ích chữ, ≈900) và dòng chỉ đường; Miễn phí chỉ thêm dòng chỉ đường + nhãn nhóm chu_slide — đo 21.506 / 15.088
+  const CAP: Record<string, { paid: number; free: number }> = { Excel: { paid: 32000, free: 17950 }, PowerPoint: { paid: 21550, free: 15100 } };
   for (const h of HOSTS) {
     const parts = { base: h.prompt, guide: CORE_GUIDES[h.host], host: h.host, skillCatalog: skillCatalog(skillsOf(h.host)) };
     it(`${h.host}, Trả phí: ≤ ${CAP[h.host].paid} ký tự`, () => {

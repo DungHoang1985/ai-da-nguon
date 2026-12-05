@@ -82,6 +82,41 @@
    ]
   },
   {
+   "id": "chu_slide",
+   "label": "chính tả, chuẩn hóa chữ, TCVN3/VNI, hoa/thường",
+   "tools": [
+    "ppt_text_tools"
+   ],
+   "keywords": [
+    "chinh ta",
+    "chuan hoa",
+    "khoang trang",
+    "dau cach",
+    "dau cau",
+    "tcvn3",
+    "tcvn",
+    "vni",
+    "vntime",
+    "chuyen ma",
+    "loi font",
+    "font loi",
+    "loi phong",
+    "phong loi",
+    "unicode",
+    "in hoa",
+    "viet hoa",
+    "chu hoa",
+    "chu thuong",
+    "hoa dau",
+    "bo dau",
+    "kieu bo dau",
+    "dau thanh",
+    "loi go",
+    "go sai",
+    "sai chinh ta"
+   ]
+  },
+  {
    "id": "hinh_anh",
    "label": "chèn ảnh đính kèm",
    "tools": [
@@ -224,6 +259,23 @@
    "ppt_format_text",
    "ppt_get_selection"
   ],
+  "chu_slide": [
+   "ppt_get_overview",
+   "ppt_add_slide",
+   "ppt_add_slides",
+   "ppt_set_shape_text",
+   "ppt_add_textbox",
+   "ppt_add_shape",
+   "ppt_add_table",
+   "ppt_go_to_slide",
+   "ppt_update_shape",
+   "ppt_delete_shape",
+   "ppt_get_slide_image",
+   "ppt_get_theme",
+   "ppt_format_text",
+   "ppt_get_selection",
+   "ppt_text_tools"
+  ],
   "hinh_anh": [
    "ppt_get_overview",
    "ppt_add_slide",
@@ -314,6 +366,7 @@
   "ppt_format_text",
   "ppt_edit_table",
   "ppt_get_selection",
-  "ppt_set_layout"
+  "ppt_set_layout",
+  "ppt_text_tools"
  ]
 }

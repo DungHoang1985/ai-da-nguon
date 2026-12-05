@@ -242,6 +242,7 @@ function describeBase(call: ToolCall): string {
     case "word_check_consistency":
       return "Soát nhất quán: đánh số, dẫn chiếu, thuật ngữ, tên các bên, chỗ trống, số và chữ";
     case "word_text_tools":
+    case "ppt_text_tools":
     case "excel_text_tools": {
       // 2/12/2026: tiện ích chữ chạy bằng mã (wordText.ts, excelText.ts)
       const act: Record<string, string> = {
@@ -259,7 +260,7 @@ function describeBase(call: ToolCall): string {
         join_name: "Ghép họ tên",
       };
       const head = act[a.action] || "Tiện ích chữ";
-      const at = call.name === "excel_text_tools" ? (where(a) ? ` ở ${where(a)}` : "") : a.scope === "document" ? " (cả văn bản)" : a.scope === "selection" ? " (vùng chọn)" : "";
+      const at = call.name === "excel_text_tools" ? (where(a) ? ` ở ${where(a)}` : "") : a.scope === "document" ? (call.name === "ppt_text_tools" ? " (cả bài)" : " (cả văn bản)") : a.scope === "selection" ? " (vùng chọn)" : "";
       return `${head}${at}${a.preview ? " — xem trước" : ""}`;
     }
     case "word_explain_edits": {
