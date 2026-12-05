@@ -6,7 +6,7 @@ import { HostName } from "../../office/host";
 import { loadHostTools } from "../../office/tools";
 // B10 (rà soát kiến trúc, 26/11/2026): mã Tự kiểm tra (~140 KB) chỉ nạp khi bấm nút — chỉ lấy kiểu ở đây, không kéo mã vào gói khung
 import type { TestStep } from "../../office/selftest";
-import { CUSTOM_PREFIX, Provider, allProviders, getProvider, normalizeBaseUrl } from "../../core/providers";
+import { CUSTOM_PREFIX, Provider, allProviders, getProvider, keyCardGroups, normalizeBaseUrl } from "../../core/providers";
 import { UsageMode, freeKeyWarning, normalizeFreeOrder, providerInMode } from "../../core/modes";
 import { Storage } from "../../core/storage";
 import { fetchModels } from "../../core/models";
@@ -859,9 +859,9 @@ const Settings: React.FC<Props> = (props) => {
   const own = allProviders().filter((p) => !p.keyFrom);
   const shared = allProviders().filter((p) => p.keyFrom && keys[p.id]);
   const signIns = own.filter((p) => p.oauth);
-  const keyed = own.filter((p) => keys[p.id] && !p.oauth);
-  const others = own.filter((p) => !keys[p.id] && !p.oauth);
-  const [showOthers, setShowOthers] = React.useState(keyed.length === 0 && !signIns.some((p) => keys[p.id]));
+  // Thẻ hiện sẵn: nguồn có key và nguồn luôn hiện (Gemini); còn lại trong mục thu gọn
+  const { keyed, others } = keyCardGroups(allProviders(), keys);
+  const [showOthers, setShowOthers] = React.useState(!own.some((p) => keys[p.id]));
   /** Khôi phục xong thì dựng lại các thẻ để đọc dữ liệu mới */
   const [gen, setGen] = React.useState(0);
   return (

@@ -7,7 +7,8 @@ Cập nhật 5/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa t
 
 ## 1. Trạng thái
 
-- **Đang chạy: v4.21.0** (phát hành 5/12/2026, `main@ec6a9cd` → `gh-pages@63db662`; Tự kiểm tra trên bản phát hành: Word 46/46, Excel 50/50, PowerPoint 27/27; kiểm thử máy 1.435/1.435). Trước đó: **v4.20.0** (`main@45caa5f` → `gh-pages@289722b`).
+- **Đang chạy: v4.22.0** (phát hành 5/12/2026; Tự kiểm tra bản cục bộ trước khi đẩy: Word 46/46, Excel 50/50, PowerPoint 28/28; kiểm thử máy 1.450/1.450). Trước đó: **v4.21.0** (`main@ec6a9cd` → `gh-pages@63db662`).
+- **4.22.0** — tiện ích chữ PowerPoint (mục 2f); thẻ nhập key Google Gemini luôn hiện sẵn ở Cài đặt (cả Trả phí), không nằm trong mục thu gọn (`ALWAYS_SHOWN_PROVIDERS` trong `providers.ts`, kiểm ở `test/unit/the-key-cai-dat.test.ts`).
 - **4.21.0** — mục 2c–2e dưới đây: soát nhất quán Word mở rộng, soát bảng Excel, đối chiếu hai bảng (học từ Kutools), sửa chèn hợp đồng sát bảng; `cdp.mjs eval` từ chối chạy bài khi khung không chạy đúng bản đang dựng.
 - **4.19.0** (2/12/2026): tiện ích chữ không AI, trình bày lại văn bản hành chính bằng mã — chi tiết cuối `tasks/luu/HANDOFF-den-2026-12-02.md`.
 - Các bản 4.13.2 → 4.18.0: `tasks/luu/HANDOFF-den-2026-12-02.md`.
@@ -16,10 +17,10 @@ Cập nhật 5/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa t
 
 | Bản | Ngày | Nội dung | Chi tiết |
 |---|---|---|---|
+| 4.22.0 | 5/12 | Tiện ích chữ PowerPoint không AI; thẻ key Gemini hiện sẵn | mục 2f |
 | 4.21.0 | 5/12 | Word soát nhất quán mở rộng; Excel soát bảng, đối chiếu hai bảng; sửa chèn sát bảng | mục 2c–2e |
-| 4.20.0 | 3/12 | Miễn phí: trần 40/50 bước, chặn lặp lệnh ghi; Excel soát bản in, giãn cột theo vùng, chuyển mã giữ Unicode, xóa hàng nêu nội dung | `test/unit/soat-ban-in.test.ts`, `chuyen-ma-nham.test.ts` |
 
-Bản 4.13.2 → 4.19.1: cuối `tasks/luu/HANDOFF-den-2026-12-02.md`. Các bản cũ hơn (đợt 0A → 12, bản 3.6 → 4.12.0): bảng "Đã xong" trong `tasks/luu/HANDOFF-den-2026-11-24.md`; mỗi đợt có thư mục `tasks/dot/dot-<N>/`.
+4.20.0 (3/12): trần bước Miễn phí, Excel soát bản in — `test/unit/soat-ban-in.test.ts`. Bản 4.13.2 → 4.19.1: cuối `tasks/luu/HANDOFF-den-2026-12-02.md`. Các bản cũ hơn (đợt 0A → 12, bản 3.6 → 4.12.0): bảng "Đã xong" trong `tasks/luu/HANDOFF-den-2026-11-24.md`; mỗi đợt có thư mục `tasks/dot/dot-<N>/`.
 
 ## 3. Quyết định còn hiệu lực
 
@@ -49,7 +50,7 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 
 ### Nguồn AI (anh chốt 26/11/2026)
 
-- Dùng OpenRouter (kèm kênh Claude) và Anthropic; Cerebras, Cohere dự phòng Miễn phí. 5/12 anh mở lại Gemini (mã chưa từng gỡ, chỉ xóa key; thẻ nhập key có ở "Thêm key nhà cung cấp khác", kiểm trên v4.21): anh tự dán key, rồi chạy "Kiểm tra từng nguồn". Groq, DeepSeek, OpenAI vẫn bỏ (key đã xóa 26/11), không ghi vào "chưa kiểm được".
+- Dùng OpenRouter (kèm kênh Claude) và Anthropic; Cerebras, Cohere dự phòng Miễn phí. 5/12 anh mở lại Gemini (mã chưa từng gỡ, chỉ xóa key; từ 4.22 thẻ Google Gemini luôn hiện sẵn ở Cài đặt, cả Trả phí): anh tự dán key, rồi chạy "Kiểm tra từng nguồn". Groq, DeepSeek, OpenAI vẫn bỏ (key đã xóa 26/11), không ghi vào "chưa kiểm được".
 - Còn để biết: OpenRouter — PDF qua kênh Claude cần số dư từ 0,50 USD, model trả tiền chưa thử; model Claude đời cũ dùng `budget_tokens`, ca soát lập luận trả "CHƯA ĐẠT" (Đợt 1B).
 
 ### Việc kỹ thuật chưa làm
@@ -90,7 +91,7 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
    - Đã làm ở 4.20.0: add-in Excel bắt các lỗi bản in đó; Nemotron free lần 9 đạt. Còn (model tự chọn, chưa chặn): đổi hoa thường địa chỉ "Xóm/Xã", thêm đầu trang thừa; Word miễn phí giữ "UỶ". Mỗi bản mới chạy một lần, chưa đo dao động.
 2b. **Tư duy Excel cho model** (3–4/12, `tasks/viec-le/ky-nang-excel-van-phong/do-nguyen-tac.md`): trên 4 bài chưa nhìn nguyên tắc **không hơn** nền (14/20 so 15/20), token +5–7%; đề nghị không phát hành nguyên tắc như hiện tại. Ở nhánh cục bộ `claude/tien-ich-khong-ai` + `claude/do-nguyen-tac-phan-bien`, chưa lên main.
 2c–2e (soát nhất quán mở rộng; `excel_check_table`; `excel_compare_ranges`) đã phát hành ở 4.21.0 — chi tiết ở `tasks/viec-le/soat-nhat-quan-mo-rong/`, commit `a2ad571`, `900be27`. Đối chứng Kutools: `_luu-cuc-bo/` (ngoài Git).
-2f. **Tiện ích chữ PowerPoint, không AI** (5/12, chưa phát hành): `ppt_text_tools` (lõi `src/core/ppttext.ts`, Office `src/office/pptText.ts`; nhóm Miễn phí `chu_slide`; thẻ trên trang Tiện ích): chuẩn hóa, hoa/thường, TCVN3/VNI → Unicode, kiểu bỏ dấu, soát và sửa chính tả; khung chữ, hình trong nhóm, ô bảng; phạm vi cả bài / hình đang chọn / chữ bôi đen. Chỉ thay từng từ khác đi, giữ đậm, màu, phông từng dòng; ô bảng lẫn kiểu chữ bỏ qua và báo. Thăm dò ghi ở `docs/quy-tac/powerpoint.md`. Tác tử soát mã tìm 10 điểm (nặng nhất: IN HOA ghi cả khung một lần, mất chữ đậm): sửa 9, #4 (gán phông ô bảng) không làm vì trái quy tắc phông chủ đề. Trần Trả phí PowerPoint 21.550 / Miễn phí 15.100. PowerPoint thật: Tự kiểm tra 28/28 (bước mới), bài nút `tien-ich-chu-ppt.js` đạt, 0 yêu cầu mạng.
+2f. **Tiện ích chữ PowerPoint, không AI** (5/12, phát hành 4.22.0): `ppt_text_tools` (lõi `src/core/ppttext.ts`, Office `src/office/pptText.ts`; nhóm Miễn phí `chu_slide`; thẻ trên trang Tiện ích): chuẩn hóa, hoa/thường, TCVN3/VNI → Unicode, kiểu bỏ dấu, soát và sửa chính tả; khung chữ, hình trong nhóm, ô bảng; phạm vi cả bài / hình đang chọn / chữ bôi đen. Chỉ thay từng từ khác đi, giữ đậm, màu, phông từng dòng; ô bảng lẫn kiểu chữ bỏ qua và báo. Thăm dò ghi ở `docs/quy-tac/powerpoint.md`. Tác tử soát mã tìm 10 điểm (nặng nhất: IN HOA ghi cả khung một lần, mất chữ đậm): sửa 9, #4 (gán phông ô bảng) không làm vì trái quy tắc phông chủ đề. Trần Trả phí PowerPoint 21.550 / Miễn phí 15.100. PowerPoint thật: Tự kiểm tra 28/28 (bước mới), bài nút `tien-ich-chu-ppt.js` đạt, 0 yêu cầu mạng.
 3. **Buổi kiểm bù** khi anh đã nạp tiền hoặc có key: chạy hết nhóm "chưa kiểm được" ở mục 4.
 4. Việc tùy chọn (mục D của `tasks/dot/dot-5/dot-5.md`), anh chọn: tải bản ghi hội thoại, gợi ý gạch chân bấm để chấp nhận trong Word, connectors (MCP), công cụ chạy mã Office.js do AI viết, phím tắt mở khung, đọc một trang web cụ thể, Outlook, Sign in with Poe, hàm `=AI(…)` trong ô Excel. Đã làm: điền mẫu (Đợt 8), bộ nhớ dài hạn (Đợt 12 E).
 

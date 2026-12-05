@@ -379,6 +379,18 @@ export function allProviders(): Provider[] {
   return [...PROVIDERS, ...customProviders];
 }
 
+/** Nguồn luôn có thẻ nhập key hiện sẵn ở trang Cài đặt, kể cả khi chưa có key (5/12/2026: anh mở lại Gemini nhưng thẻ nằm trong
+ *  mục thu gọn "Thêm key nhà cung cấp khác" nên không thấy ô nhập). */
+export const ALWAYS_SHOWN_PROVIDERS = ["gemini"];
+
+/** Chia thẻ của trang Cài đặt: `keyed` hiện sẵn (có key hoặc luôn hiện), `others` nằm trong mục thu gọn. Nguồn đăng nhập (OAuth)
+ *  có thẻ riêng; nguồn dùng chung key (keyFrom) không có thẻ nhập key. */
+export function keyCardGroups(list: Provider[], keys: Record<string, string | undefined>): { keyed: Provider[]; others: Provider[] } {
+  const own = list.filter((p) => !p.keyFrom && !p.oauth);
+  const shown = (p: Provider) => !!keys[p.id] || ALWAYS_SHOWN_PROVIDERS.includes(p.id);
+  return { keyed: own.filter(shown), others: own.filter((p) => !shown(p)) };
+}
+
 export function getProvider(id: string): Provider | undefined {
   return allProviders().find((p) => p.id === id);
 }
