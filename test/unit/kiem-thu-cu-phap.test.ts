@@ -43,6 +43,21 @@ const compileError = (body: string): string | null => {
   }
 };
 
+// 5/12/2026: cdp.mjs eval không chạy bài khi khung đang chạy bản khác package.json (serve chưa gắn → thử nhầm bản đã phát hành).
+describe("cdp.mjs eval: khung phải chạy đúng bản đang dựng (kiem-thu/phien-ban-khung.mjs)", () => {
+  const mod = path.join(__dirname, "..", "..", "kiem-thu", "phien-ban-khung.mjs").replace(/\\/g, "/");
+  const run = (khung: string, ban: string) => {
+    const code = `import { kiemPhienBan } from "file:///${mod}"; console.log(JSON.stringify(kiemPhienBan(${JSON.stringify(khung)}, ${JSON.stringify(ban)})));`;
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
+    assert.strictEqual(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  it("khớp: bản x.y.0 hiện x.y", () => assert.strictEqual(run("AI Đa Nguồn\nv4.21\nTrò chuyện", "4.21.0"), null));
+  it("khớp: bản vá hiện đủ", () => assert.strictEqual(run("AI Đa Nguồn v4.19.1", "4.19.1"), null));
+  it("không đọc được số thì không chặn", () => assert.strictEqual(run("Cài đặt", "4.21.0"), null));
+  it("Ca cố ý sai: khung chạy bản đã phát hành phải bị chặn", () => assert.match(String(run("AI Đa Nguồn\nv4.20\n", "4.21.0")), /v4\.20.*v4\.21/));
+});
+
 describe("Cú pháp bài thử trong khung add-in (kiem-thu/cdp-bai/*.js)", () => {
   const kt = path.join(__dirname, "..", "..", "kiem-thu");
   const lib = fs.readFileSync(path.join(kt, "cdp-lib.js"), "utf8");

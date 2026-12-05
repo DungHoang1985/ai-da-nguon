@@ -24,6 +24,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { kiemPhienBan } from "./phien-ban-khung.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -129,7 +130,7 @@ async function evalFile(port, list) {
   // Mọi bài thử chạy trong khung add-in đều tự bật chế độ thử (không lưu Lịch sử) — có hiệu lực ngay, không cần tải lại.
   // Bài cần kiểm chính việc lưu lịch sử thì tự gỡ cờ trong mã của bài, hoặc chạy `cdp.mjs thu <cổng> off` trước và thêm tham số --luu.
   const keep = process.argv.includes("--luu");
-  list = list.filter((f) => f !== "--luu");
+  list = list.filter((f) => f !== "--luu" && f !== "--ban-khac");
   const body = (String(port).includes("#") || keep ? "" : TEST_MODE_ON) + list.map((f) => fs.readFileSync(f, "utf8")).join("\n");
   const c = await connect(port);
   try {
@@ -151,6 +152,16 @@ async function evalFile(port, list) {
         await c.send("Page.reload", { ignoreCache: true });
         if (!(await ve(45000))) {
           console.log(JSON.stringify({ LOI: "Khung add-in trắng (chưa vẽ xong) cả sau khi tải lại: không chạy bài thử." }, null, 1));
+          process.exitCode = 1;
+          return;
+        }
+      }
+      if (!process.argv.includes("--ban-khac")) {
+        const t = await c.send("Runtime.evaluate", { expression: "document.body.innerText", returnByValue: true }).catch(() => null);
+        const pkg = JSON.parse(fs.readFileSync(path.join(here, "..", "package.json"), "utf8"));
+        const loi = kiemPhienBan(t?.result?.value, pkg.version);
+        if (loi) {
+          console.log(JSON.stringify({ LOI: loi }, null, 1));
           process.exitCode = 1;
           return;
         }

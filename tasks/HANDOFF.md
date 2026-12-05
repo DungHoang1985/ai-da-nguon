@@ -1,14 +1,14 @@
 # Bàn giao — AI Đa Nguồn
 
-Cập nhật 4/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa tại chỗ, gạch hoặc xóa mục đã xong. Chi tiết cũ vào `tasks/luu/`, chi tiết đợt vào tệp đợt, bài học vào `docs/bai-hoc.md`.
+Cập nhật 5/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa tại chỗ, gạch hoặc xóa mục đã xong. Chi tiết cũ vào `tasks/luu/`, chi tiết đợt vào tệp đợt, bài học vào `docs/bai-hoc.md`.
 
 - Bản đầy đủ tới 24/11/2026 (mọi quyết định nguyên văn, diễn biến từng đợt): `tasks/luu/HANDOFF-den-2026-11-24.md`; trước đó `tasks/luu/HANDOFF-den-2026-11-17.md`.
 - Bài học (Office.js, WebView2, bài thử, quy trình): `docs/bai-hoc.md`.
 
 ## 1. Trạng thái
 
-- **Đang chạy: v4.20.0** (phát hành 3/12/2026, `main@45caa5f` → `gh-pages@289722b`; Tự kiểm tra trên bản phát hành: Excel 47/47, Word 45/45, PowerPoint 27/27; kiểm thử máy 1.269/1.269). Trước đó: **v4.19.1** (`main@cd336f5` → `gh-pages@dd759a0`).
-- **4.20.0** — add-in đỡ model miễn phí trên Excel (`tien-ich-khong-ai/so-sanh-tra-phi.md` mục "Làm tiếp"): trần bước Miễn phí 40 (Word, Excel) / 50 (PowerPoint), chặn lặp cùng lệnh ghi; soát bản in trong `excel_page_setup`; tự giãn cột chỉ theo vùng nêu; chuyển mã không làm hỏng chữ Unicode; xóa hàng/cột nêu nội dung. Chạy thật Nemotron free lần 9: 27 lần gọi AI, không "Làm tiếp", số liệu và bản in đạt.
+- **Đang chạy: v4.21.0** (phát hành 5/12/2026; trước khi đẩy, Tự kiểm tra bản cục bộ trên desktop ẩn: Word 46/46, Excel 50/50, PowerPoint 27/27, bài nút đối chiếu 7/7). Trước đó: **v4.20.0** (`main@45caa5f` → `gh-pages@289722b`).
+- **4.21.0** — mục 2c–2e dưới đây: soát nhất quán Word mở rộng, soát bảng Excel, đối chiếu hai bảng (học từ Kutools), sửa chèn hợp đồng sát bảng; `cdp.mjs eval` từ chối chạy bài khi khung không chạy đúng bản đang dựng.
 - **4.19.0** (2/12/2026): tiện ích chữ không AI, trình bày lại văn bản hành chính bằng mã — chi tiết cuối `tasks/luu/HANDOFF-den-2026-12-02.md`.
 - Các bản 4.13.2 → 4.18.0: `tasks/luu/HANDOFF-den-2026-12-02.md`.
 
@@ -16,6 +16,7 @@ Cập nhật 4/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa t
 
 | Bản | Ngày | Nội dung | Chi tiết |
 |---|---|---|---|
+| 4.21.0 | 5/12 | Word soát nhất quán mở rộng; Excel soát bảng, đối chiếu hai bảng; sửa chèn sát bảng | mục 2c–2e |
 | 4.20.0 | 3/12 | Miễn phí: trần 40/50 bước, chặn lặp lệnh ghi; Excel soát bản in, giãn cột theo vùng, chuyển mã giữ Unicode, xóa hàng nêu nội dung | `test/unit/soat-ban-in.test.ts`, `chuyen-ma-nham.test.ts` |
 
 Bản 4.13.2 → 4.19.1: cuối `tasks/luu/HANDOFF-den-2026-12-02.md`. Các bản cũ hơn (đợt 0A → 12, bản 3.6 → 4.12.0): bảng "Đã xong" trong `tasks/luu/HANDOFF-den-2026-11-24.md`; mỗi đợt có thư mục `tasks/dot/dot-<N>/`.
@@ -92,7 +93,7 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 2d. **Soát bảng Excel, chỉ đọc** (4/12, học từ Kutools): `excel_check_table` (lõi `src/core/tablecheck.ts`, `src/office/excelCheck.ts`; nhóm Miễn phí `lam_sach_khoa`; nút "Soát lỗi nhập liệu của bảng"): số/ngày dạng chữ, chữ lẫn cột số, mã mất số 0 (CCCD, ĐT), khoảng trắng/ký tự ẩn, dòng trùng, mã trùng, STT, định dạng số lệch, số hiện bị làm tròn, tên viết khác (chỉ báo). Trần Trả phí Excel 31.450. Tác tử soát mã tìm 14 điểm (báo nhầm, chậm 60.000 ô): đã sửa hết, 12 ca mới trượt trên mã cũ (chi tiết: commit `a2ad571`). Excel thật: bài nút `soat-bang-tien-ich.js` 7/7; Tự kiểm tra đạt.
 2e. **Đối chiếu hai bảng, chỉ đọc** (4/12, Kutools #1): `excel_compare_ranges` (lõi `src/core/rangecompare.ts`; nút "Đối chiếu với vùng đang chọn"): mã viết khác làm tra cứu trượt (dấu cách, ký tự ẩn, số/chữ, mất số 0, Unicode; hoa thường không báo), mã chỉ một bên, mã nhiều dòng, dòng thiếu mã, ô lệch, số/ngày dạng chữ; khóa ghép tờ + thửa hoặc `"A+B"`. Phản biện mã 15 điểm: sửa hết (commit `900be27`), mỗi ca trượt khi làm hỏng chỗ sửa. Excel thật: Tự kiểm tra 50/50, bài nút `doi-chieu-tien-ich.js` 7/7 (sheet "TT2024", sổ tính không đổi).
 
-Cả 2c–2e ở nhánh `claude/do-nguyen-tac-phan-bien`, chưa lên main, chưa phát hành. Đối chứng Kutools: `_luu-cuc-bo/` (ngoài Git).
+2c–2e đã phát hành ở 4.21.0. Đối chứng Kutools: `_luu-cuc-bo/` (ngoài Git).
 3. **Buổi kiểm bù** khi anh đã nạp tiền hoặc có key: chạy hết nhóm "chưa kiểm được" ở mục 4.
 4. Việc tùy chọn (mục D của `tasks/dot/dot-5/dot-5.md`), anh chọn: tải bản ghi hội thoại, gợi ý gạch chân bấm để chấp nhận trong Word, connectors (MCP), công cụ chạy mã Office.js do AI viết, phím tắt mở khung, đọc một trang web cụ thể, Outlook, Sign in with Poe, hàm `=AI(…)` trong ô Excel. Đã làm: điền mẫu (Đợt 8), bộ nhớ dài hạn (Đợt 12 E).
 
