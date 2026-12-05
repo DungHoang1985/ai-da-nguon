@@ -21,7 +21,7 @@ export interface Snapshot {
 
 /** Chụp lại nội dung + định dạng trước khi sửa (giới hạn 10.000 ô). */
 export async function snapshot(ctx: Excel.RequestContext, range: Excel.Range, withColumns = false): Promise<Snapshot | null> {
-  range.load("address,rowCount,columnCount");
+  range.load("address,rowCount,columnCount,rowIndex,columnIndex");
   await ctx.sync();
   if (range.rowCount * range.columnCount > MAX_UNDO_CELLS) return null;
   range.load("formulas,numberFormat");
@@ -37,7 +37,12 @@ export async function snapshot(ctx: Excel.RequestContext, range: Excel.Range, wi
   });
   const cols = withColumns ? range.getColumnProperties({ format: { columnWidth: true } }) : null;
   await ctx.sync();
-  const { sheet, address } = splitAddress(range.address);
+  // Đo 5/12/2026: vùng trùng khít một vùng trộn đọc `address` chỉ ra ô đầu ("A1" thay vì "A1:D1") trong khi formulas là 1×4 →
+  // Hoàn tác ghi mảng vào một ô và lỗi kích thước. Địa chỉ tính lại từ chỉ số hàng, cột.
+  const { sheet } = splitAddress(range.address);
+  const col = (n: number): string => (n >= 26 ? col(Math.floor(n / 26) - 1) : "") + String.fromCharCode(65 + (n % 26));
+  const tl = `${col(range.columnIndex)}${range.rowIndex + 1}`;
+  const address = range.rowCount * range.columnCount === 1 ? tl : `${tl}:${col(range.columnIndex + range.columnCount - 1)}${range.rowIndex + range.rowCount}`;
   return {
     sheet: sheet || "",
     address,
