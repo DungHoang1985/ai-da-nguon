@@ -49,7 +49,7 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 
 ### Nguồn AI (anh chốt 26/11/2026)
 
-- Chỉ dùng OpenRouter (kèm kênh Claude qua OpenRouter) và Anthropic; giữ Cerebras, Cohere làm dự phòng Miễn phí. Đã xóa khỏi add-in key Gemini, Groq, DeepSeek, OpenAI (đều lỗi). "Kiểm tra từng nguồn" 26/11: 5/5 nguồn còn key đều đạt. Không ghi các nguồn đã xóa vào "chưa kiểm được" nữa.
+- Dùng OpenRouter (kèm kênh Claude) và Anthropic; Cerebras, Cohere dự phòng Miễn phí. 5/12 anh mở lại Gemini (mã chưa từng gỡ, chỉ xóa key; thẻ nhập key có ở "Thêm key nhà cung cấp khác", kiểm trên v4.21): anh tự dán key, rồi chạy "Kiểm tra từng nguồn". Groq, DeepSeek, OpenAI vẫn bỏ (key đã xóa 26/11), không ghi vào "chưa kiểm được".
 - Còn để biết: OpenRouter — PDF qua kênh Claude cần số dư từ 0,50 USD, model trả tiền chưa thử; model Claude đời cũ dùng `budget_tokens`, ca soát lập luận trả "CHƯA ĐẠT" (Đợt 1B).
 
 ### Việc kỹ thuật chưa làm
