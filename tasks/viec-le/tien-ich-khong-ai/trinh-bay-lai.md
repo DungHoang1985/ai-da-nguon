@@ -56,4 +56,4 @@ Chạy thật:
 
 - Chưa dựng lại được ảnh, hộp chữ, bảng nội dung, chú thích. Gặp những thứ này thì từ chối.
 - Hợp đồng và biên bản hai bên ký: thường bị `lostWords` chặn, nên an toàn nhưng chưa dùng được.
-- Tự kiểm tra Word trên văn bản đang có bảng và sửa đổi chờ duyệt: 2 bước vùng cô lập trượt. Văn bản trống thì đạt. Chưa tìm nguyên nhân, chưa rõ có từ trước hay không.
+- ~~Tự kiểm tra Word trên văn bản đang có bảng và sửa đổi chờ duyệt: 2 bước vùng cô lập trượt.~~ 5/12/2026 trên v4.21 không tái hiện được: Word ẩn, 46/46 ở cả 4 ca — bảng cuối văn bản + sửa đổi; bảng đầu + đoạn cũ xóa, đoạn mới chèn có theo dõi; đoạn cuối là đoạn chèn có theo dõi; và đúng ca gốc (`tien-ich-qd-dung.js` → `trinh-bay-lai.js` → Tự kiểm tra). Không biết bản nào đã hết lỗi; khả năng cao là đợt sửa "chèn sát bảng" (`6fa050a`). Đóng.
