@@ -154,16 +154,20 @@ export function auditModel(input: AuditInput): AuditResult {
       for (let j = 0; j < cols; j++) {
         const f = a1[i]?.[j];
         if (!isF(f) || !/NPV/i.test(f)) continue;
-        for (const h of npvYear0(f, { values: input.values, origin: input.origin, sheet: input.sheet, addr: input.addr })) {
-          findings.push({
-            kind: "npv_year0",
-            cell: name(i, j),
-            count: 1,
-            cells: [name(i, j)],
-            detail: `${name(i, j)} (${show(i, j)}): NPV() coi giá trị đầu tiên là cuối kỳ 1 nên khoản đầu tư năm 0 ở ${h.first} (${h.value}) cũng bị chiết khấu thêm một kỳ${h.label ? `; nhãn bên cạnh “${h.label}” cho thấy đây là kỳ 0` : ""}. Nên viết ${h.suggestion}. Dòng tiền không đều kỳ (theo ngày) thì dùng XNPV.`,
-            suggestion: h.suggestion,
-          });
-        }
+        // Một ô có nhiều lời gọi NPV sai: gộp thành MỘT điểm, công thức gợi ý sửa tất cả (phản biện Gemini V7)
+        const hs = npvYear0(f, { values: input.values, origin: input.origin, sheet: input.sheet, addr: input.addr });
+        if (!hs.length) continue;
+        const why = hs
+          .map((h) => `${h.first} (${h.value}${h.label ? `, nhãn kỳ “${h.label}”` : ", không có nhãn kỳ nhưng lớn hơn hẳn các kỳ sau"})`)
+          .join("; ");
+        findings.push({
+          kind: "npv_year0",
+          cell: name(i, j),
+          count: 1,
+          cells: [name(i, j)],
+          detail: `${name(i, j)} (${show(i, j)}): NPV() coi giá trị đầu tiên là cuối kỳ 1 nên khoản đầu tư năm 0 cũng bị chiết khấu thêm một kỳ — ${why}. Nên viết ${hs[0].suggestion}. Dòng tiền không đều kỳ (theo ngày) thì dùng XNPV.`,
+          suggestion: hs[0].suggestion,
+        });
       }
   }
   for (const e of embedded.values()) {
@@ -191,14 +195,18 @@ export function auditModel(input: AuditInput): AuditResult {
   return { findings, counts, scanned: { cells: rows * cols, formulas, constants } };
 }
 
-/* ---------- NPV chiết khấu cả dòng tiền năm 0 (5/12/2026, kiểm định văn phòng Q4) ----------
+/* ---------- NPV chiết khấu cả dòng tiền năm 0 (5/12/2026, kiểm định văn phòng Q4; sửa theo phản biện Gemini N7, N8, V7) ----------
  * Excel NPV(r, v1…vn) = Σ vk/(1+r)^k: giá trị ĐẦU TIÊN bị chia (1+r). Mô hình đặt khoản đầu tư năm 0 (số âm) làm ô đầu của vùng thì
  * NPV bị chiết khấu thêm một kỳ (đo trong Excel 5/12/2026: D3 = −1000 → =NPV(H1,D3:D6) ra −19,12, =D3+NPV(H1,D4:D6) ra −21,04).
- * Chỉ báo khi chắc: (1) đúng một đối số dòng tiền là MỘT vùng liền một hàng hoặc một cột, ≥ 2 ô, đọc được giá trị; (2) ô đầu là số âm;
- * (3) ngoài lời gọi NPV công thức không cộng thêm ô nào khác (chỉ được nhắc lại lãi suất, ví dụ IF(H1>0, NPV(...))), và không nhân
- * (1+r) — NPV(r, B5:B15)*(1+r) là quy ước đầu kỳ / giữa năm, đúng; (4) nhãn kỳ cạnh ô đầu ghi kỳ 1 ("Năm 1", 1) thì KHÔNG báo
- * (dòng tiền âm cuối năm 1 chiết khấu một kỳ là đúng). Nhãn kỳ 0 ("Năm 0", 0) chỉ để nói rõ hơn, không bắt buộc: mô hình hay ghi năm
- * dương lịch (2025, 2026…) — bắt buộc nhãn 0 thì bỏ sót ca rõ nhất. */
+ * Chỉ báo khi chắc:
+ * (1) đúng một đối số dòng tiền là MỘT vùng liền một hàng hoặc một cột, ≥ 2 ô, đọc được giá trị (cùng sheet, so tên không phân biệt hoa thường);
+ * (2) ô đầu là số âm;
+ * (3) ngoài lời gọi NPV công thức KHÔNG có phép + - * / ^ nào (cộng hằng số, cộng ô, nhân (1+r), (1+r)^0,5, (1+r/2), *1,05… đều
+ *     không báo: có thể là đã cộng năm 0 riêng hoặc quy ước đầu kỳ / giữa năm) và không nhắc ô nào khác ngoài lãi suất;
+ * (4) nhãn kỳ: tìm một HÀNG phía trên (dòng tiền ngang) / một CỘT bên trái (dòng tiền dọc) có dãy số kỳ liền nhau chạy dọc theo đúng
+ *     vùng ("Năm 0, Năm 1…", 0, 1, 2…, 2025, 2026…). Không lấy ô dữ liệu kề bên làm nhãn (hàng "Thuế TNDN" toàn 0 không phải dãy kỳ).
+ *     Dãy bắt đầu từ kỳ 0 → báo; từ kỳ 1 trở lên → KHÔNG báo (dòng tiền âm cuối kỳ 1 chiết khấu một kỳ là đúng); năm dương lịch hoặc
+ *     không có dãy → chỉ báo khi ô đầu âm, các ô sau đều ≥ 0 (có ô dương) và |ô đầu| ≥ 2 × ô lớn nhất phía sau. Không chắc thì không báo. */
 
 const foldLabel = (s: string) =>
   String(s)
@@ -209,8 +217,6 @@ const foldLabel = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 const PERIOD_WORD = "(?:nam|ky|year|yr|period|thang|quy|month|quarter|t|y)";
-const PERIOD0 = new RegExp(`^${PERIOD_WORD}?\\s*0$`);
-const PERIOD1 = new RegExp(`^${PERIOD_WORD}?\\s*1$`);
 
 /** Che chuỗi trong nháy kép bằng ký tự "x" (giữ nguyên độ dài để cắt theo vị trí trên công thức gốc) */
 const maskStrings = (f: string) => f.replace(/"(?:[^"]|"")*"/g, (m) => '"' + "x".repeat(Math.max(0, m.length - 2)) + '"');
@@ -288,11 +294,45 @@ export interface NpvYear0Hit {
   /** Ô đầu của vùng dòng tiền (không kèm sheet) */
   first: string;
   value: number;
-  /** Nhãn kỳ 0 bên cạnh ô đầu, nếu có */
+  /** Nhãn kỳ 0 của ô đầu (theo dãy kỳ), nếu có */
   label?: string;
   vertical: boolean;
+  /** Công thức gợi ý — sửa TẤT CẢ lời gọi NPV sai trong ô (cùng một chuỗi cho mọi điểm của ô) */
   suggestion: string;
 }
+
+/** Số kỳ của một nhãn: 0, 1, "Năm 0", "Kỳ 2", "Year 3", 2025 → số; không phải nhãn kỳ → null */
+export function periodOf(x: any): number | null {
+  if (typeof x === "number") return Number.isInteger(x) && x >= 0 ? x : null;
+  if (typeof x !== "string") return null;
+  const m = new RegExp(`^${PERIOD_WORD}?\\s*(?:thu\\s*)?(\\d{1,4})$`).exec(foldLabel(x));
+  return m ? Number(m[1]) : null;
+}
+
+/** Dãy nhãn kỳ của vùng dòng tiền: hàng gần nhất phía trên (ngang) / cột gần nhất bên trái (dọc), tối đa 40 hàng / cột, mà các ô
+ *  dọc theo đúng vùng là số kỳ liền nhau tăng 1. Trả nhãn của ô đầu và số kỳ của nó; không có → null. */
+function periodLabels(
+  g: { r1: number; c1: number; r2: number; c2: number },
+  vertical: boolean,
+  valueAt: (r: number, c: number) => any
+): { first: number; raw: any } | null {
+  for (let k = 1; k <= 40; k++) {
+    const cells: any[] = [];
+    if (vertical) {
+      if (g.c1 - k < 0) break;
+      for (let r = g.r1; r <= g.r2; r++) cells.push(valueAt(r, g.c1 - k));
+    } else {
+      if (g.r1 - k < 0) break;
+      for (let c = g.c1; c <= g.c2; c++) cells.push(valueAt(g.r1 - k, c));
+    }
+    if (cells.every((x) => x === undefined)) break; // ra ngoài vùng soát
+    const ns = cells.map(periodOf);
+    if (ns.every((n, i) => n !== null && (i === 0 || n === (ns[i - 1] as number) + 1))) return { first: ns[0] as number, raw: cells[0] };
+  }
+  return null;
+}
+
+const sameSheet = (a: string, b: string) => a.normalize("NFC").toLocaleLowerCase() === b.normalize("NFC").toLocaleLowerCase();
 
 /** Lời gọi NPV chiết khấu cả dòng tiền năm 0 trong một công thức A1 (xem điều kiện ở đầu mục). */
 export function npvYear0(
@@ -310,36 +350,37 @@ export function npvYear0(
     p = c.end;
   }
   rest += f.slice(p);
-  const restRefs = refsOf(rest.replace(/^=/, ""));
-  const restKey = maskStrings(rest).replace(/[\s$]/g, "").toUpperCase();
+  const restBody = rest.replace(/^\s*=/, "");
+  // N8: có phép cộng, trừ, nhân, chia, lũy thừa ngoài NPV (kể cả hằng số, (1+r)^0,5, *1,05) → không chắc, không báo
+  if (/[-+*/^]/.test(maskStrings(restBody))) return [];
+  const restRefs = refsOf(restBody);
   const valueAt = (r: number, c: number) => ctx.values[r - ctx.origin.row]?.[c - ctx.origin.col];
-  const hits: NpvYear0Hit[] = [];
+  const found: { call: { start: number; end: number }; fixed: string; hit: Omit<NpvYear0Hit, "suggestion"> }[] = [];
   for (const call of calls) {
     if (call.args.length !== 2) continue;
     const rate = call.args[0];
     const rateRefs = refsOf(rate);
-    if (!restRefs.every((r) => rateRefs.includes(r))) continue; // cộng thêm ô khác ngoài NPV (năm 0 đã cộng riêng, hoặc không chắc)
-    const rk = rate.replace(/[\s$]/g, "").toUpperCase();
-    if (rk && (restKey.includes(`(1+${rk})`) || restKey.includes(`(${rk}+1)`))) continue; // quy ước đầu kỳ / giữa năm: *(1+r)
+    if (!restRefs.every((r) => rateRefs.includes(r))) continue; // nhắc ô khác ngoài NPV (không chắc)
     const g = parseRangeRef(call.args[1]);
     if (!g) continue;
-    if (g.sheet !== undefined && (!ctx.sheet || g.sheet !== ctx.sheet)) continue;
+    if (g.sheet !== undefined && (!ctx.sheet || !sameSheet(g.sheet, ctx.sheet))) continue;
     const vertical = g.c1 === g.c2 && g.r2 > g.r1;
     const horizontal = g.r1 === g.r2 && g.c2 > g.c1;
     if (!vertical && !horizontal) continue;
     const v = valueAt(g.r1, g.c1);
     if (!(typeof v === "number" && Number.isFinite(v) && v < 0)) continue;
-    // Nhãn kỳ: cột dọc → ô có chữ gần nhất bên trái cùng hàng; hàng ngang → ô có chữ gần nhất phía trên cùng cột (tối đa 3 ô)
-    let label: any;
-    for (let k = 1; k <= 3; k++) {
-      const x = vertical ? valueAt(g.r1, g.c1 - k) : valueAt(g.r1 - k, g.c1);
-      if (x !== "" && x !== null && x !== undefined) {
-        label = x;
-        break;
-      }
+    const lab = periodLabels(g, vertical, valueAt);
+    let label: string | undefined;
+    if (lab && lab.first === 0) label = String(lab.raw);
+    else if (lab && lab.first < 1900) continue; // dãy kỳ bắt đầu từ kỳ 1 trở lên: chiết khấu đúng
+    else {
+      // Năm dương lịch hoặc không có dãy kỳ: chỉ báo khi ô đầu rõ là khoản đầu tư lớn, các kỳ sau đều không âm
+      const others: any[] = [];
+      for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) if (r !== g.r1 || c !== g.c1) others.push(valueAt(r, c));
+      if (!others.every((x) => typeof x === "number" && Number.isFinite(x) && x >= 0)) continue;
+      const max = Math.max(...(others as number[]));
+      if (!(max > 0 && -v >= 2 * max)) continue;
     }
-    const lt = label === undefined ? "" : foldLabel(String(label));
-    if (PERIOD1.test(lt)) continue; // ô đầu là kỳ 1: chiết khấu một kỳ là đúng
     const first = ctx.addr(g.c1, g.r1);
     const restRange = vertical
       ? g.r1 + 1 === g.r2
@@ -348,10 +389,13 @@ export function npvYear0(
       : g.c1 + 1 === g.c2
         ? ctx.addr(g.c2, g.r1)
         : `${ctx.addr(g.c1 + 1, g.r1)}:${ctx.addr(g.c2, g.r1)}`;
-    const fixed = `${g.prefix}${first}+NPV(${rate},${g.prefix}${restRange})`;
-    const whole = f.slice(0, call.start).trim() === "=" && f.slice(call.end).trim() === "";
-    const suggestion = whole ? `=${fixed}` : f.slice(0, call.start) + `(${fixed})` + f.slice(call.end);
-    hits.push({ first, value: v, ...(PERIOD0.test(lt) ? { label: String(label) } : {}), vertical, suggestion });
+    found.push({ call, fixed: `${g.prefix}${first}+NPV(${rate},${g.prefix}${restRange})`, hit: { first, value: v, ...(label !== undefined ? { label } : {}), vertical } });
   }
-  return hits;
+  if (!found.length) return [];
+  // Gợi ý sửa mọi lời gọi sai của ô, thay từ phải sang trái để vị trí không lệch
+  const whole = calls.length === 1 && f.slice(0, calls[0].start).trim() === "=" && f.slice(calls[0].end).trim() === "";
+  let suggestion = f;
+  for (const x of [...found].sort((a, b) => b.call.start - a.call.start))
+    suggestion = whole ? `=${x.fixed}` : suggestion.slice(0, x.call.start) + `(${x.fixed})` + suggestion.slice(x.call.end);
+  return found.map((x) => ({ ...x.hit, suggestion }));
 }

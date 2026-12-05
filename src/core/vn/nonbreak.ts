@@ -5,7 +5,11 @@
  *  Không đụng: dải số "2024-2030", "5 - 10"; dãy số dài (điện thoại, mã số thuế, CCCD, tài khoản: ≥ 9 chữ số liền hoặc nhóm số cách nhau
  *  bằng dấu cách); số hiệu văn bản "15/2023/NĐ-CP", ngày viết số "05/12/2026", giờ "10:30"; địa chỉ web, email. Trường (field) do lớp
  *  Office bỏ qua. Không có "%" (tiếng Việt viết "25%"; khoảng trắng trước % do numstyle.ts xét theo đa số).
- *  Lưu ý ký tự: KHÔNG viết U+00A0 thật trong mã (công cụ sửa tệp hay đổi chuỗi thoát thành ký tự thật — docs/bai-hoc.md). */
+ *  Lưu ý ký tự: KHÔNG viết U+00A0 thật trong mã (công cụ sửa tệp hay đổi chuỗi thoát thành ký tự thật — docs/bai-hoc.md).
+ *  Đầu vào là chữ DỰNG SẴN (NFC): vị trí trả về là vị trí trong chính chuỗi đưa vào nên không tự chuẩn hóa. Chữ tổ hợp (NFD, gõ Unikey
+ *  "Unicode tổ hợp") thì nhãn có dấu ("Điều", "Phụ lục") không khớp → BỎ SÓT, không sửa sai; normalizeText đổi NFC trước khi gọi,
+ *  countMissingNonBreak (chỉ đếm) tự đổi NFC.
+ *  Tốc độ (5/12/2026): biểu thức tìm nhãn, đơn vị dựng một lần khi nạp mô-đun; ~200.000 ký tự dưới 500 ms (kiểm thử). */
 
 /** Dấu cách không ngắt */
 export const NBSP = String.fromCharCode(160);
@@ -25,6 +29,25 @@ export const UNITS_AFTER: readonly { unit: string; ci?: boolean }[] = [
 export const LABELS_BEFORE: readonly string[] = ["Điều", "Khoản", "Điểm", "Chương", "Tiểu mục", "Mục", "Phần", "Phụ lục", "Ngày", "Tháng", "Năm", "Lô", "Thửa", "Tờ"];
 /** Nhãn đi được với số La Mã ("Chương II", "Phụ lục I") */
 const ROMAN_LABELS = new Set(["chương", "tiểu mục", "mục", "phần", "phụ lục"]);
+
+/** Ký tự chữ / số / dấu kết hợp — ranh giới từ */
+const WORDCH = "[\\p{L}\\p{N}_\\p{M}]";
+const escRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const byLenDesc = (a: string, b: string) => b.length - a.length;
+const SPACES = `[ ${NBSP}${NARROW}${FIGURE}]`;
+/** Đơn vị (dựng sẵn một lần): khớp tại đúng vị trí (cờ y), sau đơn vị không dính chữ, số */
+const UNIT_CI_RE = new RegExp(`(?:${UNITS_AFTER.filter((u) => u.ci).map((u) => escRe(u.unit)).sort(byLenDesc).join("|")})(?!${WORDCH})`, "iuy");
+const UNIT_CS_RE = new RegExp(`(?:${UNITS_AFTER.filter((u) => !u.ci).map((u) => escRe(u.unit)).sort(byLenDesc).join("|")})(?!${WORDCH})`, "uy");
+/** Nhãn đứng trước khoảng trắng; trước nhãn không dính chữ, số. Nhãn nhiều tiếng chấp nhận U+00A0 ở giữa */
+const LABEL_RE = new RegExp(`(?<!${WORDCH})(${LABELS_BEFORE.slice().sort(byLenDesc).map((L) => escRe(L).replace(/ /g, SPACES)).join("|")})(?=${SPACES})`, "giu");
+const SPACES_G = new RegExp(SPACES, "g");
+const NUM_START = /^\d+(?:[.,]\d+)*/;
+const ROMAN_START = /^[IVXLC]+/;
+const LETTER_START = /^[a-zđ]/;
+/** Sau số La Mã / chữ cái là gạch nối rồi số La Mã / chữ cái khác: dải ("Chương I - III", "điểm a - c") → không nối.
+ *  Gạch nối rồi tên ("Chương I - Quy định chung") vẫn nối. */
+const ROMAN_RANGE = new RegExp(`^\\s?[-–—]\\s?[IVXLC]+(?!${WORDCH})`, "u");
+const LETTER_RANGE = new RegExp(`^\\s?[-–—]\\s?[a-zđ](?!${WORDCH})`, "u");
 
 export interface NbSpot {
   /** Vị trí khoảng trắng cần là U+00A0 */
@@ -72,34 +95,10 @@ function plainNumber(t: string, start: number, e: number, tok: string): boolean 
 
 /** Đơn vị bắt đầu tại vị trí `k` (đã kiểm ranh giới sau đơn vị); null nếu không có */
 function unitAt(t: string, k: number): string | null {
-  for (const u of UNITS_AFTER) {
-    const w = t.slice(k, k + u.unit.length);
-    const same = u.ci ? w.toLocaleLowerCase("vi") === u.unit.toLocaleLowerCase("vi") : w === u.unit;
-    if (!same) continue;
-    const next = t[k + u.unit.length];
-    if (isWordChar(next)) continue;
-    return w;
-  }
-  return null;
-}
-
-/** Nhãn kết thúc ngay trước vị trí `k` (k là chỗ khoảng trắng); null nếu không có */
-function labelBefore(t: string, k: number): string | null {
-  for (const L of LABELS_BEFORE) {
-    const a = k - L.length;
-    if (a < 0) continue;
-    const w = t.slice(a, k);
-    if (w.toLocaleLowerCase("vi") !== L.toLocaleLowerCase("vi")) continue;
-    // Nhãn nhiều tiếng ("Phụ lục"): khoảng trắng bên trong có thể là U+00A0
-    if (isWordChar(t[a - 1])) continue;
-    return L.toLocaleLowerCase("vi");
-  }
-  // "Phụ lục", "Tiểu mục" gõ với U+00A0 ở giữa
-  for (const L of LABELS_BEFORE.filter((x) => x.includes(" "))) {
-    const a = k - L.length;
-    if (a < 0) continue;
-    const w = t.slice(a, k).replace(new RegExp(`[${NBSP}${NARROW}${FIGURE}]`, "g"), " ");
-    if (w.toLocaleLowerCase("vi") === L.toLocaleLowerCase("vi") && !isWordChar(t[a - 1])) return L.toLocaleLowerCase("vi");
+  for (const re of [UNIT_CI_RE, UNIT_CS_RE]) {
+    re.lastIndex = k;
+    const m = re.exec(t);
+    if (m) return m[0];
   }
   return null;
 }
@@ -123,24 +122,26 @@ export function nonBreakSpots(text: string): NbSpot[] {
     add(e, "unit", `${m[0]} ${u}`);
   }
   // 2. Nhãn rồi số (số Ả Rập; số La Mã sau Chương, Mục, Phần, Phụ lục; một chữ cái sau "điểm")
-  for (let k = 1; k < t.length - 1; k++) {
-    if (!isJoinSpace(t[k]) || isJoinSpace(t[k - 1])) continue;
-    const label = labelBefore(t, k);
-    if (!label) continue;
-    const rest = t.slice(k + 1);
+  for (const lm of t.matchAll(LABEL_RE)) {
+    const k = (lm.index as number) + lm[0].length;
+    if (k >= t.length - 1) continue;
+    const label = lm[1].replace(SPACES_G, " ").toLocaleLowerCase("vi");
+    const rest = t.slice(k + 1, k + 40);
     let tok = "";
-    const num = /^\d+(?:[.,]\d+)*/.exec(rest);
+    const num = NUM_START.exec(rest);
     if (num) {
       tok = num[0];
       if (!plainNumber(t, k + 1, k + 1 + tok.length, tok)) continue;
     } else {
-      const roman = ROMAN_LABELS.has(label) ? /^[IVXLC]+/.exec(rest) : null;
-      const letter = label === "điểm" ? /^[a-zđ]/.exec(rest) : null;
+      const roman = ROMAN_LABELS.has(label) ? ROMAN_START.exec(rest) : null;
+      const letter = label === "điểm" ? LETTER_START.exec(rest) : null;
       const m = roman || letter;
       if (!m) continue;
       tok = m[0];
       const c1 = t[k + 1 + tok.length];
-      if (isWordChar(c1) || (c1 && "/\\".includes(c1)) || /^\s?[-–—]\s?[\p{L}\p{N}]/u.test(t.slice(k + 1 + tok.length, k + 5 + tok.length))) continue;
+      if (isWordChar(c1) || (c1 && "/\\".includes(c1))) continue;
+      const after = t.slice(k + 1 + tok.length, k + 12 + tok.length);
+      if ((roman ? ROMAN_RANGE : LETTER_RANGE).test(after)) continue;
     }
     if (inSpans(spans, k - 1, k + 1 + tok.length)) continue;
     add(k, "label", `${t.slice(k - label.length, k)} ${tok}`);
@@ -162,6 +163,12 @@ export function applyNonBreak(text: string): string {
   return a.join("");
 }
 
+const MARK_RE = new RegExp(`[${NBSP}${NARROW}${FIGURE}]`, "g");
+/** Dấu hiển thị cho U+00A0 trong ví dụ xem trước (ký tự thật không nhìn thấy) */
+export const NBSP_MARK = "␣";
+/** Đánh dấu mọi khoảng trắng không ngắt (U+00A0, hẹp, rộng bằng chữ số) bằng "␣" — CHỈ để hiển thị, không ghi vào văn bản */
+export const markNonBreak = (s: string) => String(s ?? "").replace(MARK_RE, NBSP_MARK);
+
 /** Vị trí các khoảng trắng (kể cả đang là U+00A0) mà bảng nói phải không ngắt — normalize dùng để GIỮ U+00A0 ở đó */
 export function nonBreakPositions(text: string): Set<number> {
   return new Set(nonBreakSpots(text).map((x) => x.at));
@@ -173,11 +180,26 @@ export function countMissingNonBreak(rows: { i: number; text: string }[], maxExa
   let paragraphs = 0;
   const examples: { i: number; pair: string }[] = [];
   for (const r of rows) {
-    const m = missingNonBreak(r.text);
+    const m = missingNonBreak(String(r.text ?? "").normalize("NFC"));
     if (!m.length) continue;
     missing += m.length;
     paragraphs++;
     for (const x of m) if (examples.length < maxExamples) examples.push({ i: r.i, pair: x.pair });
   }
   return { missing, paragraphs, examples };
+}
+
+/** Phần báo của word_check_consistency: brief và trường `nonbreak` theo CÙNG một điều kiện — có chỗ thiếu và soát toàn bộ (không
+ *  nêu `checks`; nêu checks là chỉ muốn các loại đó). Gemini rà 5/12/2026 (V8). */
+export function nonBreakReport(
+  rows: { i: number; text: string }[],
+  checksAsked: boolean
+): { suffix: string; field?: { missing: number; paragraphs: number; examples: { i: number; pair: string }[]; fix: string } } {
+  if (checksAsked) return { suffix: "" };
+  const nb = countMissingNonBreak(rows);
+  if (!nb.missing) return { suffix: "" };
+  return {
+    suffix: `; ${nb.missing} chỗ thiếu dấu cách không ngắt (số – đơn vị, nhãn – số)`,
+    field: { missing: nb.missing, paragraphs: nb.paragraphs, examples: nb.examples, fix: "word_text_tools action=nonbreak (preview=true first)" },
+  };
 }

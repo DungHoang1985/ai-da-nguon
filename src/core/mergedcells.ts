@@ -1,8 +1,8 @@
 /** Ô trộn (merge) của Excel — phần thuần, không phụ thuộc Office (5/12/2026, kiểm định văn phòng Q5).
- *  Đo trong Excel thật 5/12/2026: `getMergedAreasOrNullObject()` trả đúng số vùng trộn (`areaCount`) nhưng `areas.items[i].address`
- *  chỉ ra ô trên-trái ("'Sheet'!A1" cho vùng A1:D1). Vì vậy độ rộng mỗi vùng lấy theo thứ tự: địa chỉ của chính vùng (nếu là vùng) →
- *  `rowCount` / `columnCount` của vùng → phần tương ứng trong địa chỉ của cả RangeAreas → dò từng ô quanh ô trên-trái (`extentFrom`).
- *  Hàm ở đây gom các nguồn đó và phân loại vùng trộn cho phép soát bảng và lệnh bỏ trộn. */
+ *  Đo trong Excel thật 5/12/2026 (tham-do-o-tron-excel.js): `getMergedAreasOrNullObject().areas.items[i]` trả ĐÚNG `rowIndex`,
+ *  `columnIndex`, `rowCount`, `columnCount`, `cellCount` của từng vùng trộn (cả vùng 50 cột); chỉ `address` là ra ô trên-trái.
+ *  Dò từng ô không dùng được: ô bên trong vùng trộn (không phải ô đầu) trả null. Độ rộng vì vậy lấy thẳng từ chỉ số của từng vùng
+ *  (`mergeAreasFromItems`); vùng đọc không ra số (≥ 2 ô) thì chỉ nêu, không tự bỏ trộn. */
 
 /** Một vùng trộn: hàng, cột trên-trái (0-based, tuyệt đối trên sheet), số hàng, số cột */
 export interface MergeArea {
@@ -48,45 +48,52 @@ export function areaAddress(a: MergeArea): string {
 }
 
 export interface MergeItem {
-  address?: string;
+  rowIndex?: number;
+  columnIndex?: number;
   rowCount?: number;
   columnCount?: number;
+  /** Chỉ để nêu vùng không đọc được (Office.js trả ô trên-trái) */
+  address?: string;
 }
 
-/** Gom độ rộng các vùng trộn từ những gì Office.js trả. `whole` = địa chỉ của cả RangeAreas ("A1:D1,A3:A5"), nếu đọc được.
- *  Vùng nào mọi nguồn đều chỉ ra 1 ô (vùng trộn thật luôn ≥ 2 ô) thì vào `unsure` để dò thêm bằng `extentFrom`. */
-export function mergeAreasFrom(items: MergeItem[], whole?: string): { areas: MergeArea[]; unsure: MergeArea[] } {
-  const parts = String(whole ?? "")
-    .split(",")
-    .map((p) => parseArea(p))
-    .filter((p): p is MergeArea => !!p);
+/** Vùng trộn từ chỉ số của từng vùng (`areas.items`). Vùng thiếu số hoặc ra dưới 2 ô (vùng trộn thật luôn ≥ 2 ô) → `unknown`
+ *  (nêu trong ghi chú, không tự bỏ trộn — phản biện Gemini N9). */
+export function mergeAreasFromItems(items: MergeItem[]): { areas: MergeArea[]; unknown: string[] } {
   const areas: MergeArea[] = [];
-  const unsure: MergeArea[] = [];
+  const unknown: string[] = [];
+  const ok = (n: any, min: number) => typeof n === "number" && Number.isInteger(n) && n >= min;
   for (const it of items || []) {
-    const a = parseArea(String(it?.address ?? ""));
-    if (!a) continue;
-    let best: MergeArea = a;
-    if (best.rows * best.cols < 2 && Number(it.rowCount) >= 1 && Number(it.columnCount) >= 1 && Number(it.rowCount) * Number(it.columnCount) >= 2)
-      best = { row: a.row, col: a.col, rows: Number(it.rowCount), cols: Number(it.columnCount) };
-    if (best.rows * best.cols < 2) {
-      const p = parts.find((x) => x.row === a.row && x.col === a.col && x.rows * x.cols >= 2);
-      if (p) best = p;
-    }
-    if (best.rows * best.cols < 2) unsure.push(best);
-    else areas.push(best);
+    if (ok(it?.rowIndex, 0) && ok(it?.columnIndex, 0) && ok(it?.rowCount, 1) && ok(it?.columnCount, 1) && it.rowCount! * it.columnCount! >= 2)
+      areas.push({ row: it.rowIndex!, col: it.columnIndex!, rows: it.rowCount!, cols: it.columnCount! });
+    else unknown.push(String(it?.address ?? "?").replace(/^.*!/, "").replace(/\$/g, "") || "?");
   }
-  return { areas, unsure };
+  return { areas, unknown };
 }
 
-/** Dò độ rộng một vùng trộn: `right[k]` / `down[k]` = ô trên-trái của vùng trộn chứa ô cách ô gốc k ô về bên phải / xuống dưới
- *  (k = 0 là chính ô gốc; null = ô không thuộc vùng trộn nào). Đếm các ô liền nhau cùng ô trên-trái `key`. */
-export function extentFrom(key: { row: number; col: number }, right: (MergeArea | null)[], down: (MergeArea | null)[]): MergeArea {
-  const same = (x: MergeArea | null) => !!x && x.row === key.row && x.col === key.col;
-  let cols = 0;
-  while (cols < right.length && same(right[cols])) cols++;
-  let rows = 0;
-  while (rows < down.length && same(down[rows])) rows++;
-  return { row: key.row, col: key.col, rows: Math.max(1, rows), cols: Math.max(1, cols) };
+/** Sau khi bỏ trộn (phản biện Gemini V6): chỉ vùng vốn căn giữa ("Merge & Center" đặt Center) mới đặt "Căn giữa qua vùng chọn" —
+ *  hình thức như cũ. Căn trái / phải / General / khác thì chỉ bỏ trộn, giữ căn lề. General KHÔNG tính là căn giữa: chữ General
+ *  căn trái cả trong ô trộn lẫn ô thường, đặt Căn giữa qua vùng chọn sẽ làm đổi hình thức. */
+export function alignAfterUnmerge(align: any): "CenterAcrossSelection" | null {
+  return align === "Center" ? "CenterAcrossSelection" : null;
+}
+
+/** Số ô phải chụp để Hoàn tác bỏ trộn vượt ngưỡng (`max` = MAX_UNDO_CELLS) */
+export function centerAcrossTooBig(fix: MergeArea[], max: number): boolean {
+  return fix.reduce((n, m) => n + m.rows * m.cols, 0) > max;
+}
+
+/** Câu kết quả bỏ trộn: nói đúng vùng nào giữ được hình thức, vùng nào chỉ bỏ trộn */
+export function centerAcrossMessage(done: { area: MergeArea; align: any; center: boolean }[]): string {
+  const list = (xs: { area: MergeArea }[]) => xs.slice(0, 5).map((x) => areaAddress(x.area)).join(", ") + (xs.length > 5 ? ", …" : "");
+  const c = done.filter((x) => x.center);
+  const k = done.filter((x) => !x.center);
+  const parts: string[] = [];
+  if (c.length) parts.push(`${c.length} vùng căn giữa → Căn giữa qua vùng chọn (${list(c)}), hình thức như cũ`);
+  if (k.length) {
+    const right = k.some((x) => x.align === "Right");
+    parts.push(`${k.length} vùng căn ${right ? "trái / phải" : "trái"} chỉ bỏ trộn, giữ căn lề (${list(k)})${right ? " — chữ căn phải dời về mép ô đầu" : ""}`);
+  }
+  return `bỏ trộn ${done.length} vùng: ${parts.join("; ")}`;
 }
 
 /** excel_format_range: lệnh có định dạng nào khác ngoài center_across không (address, sheet, more không tính).

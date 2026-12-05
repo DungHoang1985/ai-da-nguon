@@ -19,30 +19,35 @@ export interface Snapshot {
   columns?: any;
 }
 
+/** Thuộc tính định dạng ô được chụp để Hoàn tác */
+const SNAP_PROPS = {
+  format: {
+    font: { bold: true, italic: true, underline: true, color: true, size: true, name: true },
+    fill: { color: true, pattern: true },
+    horizontalAlignment: true,
+    verticalAlignment: true,
+    wrapText: true,
+    borders: { style: true, color: true, weight: true },
+  },
+};
+
+const colName = (n: number): string => (n >= 26 ? colName(Math.floor(n / 26) - 1) : "") + String.fromCharCode(65 + (n % 26));
+const indexAddress = (row: number, col: number, rows: number, cols: number) =>
+  rows * cols === 1 ? `${colName(col)}${row + 1}` : `${colName(col)}${row + 1}:${colName(col + cols - 1)}${row + rows}`;
+
 /** Chụp lại nội dung + định dạng trước khi sửa (giới hạn 10.000 ô). */
 export async function snapshot(ctx: Excel.RequestContext, range: Excel.Range, withColumns = false): Promise<Snapshot | null> {
   range.load("address,rowCount,columnCount,rowIndex,columnIndex");
   await ctx.sync();
   if (range.rowCount * range.columnCount > MAX_UNDO_CELLS) return null;
   range.load("formulas,numberFormat");
-  const props = range.getCellProperties({
-    format: {
-      font: { bold: true, italic: true, underline: true, color: true, size: true, name: true },
-      fill: { color: true, pattern: true },
-      horizontalAlignment: true,
-      verticalAlignment: true,
-      wrapText: true,
-      borders: { style: true, color: true, weight: true },
-    },
-  });
+  const props = range.getCellProperties(SNAP_PROPS);
   const cols = withColumns ? range.getColumnProperties({ format: { columnWidth: true } }) : null;
   await ctx.sync();
   // Đo 5/12/2026: vùng trùng khít một vùng trộn đọc `address` chỉ ra ô đầu ("A1" thay vì "A1:D1") trong khi formulas là 1×4 →
   // Hoàn tác ghi mảng vào một ô và lỗi kích thước. Địa chỉ tính lại từ chỉ số hàng, cột.
   const { sheet } = splitAddress(range.address);
-  const col = (n: number): string => (n >= 26 ? col(Math.floor(n / 26) - 1) : "") + String.fromCharCode(65 + (n % 26));
-  const tl = `${col(range.columnIndex)}${range.rowIndex + 1}`;
-  const address = range.rowCount * range.columnCount === 1 ? tl : `${tl}:${col(range.columnIndex + range.columnCount - 1)}${range.rowIndex + range.rowCount}`;
+  const address = indexAddress(range.rowIndex, range.columnIndex, range.rowCount, range.columnCount);
   return {
     sheet: sheet || "",
     address,
@@ -50,6 +55,66 @@ export async function snapshot(ctx: Excel.RequestContext, range: Excel.Range, wi
     numberFormat: range.numberFormat,
     props: props.value,
     columns: cols ? cols.value : undefined,
+  };
+}
+
+/** Chụp nhiều vùng của MỘT sheet trong một lần đồng bộ (phản biện Gemini V6: bỏ trộn nhiều vùng không chụp từng vùng một).
+ *  Địa chỉ tính từ chỉ số (vùng đang trộn đọc address chỉ ra ô đầu). Kèm `values` để quyết định cách căn sau khi bỏ trộn.
+ *  Người gọi tự giới hạn tổng số ô (MAX_UNDO_CELLS). */
+export async function snapshotMany(
+  ctx: Excel.RequestContext,
+  ws: Excel.Worksheet,
+  areas: { row: number; col: number; rows: number; cols: number }[]
+): Promise<(Snapshot & { values: any[][] })[]> {
+  ws.load("name");
+  const got = areas.map((a) => {
+    const r = ws.getRangeByIndexes(a.row, a.col, a.rows, a.cols);
+    r.load("formulas,numberFormat,values");
+    return { a, r, props: r.getCellProperties(SNAP_PROPS) };
+  });
+  await ctx.sync();
+  return got.map(({ a, r, props }) => ({
+    sheet: ws.name,
+    address: indexAddress(a.row, a.col, a.rows, a.cols),
+    formulas: r.formulas,
+    numberFormat: r.numberFormat,
+    props: props.value,
+    values: r.values,
+  }));
+}
+
+/** Hoàn tác trong MỘT Excel.run: trả nội dung, định dạng số, định dạng ô (cố gắng hết mức) của các bản chụp rồi trộn lại `merges`.
+ *  Thứ tự như restoreFrom (định dạng số trước khi ghi nội dung); định dạng ô lỗi thì vẫn trộn lại. */
+export function restoreThenMerge(snaps: Snapshot[], merges: { row: number; col: number; rows: number; cols: number }[], label: string): UndoEntry {
+  return {
+    label,
+    undo: async () => {
+      await Excel.run(async (ctx) => {
+        const sheetOf = (s: Snapshot) => (s.sheet ? ctx.workbook.worksheets.getItem(s.sheet) : ctx.workbook.worksheets.getActiveWorksheet());
+        for (const snap of snaps) {
+          const r = sheetOf(snap).getRange(snap.address);
+          r.numberFormat = snap.numberFormat.map((row, i) => row.map((f, j) => (f === "@" && typeof snap.formulas[i]?.[j] === "string" && String(snap.formulas[i][j]).startsWith("=") ? "General" : f)));
+          r.formulas = snap.formulas;
+          r.numberFormat = snap.numberFormat;
+        }
+        await ctx.sync();
+        try {
+          for (const snap of snaps) {
+            const r = sheetOf(snap).getRange(snap.address);
+            r.setCellProperties(settableProps(snap.props));
+            if (snap.columns) r.setColumnProperties(snap.columns.map((c: any) => (c?.format?.columnWidth ? { format: { columnWidth: c.format.columnWidth } } : {})));
+          }
+          await ctx.sync();
+        } catch {
+          /* định dạng ô: cố gắng hết mức */
+        }
+        if (merges.length && snaps.length) {
+          const ws = sheetOf(snaps[0]);
+          for (const m of merges) ws.getRangeByIndexes(m.row, m.col, m.rows, m.cols).merge(false);
+          await ctx.sync();
+        }
+      });
+    },
   };
 }
 

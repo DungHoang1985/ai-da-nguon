@@ -48,6 +48,9 @@ export interface DeckSlide {
   shapes: DeckShape[];
   /** Nền slide; không có = không đọc được */
   background?: DeckFill;
+  /** Khung (left, top, width, height) các hình trang trí của bố cục và mẫu slide (bỏ ô giữ chỗ, đường kẻ): vẽ giữa nền slide và hình trên slide.
+   *  Không có = không đọc được → không dùng nền slide làm nền của chữ */
+  inherited?: [number, number, number, number][];
 }
 
 export interface DeckOptions {
@@ -116,40 +119,47 @@ const solidColor = (f: DeckFill | undefined): string | null =>
 /** Không tô: nhìn xuyên qua tới lớp dưới (khung chữ NoFill đọc độ trong 1 hoặc −1) */
 const noFill = (f: DeckFill | undefined) => !!f && f.type === "NoFill";
 
+type Box = [number, number, number, number];
+/** Sai số khi so khung (pt) */
+const TOL = 2;
+/** Khung a chứa trọn khung b (cho sai số TOL) */
+const covers = (a: Box, b: Box) => a[0] <= b[0] + TOL && a[1] <= b[1] + TOL && a[0] + a[2] >= b[0] + b[2] - TOL && a[1] + a[3] >= b[1] + b[3] - TOL;
+/** Hai khung chồng lên nhau thật (phần chung rộng và cao hơn TOL) */
+const meets = (a: Box, b: Box) => Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]) > TOL && Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]) > TOL;
+
 /** Màu nền ngay sau chữ của một hình (#RRGGBB), hoặc null = không xác định được thì BỎ QUA, không đoán đen / trắng.
- *  Thứ tự: nền tô đặc của chính hình → hình tô đặc trên cùng nằm DƯỚI nó (zOrderPosition nhỏ hơn) có khung chứa tâm của nó
- *  → nền slide tô đặc. Gặp nền chuyển sắc, ảnh, hoa văn, nửa trong, ảnh / biểu đồ / bảng phía sau, hoặc không đọc được → null. */
+ *  Thứ tự: nền tô đặc của chính hình → các hình nằm DƯỚI nó (zOrderPosition nhỏ hơn) chạm vào khung của nó, từ trên xuống:
+ *  hình không tô thì nhìn xuyên qua; hình tô đặc CHỨA TRỌN khung chữ thì lấy màu đó; hình tô (hoặc không đọc được nền tô: ảnh, bảng,
+ *  biểu đồ, nhóm, ô giữ chỗ không có chữ) chỉ che MỘT PHẦN, hay nền chuyển sắc, ảnh, hoa văn, nửa trong → null
+ *  → hết hình trên slide: hình trang trí của bố cục / mẫu chạm khung chữ (hoặc không đọc được) → null; không có thì lấy nền slide tô đặc. */
 export function backgroundBehind(sh: DeckShape, s: DeckSlide): string | null {
   const own = solidColor(sh.fill);
   if (own) return own;
   if (!noFill(sh.fill) || typeof sh.z !== "number") return null;
-  const [l, t, w, h] = sh.box;
-  const cx = l + w / 2;
-  const cy = t + h / 2;
-  const under = s.shapes.filter((o) => {
-    if (o === sh || String(o.type) === "Line") return false;
-    const [ol, ot, ow, oh] = o.box;
-    return cx >= ol && cx <= ol + ow && cy >= ot && cy <= ot + oh && (typeof o.z !== "number" || o.z < (sh.z as number));
-  });
-  // Một hình chứa tâm mà không biết thứ tự vẽ: không biết nó nằm trên hay dưới → không kết luận
+  const under = s.shapes.filter((o) => o !== sh && String(o.type) !== "Line" && meets(o.box, sh.box) && (typeof o.z !== "number" || o.z < (sh.z as number)));
+  // Một hình chạm khung chữ mà không biết thứ tự vẽ: không biết nó nằm trên hay dưới → không kết luận
   if (under.some((o) => typeof o.z !== "number")) return null;
   for (const o of under.sort((a, b) => (b.z as number) - (a.z as number))) {
+    if (noFill(o.fill)) continue;
     const c = solidColor(o.fill);
-    if (c) return c;
-    if (!noFill(o.fill)) return null;
+    return c && covers(o.box, sh.box) ? c : null;
   }
+  if (!s.inherited || s.inherited.some((b) => meets(b, sh.box))) return null;
   return solidColor(s.background);
 }
 
-/** Ngưỡng tương phản WCAG 2.x: chữ lớn (≥ 18 pt, hoặc ≥ 14 pt đậm) 3:1, chữ thường 4,5:1. Không rõ cỡ / đậm thì dùng 3:1 (chỉ báo khi chắc chắn thiếu). */
+/** Ngưỡng tương phản WCAG 2.x: chữ lớn (≥ 18 pt, hoặc ≥ 14 pt đậm) 3:1, chữ thường 4,5:1.
+ *  Không rõ cỡ (đoạn lẫn nhiều cỡ) thì 3:1 (chỉ báo khi chắc chắn thiếu). Cỡ 14–18 pt mà không rõ đậm (đoạn lẫn đậm / thường:
+ *  phần chữ thường cần 4,5:1) thì tính như chữ thường, câu báo ghi "không rõ đậm". */
 export function contrastNeed(size: number | null | undefined, bold: boolean | null | undefined): number {
   if (typeof size !== "number" || size <= 0) return 3;
-  if (size >= 18 || (size >= 14 && bold !== false)) return 3;
+  if (size >= 18 || (size >= 14 && bold === true)) return 3;
   return 4.5;
 }
 
-/** Số tỷ lệ tương phản kiểu Việt, làm tròn XUỐNG một chữ số (4,46 → 4,4, không hiện thành 4,5 như đã đạt) */
-const ratioText = (r: number) => (Math.floor(r * 10) / 10).toFixed(1).replace(".", ",");
+/** Số tỷ lệ tương phản kiểu Việt, làm tròn XUỐNG một chữ số (4,46 → 4,4, không hiện thành 4,5 như đã đạt); cộng 1e-9 để 4,5 tính
+ *  bằng số thực ra 4,4999… vẫn hiện 4,5 */
+export const ratioText = (r: number) => (Math.floor(r * 10 + 1e-9) / 10).toFixed(1).replace(".", ",");
 
 /** Màu chữ gợi ý: màu chủ đề tương phản cao nhất nếu đạt ngưỡng, không thì đen hoặc trắng */
 export function suggestTextColor(bg: string, need: number, theme: string[] = []): { color: string; ratio: number } {
@@ -226,7 +236,7 @@ export function checkDeck(slides: DeckSlide[], o: DeckOptions): DeckReport {
           if (!p.color || !HEX.test(p.color)) continue;
           const ratio = contrast(p.color, bg);
           const need = contrastNeed(p.size, p.bold);
-          if (ratio !== null && ratio < need && (!worst || ratio / need < worst.ratio / worst.need)) worst = { p, ratio, need };
+          if (ratio !== null && ratio < need - 1e-9 && (!worst || ratio / need < worst.ratio / worst.need)) worst = { p, ratio, need };
         }
         if (worst) {
           const { p, ratio, need } = worst;
@@ -235,7 +245,7 @@ export function checkDeck(slides: DeckSlide[], o: DeckOptions): DeckReport {
             kind: "contrast",
             slide: s.slide,
             shape: sh.name,
-            message: `Slide ${s.slide}, ${q(sh)}: chữ ${p.color!.toUpperCase()} trên nền ${bg} tương phản ${ratioText(ratio)}:1, cần từ ${String(need).replace(".", ",")}:1 (chữ ${p.size ? p.size + " pt" : "không rõ cỡ"}${p.bold ? " đậm" : ""}) — “${cut(p.text.trim())}”.`,
+            message: `Slide ${s.slide}, ${q(sh)}: chữ ${p.color!.toUpperCase()} trên nền ${bg} tương phản ${ratioText(ratio)}:1, cần từ ${String(need).replace(".", ",")}:1 (chữ ${p.size ? p.size + " pt" : "không rõ cỡ"}${p.bold ? " đậm" : p.size && p.size >= 14 && p.size < 18 && typeof p.bold !== "boolean" ? ", không rõ đậm nên tính như chữ thường" : ""}) — “${cut(p.text.trim())}”.`,
             fix: `ppt_format_text với font_color "${sug.color}" (tương phản ${ratioText(sug.ratio)}:1), hoặc đổi màu nền (ppt_update_shape fill_color)`,
           });
         }

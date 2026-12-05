@@ -72,10 +72,44 @@ const range = (lo: number, hi: number) => (lo === hi ? `cỡ ${sz(lo)}` : `cỡ 
 const outOf = (v: number | null | undefined, lo: number, hi: number) => typeof v === "number" && v > 0 && (v < lo - 0.05 || v > hi + 0.05);
 const short = (s: string, n = 50) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
-/** Có dòng Quốc hiệu ở phần đầu văn bản (15 đoạn có chữ đầu tiên) — điều kiện tự chạy phép kiểm thành phần thể thức */
+const QH_A = "cong hoa xa hoi chu nghia";
+/** Dòng thứ j của đoạn là "CỘNG HÒA XÃ HỘI CHỦ NGHĨA" và dòng sau (xuống dòng mềm Shift+Enter) là "VIỆT NAM" */
+const qhSoft = (l: string[], j: number) => key(l[j]) === QH_A && j + 1 < l.length && key(l[j + 1]) === "viet nam";
+
+/** Có dòng Quốc hiệu ở phần đầu văn bản (15 đoạn có chữ đầu tiên): một dòng, ngắt bằng Shift+Enter, hoặc ngắt thành hai đoạn */
 export function hasQuocHieuTop(paras: { text: string }[], within = 15): boolean {
   const ne = paras.map((p) => linesOf(p.text)).filter((l) => l.length);
-  return ne.slice(0, within).some((l, k) => l.some((x) => isQuocHieu(x)) || (key(l[l.length - 1]) === "cong hoa xa hoi chu nghia" && key((ne[k + 1] || [""])[0]) === "viet nam"));
+  return ne
+    .slice(0, within)
+    .some((l, k) => l.some((x, j) => isQuocHieu(x) || qhSoft(l, j)) || (key(l[l.length - 1]) === QH_A && key((ne[k + 1] || [""])[0]) === "viet nam"));
+}
+
+/** Tên loại văn bản hành chính theo NĐ30 Điều 7 (khóa không dấu) — có một dòng in hoa như vậy ở phần đầu thì tự kiểm thể thức */
+const ND30_TITLES = new Set(["quyet dinh", "nghi quyet", "chi thi", "quy che", "quy dinh", "thong cao", "thong bao", "huong dan", "chuong trinh", "ke hoach", "phuong an", "de an", "du an", "bao cao", "bien ban", "to trinh", "cong dien", "giay moi", "giay gioi thieu", "giay nghi phep", "phieu gui", "phieu chuyen", "phieu bao", "thu cong"]);
+/** Hợp đồng, thỏa thuận, biên bản thỏa thuận / bàn giao, ủy quyền, cam kết: có Quốc hiệu nhưng KHÔNG trình bày theo NĐ30 → không tự kiểm */
+const NOT_ND30 = /^(hop dong|ban thoa thuan|thoa thuan|phu luc hop dong|bien ban (thoa thuan|ban giao|ghi nho|thanh ly)|ban ghi nho|giay uy quyen|hop dong uy quyen|ban cam ket|giay cam ket|van ban cam ket|cam ket)( |$)/;
+/** "Số: 12/QĐ-UBND", "Số: …/TTr-SXD", "Số: 05/2026/QĐ-UBND" — có ký hiệu dạng "-XX" sau gạch chéo */
+const SO_ND30 = /^Số\s*:?\s*[^\s/]*\s*\/\s*(?:\d{4}\s*\/\s*)?[\p{L}\d.]+-[\p{L}\d.-]+/u;
+
+/** Tự chạy phép kiểm thành phần thể thức NĐ30 (không nêu nd30): có Quốc hiệu ở đầu VÀ có dấu hiệu văn bản hành chính (tên loại
+ *  NĐ30 in hoa, dòng "V/v", hoặc "Số: …/…-XX"), KHÔNG có tên hợp đồng, thỏa thuận, biên bản bàn giao, giấy ủy quyền, cam kết.
+ *  Gemini rà 5/12/2026 (N1): chỉ dựa vào Quốc hiệu thì hợp đồng bị báo nhầm. nd30=true vẫn chạy mọi văn bản. */
+export function nd30Auto(paras: { text: string }[]): boolean {
+  if (!hasQuocHieuTop(paras)) return false;
+  const lines = paras
+    .slice(0, 60)
+    .map((p) => linesOf(p.text))
+    .filter((l) => l.length)
+    .slice(0, 30)
+    .flat();
+  if (lines.some((l) => isCaps(l) && NOT_ND30.test(key(l)))) return false;
+  return lines.some((l) => (isCaps(l) && ND30_TITLES.has(key(l))) || /^V\/v(?=[\s:])/u.test(l) || SO_ND30.test(l));
+}
+
+/** Đoạn kiểu tiêu đề: outlineLevel 1–9. Word trả số hoặc chuỗi "OutlineLevel1".."OutlineLevel9" ("OutlineLevelBodyText" = thân) (N2) */
+export function isOutlineHeading(v: unknown): boolean {
+  if (typeof v === "number") return v >= 1 && v <= 9;
+  return typeof v === "string" && /^OutlineLevel[1-9]$/.test(v);
 }
 
 /** Từ chức năng: tiêu đề viết hoa cả các từ này là kiểu Title Case tiếng Anh (tiếng Việt chỉ viết hoa chữ đầu và tên riêng) */
@@ -147,9 +181,11 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   });
   const head = all.slice(0, 40);
   const used = new Set<Item>();
-  const fontChecks = (element: string, it: Item, o: { size?: [number, number]; bold?: boolean; italic?: boolean; upper?: boolean }) => {
+  /** `upperOf`: chỉ xét in hoa trên dòng này (tên loại gộp trích yếu bằng Shift+Enter: dòng sau là chữ thường, đúng) */
+  const fontChecks = (element: string, it: Item, o: { size?: [number, number]; bold?: boolean; italic?: boolean; upper?: boolean; upperOf?: string }) => {
     const p = it.p;
-    if (o.upper === true && !isUpperPara(p, it.t)) warn(element, p, `chữ thường: “${short(it.t)}”`, "chữ in hoa");
+    const ut = o.upperOf ?? it.t;
+    if (o.upper === true && !isUpperPara(p, ut)) warn(element, p, `chữ thường: “${short(ut)}”`, "chữ in hoa");
     if (o.bold === true && p.bold === false) warn(element, p, "chữ không đậm", "chữ đậm");
     if (o.bold === false && p.bold === true) warn(element, p, "chữ đậm", "chữ đứng, không đậm");
     if (o.italic === true && p.italic === false) warn(element, p, "chữ đứng", "chữ nghiêng");
@@ -157,21 +193,47 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
     if (o.size && outOf(p.size, o.size[0], o.size[1])) warn(element, p, `cỡ ${sz(p.size as number)}`, range(o.size[0], o.size[1]));
   };
 
-  // 1. Quốc hiệu (có thể bị ngắt thành hai đoạn) và Tiêu ngữ
-  let qh = head.slice(0, 15).find((x) => isQuocHieu(x.first));
+  // 1. Quốc hiệu (một dòng; ngắt bằng Shift+Enter trong một đoạn; ngắt thành hai đoạn) và Tiêu ngữ
+  let qh: Item | undefined;
+  /** Dòng Quốc hiệu trong đoạn, số dòng nó chiếm (2 = ngắt bằng Shift+Enter) */
+  let qhLine = 0;
+  let qhSpan = 1;
+  for (const x of head.slice(0, 15)) {
+    const j = x.lines.findIndex((l) => isQuocHieu(l));
+    if (j >= 0) {
+      qh = x;
+      qhLine = j;
+      break;
+    }
+    const s2 = x.lines.findIndex((_l, n) => qhSoft(x.lines, n));
+    if (s2 >= 0) {
+      qh = x;
+      qhLine = s2;
+      qhSpan = 2;
+      break;
+    }
+  }
   if (!qh) {
-    const broken = head.slice(0, 15).find((x, n) => key(x.lines[x.lines.length - 1]) === "cong hoa xa hoi chu nghia" && key((head[n + 1]?.first) || "") === "viet nam");
+    const broken = head.slice(0, 15).find((x, n) => key(x.lines[x.lines.length - 1]) === QH_A && key((head[n + 1]?.first) || "") === "viet nam");
     if (broken) {
+      found.push("Quốc hiệu");
       warn("Quốc hiệu", broken.p, "ngắt thành hai đoạn", "một dòng: “" + QUOC_HIEU + "”");
       qh = broken;
+      qhLine = broken.lines.length - 1;
       used.add(head[broken.k + 1]);
     }
+  } else if (qhSpan === 2) {
+    found.push("Quốc hiệu");
+    warn("Quốc hiệu", qh.p, "ngắt xuống dòng (Shift+Enter) giữa “CHỦ NGHĨA” và “VIỆT NAM”", "một dòng: “" + QUOC_HIEU + "”");
+    if (!isUpperPara(qh.p, qh.lines[qhLine] + qh.lines[qhLine + 1])) warn("Quốc hiệu", qh.p, "chữ thường", "chữ in hoa");
   } else {
     found.push("Quốc hiệu");
-    if (qh.first !== QUOC_HIEU) warn("Quốc hiệu", qh.p, `“${short(qh.first, 60)}”`, `“${QUOC_HIEU}”`);
+    const line = qh.lines[qhLine];
+    // So chữ ở dạng in hoa: chữ thường do kiểu in hoa (allCaps) hay gõ thường chỉ báo MỘT lần ở phép in hoa dưới đây
+    if (up(line) !== QUOC_HIEU) warn("Quốc hiệu", qh.p, `“${short(line, 60)}”`, `“${QUOC_HIEU}”`);
     // Cả đoạn chỉ có Quốc hiệu thì mới xét cỡ, kiểu chữ của đoạn (đoạn gộp Quốc hiệu + Tiêu ngữ: thuộc tính là của cả hai dòng)
     if (qh.lines.length === 1) {
-      fontChecks("Quốc hiệu", qh, { size: [12, 13], bold: true, upper: true });
+      fontChecks("Quốc hiệu", qh, { size: [12, 13], bold: true, italic: false, upper: true });
       const size = qh.p.size;
       if (typeof size === "number" && size > 0 && qh.p.availPt && qh.p.availPt > 0) {
         const est = estimateWidthMm(QUOC_HIEU, size, { bold: true });
@@ -179,21 +241,25 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
         if (est > avail * 1.05)
           warn("Quốc hiệu", qh.p, `ước lượng rộng ≈ ${Math.round(est)} mm ở cỡ ${sz(size)}, chỗ đặt rộng ${Math.round(avail)} mm — có thể xuống hai dòng`, "một dòng (ước lượng, xem lại trên trang)", { estimate: true });
       }
-    } else if (!isUpperPara(qh.p, qh.first) && qh.first !== up(qh.first)) warn("Quốc hiệu", qh.p, "chữ thường", "chữ in hoa");
+    } else if (!isUpperPara(qh.p, line)) warn("Quốc hiệu", qh.p, "chữ thường", "chữ in hoa");
   }
   if (qh) used.add(qh);
   let tn: Item | undefined;
+  let tnLine = 0;
   if (qh) {
-    if (qh.lines.length > 1 && isTieuNgu(qh.lines[1])) tn = qh;
-    else tn = head.slice(qh.k + 1, qh.k + 4).find((x) => isTieuNgu(x.first));
+    const after = qhLine + qhSpan;
+    if (qh.lines.length > after && isTieuNgu(qh.lines[after])) {
+      tn = qh;
+      tnLine = after;
+    } else tn = head.slice(qh.k + 1, qh.k + 4).find((x) => isTieuNgu(x.first));
   }
   if (tn) {
     found.push("Tiêu ngữ");
     used.add(tn);
-    const line = tn === qh ? tn.lines[1] : tn.first;
+    const line = tn === qh ? tn.lines[tnLine] : tn.first;
     if (line !== TIEU_NGU) warn("Tiêu ngữ", tn.p, `“${line}”`, `“${TIEU_NGU}” (chữ thường, hoa chữ đầu cụm, gạch nối “-”)`);
     if (tn !== qh) {
-      fontChecks("Tiêu ngữ", tn, { size: [13, 14], bold: true });
+      fontChecks("Tiêu ngữ", tn, { size: [13, 14], bold: true, italic: false });
       const a = qh?.lines.length === 1 ? qh.p.size : null;
       const b = tn.p.size;
       if (typeof a === "number" && typeof b === "number" && a > 0 && b > 0 && Math.abs(b - (a + 1)) > 0.05 && !outOf(b, 13, 14) && !outOf(a, 12, 13))
@@ -214,21 +280,6 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
     if (m && Number(m[1]) < 10 && !m[1].startsWith("0")) warn("Số, ký hiệu", so.p, `số “${m[1]}”`, `số nhỏ hơn 10 thêm 0 phía trước: “0${m[1]}”`);
     if (so.lines.length === 1 && outOf(so.p.size, 13, 13)) warn("Số, ký hiệu", so.p, `cỡ ${sz(so.p.size as number)}`, "cỡ 13");
   }
-  const dateRe = /^[^,\d]{2,40},\s*(ngày|Ngày)\s/u;
-  const date = head.find((x) => !used.has(x) && x.lines.some((l) => dateRe.test(l)));
-  if (date) {
-    found.push("Địa danh, ngày tháng");
-    used.add(date);
-    const line = date.lines.find((l) => dateRe.test(l)) as string;
-    if (date.lines.length === 1) fontChecks("Địa danh, ngày tháng", date, { italic: true, size: [13, 14] });
-    const m = /ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})/iu.exec(line);
-    if (m) {
-      const dayBad = Number(m[1]) < 10 && m[1].length === 1;
-      const monBad = Number(m[2]) <= 2 && m[2].length === 1;
-      if (dayBad || monBad) warn("Địa danh, ngày tháng", date.p, `“${m[0]}”`, `“${ndDate(m[1], m[2], m[3])}” (ngày nhỏ hơn 10, tháng 1, 2 thêm 0)`);
-    }
-  }
-
   // 3. Tên loại, trích yếu; công văn "V/v"
   // Đề mục "QUYẾT ĐỊNH:" (có hai chấm) mở phần nội dung; "QUYẾT ĐỊNH" không hai chấm là tên loại
   const isHeading = (s: string) => RE.heading.test(s) && /:\s*$/.test(s);
@@ -243,9 +294,13 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   if (title) {
     found.push("Tên loại");
     used.add(title);
-    fontChecks("Tên loại", title, { size: [13, 14], bold: true, upper: true });
+    fontChecks("Tên loại", title, { size: [13, 14], bold: true, upper: true, upperOf: title.first });
     const n = all[title.k + 1];
-    if (n && !used.has(n) && !isMarker(n.first) && !isCaps(n.first) && n.t.length <= 250 && !/[.;:!?]$/.test(n.t) && !/^V\/v(?=[\s:])/u.test(n.first)) {
+    // Tên loại và trích yếu cùng một đoạn (Shift+Enter): dòng sau là trích yếu; cỡ, đậm đã xét chung với tên loại
+    if (title.lines.length > 1 && !isCaps(title.lines[1])) {
+      subject = title;
+      found.push("Trích yếu");
+    } else if (n && !used.has(n) && !isMarker(n.first) && !isCaps(n.first) && n.t.length <= 250 && !/[.;:!?]$/.test(n.t) && !/^V\/v(?=[\s:])/u.test(n.first)) {
       subject = n;
       found.push("Trích yếu");
       used.add(n);
@@ -256,7 +311,27 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   if (vv) {
     found.push("Trích yếu công văn (V/v)");
     used.add(vv);
-    if (vv.lines.length === 1 || vv.lines.every((l) => /^V\/v/u.test(l) || !isSo(l))) fontChecks("Trích yếu công văn", vv, { size: [12, 13], bold: false });
+    if (vv.lines.length === 1 || vv.lines.every((l) => /^V\/v/u.test(l) || !isSo(l))) fontChecks("Trích yếu công văn", vv, { size: [12, 13], bold: false, italic: false });
+  }
+  const startBody = title ? (subject || title).k + 1 : headEnd;
+
+  // Địa danh, ngày tháng (N3): dòng ≤ 80 ký tự, đúng mẫu "<địa danh>, ngày … tháng … năm …" (số hoặc để trống, chấm chờ điền);
+  // địa danh có thể có số ("Quận 1"); không lấy "Hôm nay, ngày …", "Tại cuộc họp, ngày …"; chỉ tìm TRƯỚC phần nội dung
+  const DATE_RE = /^([^,:;]{2,40}),\s*ngày\s*(\d{1,2}|[.…_]+)?\s*tháng\s*(\d{1,2}|[.…_]+)?\s*năm\s*(\d{4}|[.…_]+)?\s*\.?$/iu;
+  const NOT_PLACE = /^(hôm nay|hôm|tại|vào|trong|từ|đến|sáng|chiều|tối|trưa|buổi|cuộc)(\s|,|$)/iu;
+  const isDateLine = (l: string) => l.length <= 80 && DATE_RE.test(l) && !NOT_PLACE.test(l);
+  const date = head.find((x) => x.k < startBody && !used.has(x) && x.lines.some(isDateLine));
+  if (date) {
+    found.push("Địa danh, ngày tháng");
+    used.add(date);
+    const line = date.lines.find(isDateLine) as string;
+    if (date.lines.length === 1) fontChecks("Địa danh, ngày tháng", date, { italic: true, size: [13, 14] });
+    const m = /ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})/iu.exec(line);
+    if (m) {
+      const dayBad = Number(m[1]) < 10 && m[1].length === 1;
+      const monBad = Number(m[2]) <= 2 && m[2].length === 1;
+      if (dayBad || monBad) warn("Địa danh, ngày tháng", date.p, `“${m[0]}”`, `“${ndDate(m[1], m[2], m[3])}” (ngày nhỏ hơn 10, tháng 1, 2 thêm 0)`);
+    }
   }
 
   // 4. Tên cơ quan: các dòng trước Quốc hiệu (bố cục bảng hai cột: ô trái đứng trước); không có thì dòng in hoa giữa Tiêu ngữ và Số
@@ -275,9 +350,14 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   }
 
   // 5. Căn cứ: chỉ khi sau đó có đề mục "QUYẾT ĐỊNH:" / "QUYẾT NGHỊ:" hoặc "Điều 1." (văn bản có căn cứ ban hành)
-  const startBody = title ? (subject || title).k + 1 : headEnd;
   const stop = all.find((x) => x.k >= startBody && (isHeading(x.first) || RE.dieu.test(x.first)));
-  const bases = stop ? all.filter((x) => x.k >= startBody && x.k < stop.k && (RE.canCu.test(x.first) || RE.deNghi.test(x.first))) : [];
+  // Chỉ khối căn cứ LIỀN ngay trước "QUYẾT ĐỊNH:" / "Điều 1." (V3): "Căn cứ …" rải trong phần khác không phải căn cứ ban hành
+  const bases: Item[] = [];
+  if (stop)
+    for (let j = stop.k - 1; j >= startBody; j--) {
+      if (RE.canCu.test(all[j].first) || RE.deNghi.test(all[j].first)) bases.unshift(all[j]);
+      else break;
+    }
   if (bases.length) {
     found.push("Căn cứ");
     const notItalic = bases.filter((x) => x.p.italic === false);
@@ -291,12 +371,27 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   }
   if (stop && isHeading(stop.first)) used.add(stop);
 
-  // 6. Nơi nhận
-  const tail = all.slice(Math.max(0, all.length - 40));
+  // Phụ lục kèm theo (V3): dòng in hoa "PHỤ LỤC" sau phần nội dung, đã có Nơi nhận hoặc quyền hạn ký trước nó → phần chính dừng ở đó;
+  // khối ký, Nơi nhận tìm trước phụ lục; phụ lục không xét như nội dung
+  const NN_RE = /^Nơi nhận(?:\s*:|\s*$)/iu;
+  const apx = all.find((x) => x.k > startBody && /^PHỤ LỤC(?=[\s:.]|$)/u.test(x.first) && isCaps(x.first) && all.some((y) => y.k > startBody && y.k < x.k && (NN_RE.test(y.first) || RE.auth.test(y.first))));
+  const mainEnd = apx ? apx.k : all.length;
+
+  // 6. Nơi nhận (N4: nhãn là "Nơi nhận:" hoặc cả dòng "Nơi nhận"; "Nơi nhận hồ sơ là …" không phải)
+  const tail = all.slice(Math.max(0, mainEnd - 40), mainEnd);
   const nn = tail
     .slice()
     .reverse()
-    .find((x) => /^Nơi nhận\s*:?/iu.test(x.first) && x.first.length < 120);
+    .find((x) => NN_RE.test(x.first) && x.first.length < 120);
+  /** Gộp dòng ngắt mềm thuộc cùng một mục: dòng không bắt đầu bằng gạch mà dòng trước chưa kết bằng ; . là phần tiếp của mục trước */
+  const entries = (lines: string[]) => {
+    const out: string[] = [];
+    for (const l of lines) {
+      if (out.length && !/^[-–•+]/.test(l) && !/[;.]$/.test(out[out.length - 1])) out[out.length - 1] += " " + l;
+      else out.push(l);
+    }
+    return out;
+  };
   const nnItems: { it: Item; line: string; own: boolean }[] = [];
   if (nn) {
     found.push("Nơi nhận");
@@ -306,22 +401,25 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
     if (nn.lines.length === 1 && nn.first === label) fontChecks("Nơi nhận (nhãn)", nn, { size: [12, 12], bold: true, italic: true });
     // Danh sách: các dòng sau nhãn trong cùng đoạn (xuống dòng mềm), rồi các đoạn sau khi còn là dòng gạch đầu dòng / dòng ngắn kết ; .
     const rest = nn.first.slice(label.length).trim();
-    if (rest) nnItems.push({ it: nn, line: rest, own: false });
-    nn.lines.slice(1).forEach((l) => nnItems.push({ it: nn, line: l, own: false }));
+    entries([...(rest ? [rest] : []), ...nn.lines.slice(1)]).forEach((l) => nnItems.push({ it: nn, line: l, own: false }));
     if (nn.lines.length === 1 && !rest) {
-      for (let k = nn.k + 1; k < all.length; k++) {
+      for (let k = nn.k + 1; k < mainEnd; k++) {
         const x = all[k];
-        if (!(/^[-–•+]\s*/.test(x.first) || (/[;.]$/.test(x.first) && words(x.first) <= 15)) || RE.auth.test(x.first) || x.lines.length > 1) break;
-        nnItems.push({ it: x, line: x.first, own: true });
+        // Mục danh sách: có gạch đầu dòng (gõ tay hoặc danh sách tự động của Word), hoặc dòng ngắn kết ; . — một mục có thể ngắt mềm
+        const listy = /^[-–•+]\s*/.test(x.first) || x.p.isList === true || (/[;.]$/.test(x.t) && words(x.first) <= 15);
+        if (!listy || RE.auth.test(x.first)) break;
+        entries(x.lines).forEach((l) => nnItems.push({ it: x, line: l, own: true }));
         used.add(x);
       }
     }
     if (nnItems.length) {
-      const small = nnItems.filter((x) => x.own && outOf(x.it.p.size, 11, 11));
-      if (small.length) W.push({ element: "Nơi nhận (danh sách)", actual: `cỡ ${sz(small[0].it.p.size as number)} (${small.length} dòng)`, expected: "cỡ 11", p: small[0].it.p.i, ...(small.length > 1 ? { also: small.slice(1, 12).map((x) => x.it.p.i) } : {}) });
-      const ital = nnItems.filter((x) => x.own && x.it.p.italic === true);
-      if (ital.length) W.push({ element: "Nơi nhận (danh sách)", actual: `chữ nghiêng (${ital.length} dòng)`, expected: "chữ đứng", p: ital[0].it.p.i, ...(ital.length > 1 ? { also: ital.slice(1, 12).map((x) => x.it.p.i) } : {}) });
-      const noDash = nnItems.filter((x) => !/^[-–]\s*/.test(x.line));
+      const paraOf = (list: typeof nnItems) => Array.from(new Set(list.map((x) => x.it)));
+      const small = paraOf(nnItems.filter((x) => x.own && outOf(x.it.p.size, 11, 11)));
+      if (small.length) W.push({ element: "Nơi nhận (danh sách)", actual: `cỡ ${sz(small[0].p.size as number)} (${small.length} dòng)`, expected: "cỡ 11", p: small[0].p.i, ...(small.length > 1 ? { also: small.slice(1, 12).map((x) => x.p.i) } : {}) });
+      const ital = paraOf(nnItems.filter((x) => x.own && x.it.p.italic === true));
+      if (ital.length) W.push({ element: "Nơi nhận (danh sách)", actual: `chữ nghiêng (${ital.length} dòng)`, expected: "chữ đứng", p: ital[0].p.i, ...(ital.length > 1 ? { also: ital.slice(1, 12).map((x) => x.p.i) } : {}) });
+      // Danh sách tự động của Word (isList): gạch đầu dòng là ký hiệu danh sách, không nằm trong chữ → không xét gạch
+      const noDash = nnItems.filter((x) => !(x.own && x.it.p.isList === true) && !/^[-–]\s*/.test(x.line));
       if (noDash.length) W.push({ element: "Nơi nhận (danh sách)", actual: `${noDash.length} dòng không có gạch đầu dòng, ví dụ “${short(noDash[0].line, 40)}”`, expected: "đầu dòng có gạch (-)", p: noDash[0].it.p.i });
       nnItems.forEach((x, n) => {
         const last = n === nnItems.length - 1;
@@ -337,8 +435,8 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   }
 
   // 7. Người ký: quyền hạn (TM., KT., TL., TUQ., Q.), chức vụ, họ tên
-  const sigZone = all.filter((x) => x.k >= Math.max(0, all.length - 30) && !used.has(x));
-  const auth = sigZone.filter((x) => RE.auth.test(x.first) && words(x.first) <= 10 && !/[.;,:]$/.test(x.first) && x.lines.length === 1 && (isCaps(x.first) || x.k >= all.length - 15));
+  const sigZone = all.filter((x) => x.k >= Math.max(0, mainEnd - 30) && x.k < mainEnd && !used.has(x));
+  const auth = sigZone.filter((x) => RE.auth.test(x.first) && words(x.first) <= 10 && !/[.;,:]$/.test(x.first) && x.lines.length === 1 && (isCaps(x.first) || x.k >= mainEnd - 15));
   auth.forEach((x) => {
     used.add(x);
     fontChecks("Quyền hạn ký", x, { upper: true, bold: true });
@@ -346,7 +444,7 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   if (auth.length) found.push("Quyền hạn ký");
   const nextFree = (k: number) => {
     let j = k;
-    while (j < all.length && (used.has(all[j]) || isSignNote(all[j].first))) j++;
+    while (j < mainEnd && (used.has(all[j]) || isSignNote(all[j].first))) j++;
     return j;
   };
   const isTitleLine = (t: string) => words(t) <= 8 && !/[.;,:]$/.test(t) && !RE.heading.test(t) && !RE.dieu.test(t) && /^\p{Lu}/u.test(t);
@@ -354,11 +452,11 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   let sName: Item | undefined;
   if (auth.length) {
     const ti = nextFree(auth[auth.length - 1].k + 1);
-    const t = all[ti];
+    const t = ti < mainEnd ? all[ti] : undefined;
     if (t && t.lines.length === 1 && isTitleLine(t.first) && (isCaps(t.first) || words(t.first) <= 5) && !isPersonName(t.first)) {
       sTitle = t;
       const ni = nextFree(ti + 1);
-      if (all[ni] && all[ni].lines.length === 1 && isPersonName(all[ni].first, true)) sName = all[ni];
+      if (ni < mainEnd && all[ni].lines.length === 1 && isPersonName(all[ni].first, true)) sName = all[ni];
     } else if (t && t.lines.length === 1 && isPersonName(t.first, true)) sName = t;
   } else {
     // Ký trực tiếp: họ tên là dòng cuối dạng tên người, ngay trên là chức vụ viết HOA
@@ -388,7 +486,7 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
 
   // 8. Đoạn nội dung thường: canh đều, lùi đầu dòng, cách đoạn, giãn dòng (gộp theo loại)
   const headerMax = Math.max(-1, ...[qh, tn, so, date, title, subject, vv, ...org, ...bases].filter(Boolean).map((x) => (x as Item).k), stop && isHeading(stop.first) ? stop.k : -1);
-  const sigMin = Math.min(all.length, ...[nn, ...auth, sTitle, sName].filter(Boolean).map((x) => (x as Item).k));
+  const sigMin = Math.min(mainEnd, ...[nn, ...auth, sTitle, sName].filter(Boolean).map((x) => (x as Item).k));
   let kinhGui = false;
   const body: Item[] = [];
   for (const x of all) {
@@ -422,9 +520,10 @@ export function checkNd30(paras: NdPara[]): Nd30Result {
   group("Nội dung (giãn dòng)", badLine, (n) => `${sz(Math.round(((badLine[0].p.lineSpacing as number) / 12) * 100) / 100)} dòng${n > 1 ? ` (${n} đoạn)` : ""}`, "từ dòng đơn tới 1,5 dòng");
 
   // 9. Tiêu đề viết kiểu Title Case (viết hoa cả từ chức năng)
-  const heads = [subject, vv, ...all.filter((x) => x.p.heading || (RE.dieu.test(x.first) && x.lines.length === 1 && words(x.first) <= 30 && !/[.;]$/.test(x.first)))].filter(Boolean) as Item[];
-  const tc = Array.from(new Set(heads)).filter((x) => isTitleCaseHeading(x.first));
-  group("Tiêu đề viết hoa mọi chữ đầu", tc, (n) => `“${short(tc[0].first, 60)}”${n > 1 ? ` (${n} tiêu đề)` : ""}`, "chỉ viết hoa chữ đầu và tên riêng; từ như “của, và, về, các” viết thường");
+  const heads = [subject, vv, ...all.filter((x) => x.k < mainEnd && (x.p.heading || (RE.dieu.test(x.first) && x.lines.length === 1 && words(x.first) <= 30 && !/[.;]$/.test(x.first))))].filter(Boolean) as Item[];
+  const headText = (x: Item) => (x === subject && x === title ? x.lines.slice(1).join(" ") : x.first);
+  const tc = Array.from(new Set(heads)).filter((x) => isTitleCaseHeading(headText(x)));
+  group("Tiêu đề viết hoa mọi chữ đầu", tc, (n) => `“${short(headText(tc[0]), 60)}”${n > 1 ? ` (${n} tiêu đề)` : ""}`, "chỉ viết hoa chữ đầu và tên riêng; từ như “của, và, về, các” viết thường");
 
   W.sort((a, b) => a.p - b.p);
   return { found: Array.from(new Set(found)), warnings: W, bodyParagraphs: body.length };

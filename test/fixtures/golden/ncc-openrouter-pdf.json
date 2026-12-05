@@ -902,7 +902,7 @@
     "type": "function",
     "function": {
      "name": "word_check_page_format",
-     "description": "<357 ký tự #85e53a1c>",
+     "description": "<352 ký tự #d54da1f1>",
      "parameters": {
       "type": "object",
       "properties": {

@@ -875,7 +875,7 @@
    "type": "function",
    "function": {
     "name": "word_check_page_format",
-    "description": "Check paper, orientation, margins, fonts and sizes against a standard. Default: NĐ30 administrative (A4 portrait, top/bottom 20–25 mm, left 30–35 mm, right 15–20 mm, Times New Roman 13–14) or the numbers passed. Returns measured values, deviations; warns: wide tables/pictures, long tables without header row, NĐ30 elements (nd30; auto if Quốc hiệu on top).",
+    "description": "Check paper, orientation, margins, fonts and sizes against a standard. Default: NĐ30 administrative (A4 portrait, top/bottom 20–25 mm, left 30–35 mm, right 15–20 mm, Times New Roman 13–14) or the numbers passed. Returns measured values, deviations; warns: wide tables/pictures, long tables without header row, NĐ30 elements (nd30; auto for admin docs).",
     "parameters": {
      "type": "object",
      "properties": {

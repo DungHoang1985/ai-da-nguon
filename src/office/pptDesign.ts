@@ -98,6 +98,22 @@ export const PPT_DESIGN_SPECS: ToolSpec[] = [
 
 const TITLE_TYPES = new Set(["Title", "CenterTitle", "VerticalTitle"]);
 const TEXTY = new Set(["GeometricShape", "TextBox", "Placeholder", "Callout"]);
+/** Loại ô giữ chỗ chỉ chứa chữ (không thể đang chứa ảnh, bảng, biểu đồ) */
+const TEXT_HOLDERS = new Set(["Title", "CenterTitle", "Subtitle", "Body", "VerticalTitle", "VerticalBody", "Date", "SlideNumber", "Footer", "Header"]);
+type Kept = { s: PowerPoint.Slide; shapes: PowerPoint.Shape[]; deck: DeckSlide; fillIds: Set<string> };
+
+/** Có đọc nền tô của hình này cho phép kiểm tương phản không: chỉ hình có khung chữ thật. `frameText` undefined = không đọc được khung chữ.
+ *  Ô giữ chỗ còn trống chỉ khi là loại chỉ chứa chữ (ô Content, Picture… có thể đang chứa ảnh / bảng / biểu đồ). */
+export function contrastFillOk(type: string, frameText: string | undefined, holderType?: string): boolean {
+  if (frameText === undefined || !TEXTY.has(type)) return false;
+  if (type !== "Placeholder" || frameText.trim()) return true;
+  return TEXT_HOLDERS.has(String(holderType));
+}
+
+/** Khung các hình trang trí của bố cục / mẫu: ô giữ chỗ không vẽ lên slide (slide có bản riêng), đường kẻ không che nền */
+export function decorBoxes(items: { type: string; left: number; top: number; width: number; height: number }[]): [number, number, number, number][] {
+  return items.filter((x) => !["Placeholder", "Line"].includes(String(x.type))).map((x) => [x.left, x.top, x.width, x.height]);
+}
 
 /** Tách chữ của một khung thành các đoạn kèm vị trí (PowerPoint ngắt đoạn bằng \r, \n hoặc \v) */
 export function splitParagraphs(text: string): { text: string; start: number }[] {
@@ -121,7 +137,7 @@ async function readSlides(ctx: PowerPoint.RequestContext, only?: number[]): Prom
   const picks = (only && only.length ? only.map((n) => Number(n) - 1) : slides.items.map((_, i) => i)).filter((i) => Number.isInteger(i) && i >= 0 && i < slides.items.length).slice(0, 60);
   const out: DeckSlide[] = [];
   /** Giữ lại slide, hình đã nạp để đọc thứ tự vẽ, nền tô, nền slide của CẢ bài trong một lần sync (phép kiểm tương phản) */
-  const kept: { s: PowerPoint.Slide; shapes: PowerPoint.Shape[]; deck: DeckSlide }[] = [];
+  const kept: Kept[] = [];
   for (const i of picks) {
     const s = slides.items[i];
     s.layout.load("name");
@@ -196,36 +212,57 @@ async function readSlides(ctx: PowerPoint.RequestContext, only?: number[]): Prom
     });
     const deck: DeckSlide = { slide: i + 1, layout: s.layout.name, shapes: list };
     out.push(deck);
-    kept.push({ s, shapes, deck });
+    // Chỉ đọc nền tô của hình có khung chữ thật: ô giữ chỗ đang chứa ảnh / bảng / biểu đồ (không đọc được khung chữ, hoặc ô loại Content… để trống)
+    // thì để trống nền tô → phép kiểm tương phản coi là "nền không biết"
+    const fillIds = new Set<string>();
+    for (const sh of texty) {
+      let holder: string | undefined;
+      try {
+        holder = String(sh.type) === "Placeholder" ? String(sh.placeholderFormat.type) : undefined;
+      } catch {
+        holder = undefined; // không rõ loại ô giữ chỗ: ô trống thì để trống nền tô
+      }
+      if (contrastFillOk(String(sh.type), frames.get(sh.id)?.text, holder)) fillIds.add(sh.id);
+    }
+    kept.push({ s, shapes, deck, fillIds });
   }
   await readContrastData(ctx, kept);
   return out;
 }
 
-/** Thứ tự vẽ (zOrderPosition, PowerPointApi 1.8), nền tô của hình có chữ, nền slide (PowerPointApi 1.10) cho phép kiểm tương phản.
+/** Thứ tự vẽ (zOrderPosition, PowerPointApi 1.8), nền tô của hình có chữ, hình trang trí của bố cục và mẫu (PowerPointApi 1.3),
+ *  nền slide (PowerPointApi 1.10) cho phép kiểm tương phản.
  *  Cả bài một lần sync; lô hỏng thì đọc lại từng slide; slide vẫn hỏng thì để trống (phép kiểm tương phản bỏ qua slide đó).
- *  Chỉ đọc nền tô của hình loại chữ: ảnh, biểu đồ, bảng, nhóm để trống nền tô → phép kiểm coi là "không biết" và bỏ qua. */
-async function readContrastData(ctx: PowerPoint.RequestContext, kept: { s: PowerPoint.Slide; shapes: PowerPoint.Shape[]; deck: DeckSlide }[]) {
+ *  Chỉ đọc nền tô của hình có khung chữ (fillIds): ảnh, biểu đồ, bảng, nhóm để trống nền tô → phép kiểm coi là "không biết" và bỏ qua. */
+async function readContrastData(ctx: PowerPoint.RequestContext, kept: Kept[]) {
   if (!kept.length || !supports("1.8")) return;
   const withBg = supports("1.10");
-  const queue = (k: (typeof kept)[number]) => {
+  const BOX = "items/type,items/left,items/top,items/width,items/height";
+  const queue = (k: Kept) => {
     k.shapes.forEach((sh) => {
       sh.load("zOrderPosition");
-      if (TEXTY.has(String(sh.type))) sh.fill.load("type,foregroundColor,transparency");
+      if (k.fillIds.has(sh.id)) sh.fill.load("type,foregroundColor,transparency");
     });
-    if (!withBg) return null;
+    const lay = k.s.layout.shapes;
+    lay.load(BOX);
+    const mas = k.s.slideMaster.shapes;
+    mas.load(BOX);
+    if (!withBg) return { lay, mas, bg: null };
     const f = k.s.background.fill;
     f.load("type");
     const solid = f.getSolidFillOrNullObject();
     solid.load("color,transparency");
-    return { f, solid };
+    return { lay, mas, bg: { f, solid } };
   };
-  const apply = (k: (typeof kept)[number], bg: ReturnType<typeof queue>) => {
+  const apply = (k: Kept, q: ReturnType<typeof queue>) => {
     k.shapes.forEach((sh, n) => {
       const d = k.deck.shapes[n];
       if (typeof sh.zOrderPosition === "number") d.z = sh.zOrderPosition;
-      if (TEXTY.has(String(sh.type))) d.fill = { type: String(sh.fill.type), color: sh.fill.foregroundColor || null, transparency: typeof sh.fill.transparency === "number" ? sh.fill.transparency : null };
+      if (k.fillIds.has(sh.id)) d.fill = { type: String(sh.fill.type), color: sh.fill.foregroundColor || null, transparency: typeof sh.fill.transparency === "number" ? sh.fill.transparency : null };
     });
+    // Hình trang trí của bố cục / mẫu vẽ dưới mọi hình của slide
+    k.deck.inherited = decorBoxes([...q.lay.items, ...q.mas.items].map((x) => ({ type: String(x.type), left: x.left, top: x.top, width: x.width, height: x.height })));
+    const bg = q.bg;
     if (bg) {
       const b: DeckFill = { type: String(bg.f.type) };
       if (b.type === "Solid" && !bg.solid.isNullObject) Object.assign(b, { color: bg.solid.color || null, transparency: typeof bg.solid.transparency === "number" ? bg.solid.transparency : null });
@@ -233,15 +270,15 @@ async function readContrastData(ctx: PowerPoint.RequestContext, kept: { s: Power
     }
   };
   try {
-    const bgs = kept.map(queue);
+    const qs = kept.map(queue);
     await ctx.sync();
-    kept.forEach((k, n) => apply(k, bgs[n]));
+    kept.forEach((k, n) => apply(k, qs[n]));
   } catch {
     for (const k of kept) {
       try {
-        const bg = queue(k);
+        const q = queue(k);
         await ctx.sync();
-        apply(k, bg);
+        apply(k, q);
       } catch {
         /* slide này không đọc được: bỏ qua phép kiểm tương phản */
       }

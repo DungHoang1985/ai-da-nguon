@@ -6,13 +6,13 @@ import { neededWidth, shrinkTo } from "../core/printcheck";
 import { misalignedTotals } from "../core/totalcheck";
 import { HostToolSet, ToolSpec, UndoEntry } from "../core/agent/types";
 import { cellAddress, lettersToCol, MAX_UNDO_CELLS, noUndoSuffix, normalize2D, sanitizeSheetName, splitAddress, splitAreas, topLeft, truncate } from "./util";
-import { bulkTrail, getRange, restoreFrom, Snapshot, snapshot } from "./excelCore";
+import { bulkTrail, getRange, restoreFrom, restoreThenMerge, snapshot, snapshotMany } from "./excelCore";
 import { EXCEL_ADV_SPECS, excelRisk, executeExcelAdvanced } from "./excelAdvanced";
 import { EXCEL_TEXT_SPECS, EXCEL_TEXT_TOOL, excelTextRisk, executeExcelText } from "./excelText";
 import { EXCEL_MODEL_SPECS, excelModelRisk, executeExcelModel } from "./excelModel";
 import { EXCEL_CHECK_SPECS, EXCEL_CHECK_TOOL, EXCEL_COMPARE_TOOL, executeExcelCheck, executeExcelCompare } from "./excelCheck";
 import { EXCEL_SPECIAL_LINE } from "../core/toolgroups";
-import { areaAddress, formatsBesides, MergeArea, planCenterAcross } from "../core/mergedcells";
+import { alignAfterUnmerge, areaAddress, centerAcrossMessage, centerAcrossTooBig, formatsBesides, MergeArea, planCenterAcross } from "../core/mergedcells";
 import { readMergedAreas } from "./excelMerge";
 
 export { getRange, restoreFrom, settableProps, snapshot } from "./excelCore";
@@ -435,15 +435,14 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
           if (mg.note) mergeNote += `; ${mg.note}`;
           onlyMerge = !formatsBesides(a);
           if (!fixMerges.length && onlyMerge) return { ok: false, message: `Không có ô trộn ngang một hàng nào trong ${range.address} để bỏ trộn${mergeNote}.` };
+          // Phản biện Gemini V6: chỉ bỏ trộn mà tổng ô cần chụp quá ngưỡng Hoàn tác thì từ chối (kèm định dạng khác: excelRisk đã hỏi)
+          if (onlyMerge && centerAcrossTooBig(fixMerges, MAX_UNDO_CELLS))
+            return { ok: false, message: `Các vùng trộn cần bỏ trộn trong ${range.address} vượt ${MAX_UNDO_CELLS} ô nên không Hoàn tác được: nêu vùng nhỏ hơn.` };
         }
-        // Chỉ bỏ trộn: chụp riêng từng vùng trộn để Hoàn tác (không ghi lại cả vùng — vùng có thể còn ô trộn dọc không đụng tới)
+        // Chụp các vùng trộn trong MỘT lần đồng bộ (cách căn cũ quyết định có đặt Căn giữa qua vùng chọn không; chỉ bỏ trộn thì đây cũng là
+        // bản Hoàn tác — không ghi lại cả vùng vì vùng có thể còn ô trộn dọc không đụng tới)
+        const mergeSnaps = fixMerges.length && !centerAcrossTooBig(fixMerges, MAX_UNDO_CELLS) ? await snapshotMany(ctx, range.worksheet, fixMerges) : [];
         const snap = onlyMerge ? null : await snapshot(ctx, range, !!(a.autofit_columns || a.column_width));
-        const mergeSnaps: Snapshot[] = [];
-        if (onlyMerge && fixMerges.reduce((n, m) => n + m.cols, 0) <= MAX_UNDO_CELLS)
-          for (const m of fixMerges) {
-            const one = await snapshot(ctx, range.worksheet.getRangeByIndexes(m.row, m.col, 1, m.cols));
-            if (one) mergeSnaps.push(one);
-          }
         const hasUndo = onlyMerge ? mergeSnaps.length === fixMerges.length : !!snap;
         const f = range.format;
         if (a.bold !== undefined) f.font.bold = !!a.bold;
@@ -511,12 +510,17 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
         if (a.column_width) f.columnWidth = Number(a.column_width);
         if (fixMerges.length) {
           const ws = range.worksheet;
-          for (const m of fixMerges) {
-            const r = ws.getRangeByIndexes(m.row, m.col, 1, m.cols);
+          // Vùng quá lớn (không chụp được) thì không biết cách căn cũ: chỉ bỏ trộn, giữ căn lề
+          const done = fixMerges.map((m, i) => {
+            const align = mergeSnaps[i]?.props?.[0]?.[0]?.format?.horizontalAlignment;
+            return { area: m, align, center: alignAfterUnmerge(align) !== null };
+          });
+          for (const d of done) {
+            const r = ws.getRangeByIndexes(d.area.row, d.area.col, 1, d.area.cols);
             r.unmerge();
-            r.format.horizontalAlignment = "CenterAcrossSelection";
+            if (d.center) r.format.horizontalAlignment = "CenterAcrossSelection";
           }
-          mergeNote = `; bỏ trộn ${fixMerges.length} vùng (${fixMerges.slice(0, 5).map(areaAddress).join(", ")}${fixMerges.length > 5 ? ", …" : ""}), căn giữa qua vùng chọn — hình thức như cũ${mergeNote}`;
+          mergeNote = `; ${centerAcrossMessage(done)}${mergeNote}`;
         }
         if (a.autofit_columns) f.autofitColumns();
         await ctx.sync();
@@ -555,24 +559,8 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
           }
         }
         const label = `Định dạng ${range.address}`;
-        const parts = (onlyMerge ? mergeSnaps : [snap]).map((x) => restoreFrom(x, label)).filter((x): x is UndoEntry => !!x);
-        // Hoàn tác bỏ trộn: trả nội dung, định dạng từng ô rồi trộn lại đúng các vùng cũ
-        const sheetOfSnap = (snap || mergeSnaps[0])?.sheet || "";
-        const undo: UndoEntry | null = !hasUndo
-          ? null
-          : fixMerges.length
-            ? {
-                label,
-                undo: async () => {
-                  for (const p of parts) await p.undo();
-                  await Excel.run(async (c) => {
-                    const w = sheetOfSnap ? c.workbook.worksheets.getItem(sheetOfSnap) : c.workbook.worksheets.getActiveWorksheet();
-                    for (const m of fixMerges) w.getRangeByIndexes(m.row, m.col, 1, m.cols).merge(false);
-                    await c.sync();
-                  });
-                },
-              }
-            : parts[0] || null;
+        // Hoàn tác bỏ trộn: trả nội dung, định dạng từng ô rồi trộn lại đúng các vùng cũ — tất cả trong MỘT Excel.run
+        const undo: UndoEntry | null = !hasUndo ? null : fixMerges.length ? restoreThenMerge(onlyMerge ? mergeSnaps : [snap!], fixMerges, label) : restoreFrom(snap, label);
         if (undo) log.push(undo);
         // Mức 2 việc 5 (26/11/2026): định dạng làm đổi cách hiện thì trả chữ người dùng thấy + ô số có thể hiện "####" (ước, vì Office.js
         // không trả "####") — coi như đã đọc lại.

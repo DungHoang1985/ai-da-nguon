@@ -1,7 +1,7 @@
 /** Kiểm thành phần thể thức NĐ30 trên văn bản có sẵn (src/core/nd30check.ts) và bảng / ảnh tràn vùng trình bày
  *  (src/core/pageobjects.ts) — đợt kiểm định văn phòng 5/12/2026. Mỗi luật: ca PHẢI bắt và ca giống mà KHÔNG được bắt. */
 import * as assert from "assert";
-import { NdPara, checkNd30, hasQuocHieuTop, isTitleCaseHeading } from "../../src/core/nd30check";
+import { NdPara, checkNd30, hasQuocHieuTop, isOutlineHeading, isTitleCaseHeading, nd30Auto } from "../../src/core/nd30check";
 import { LONG_TABLE_ROWS, PageObj, fitPlan, objectWarnings } from "../../src/core/pageobjects";
 import { planAdminDocument } from "../../src/core/adminDoc";
 import { PT_PER_MM } from "../../src/core/pageformat";
@@ -272,3 +272,146 @@ describe("Bảng, ảnh rộng hơn vùng trình bày; bảng dài chưa lặp h
     assert.ok(Math.abs(plan[2].scale! - 1 / 1.5) < 0.001);
   });
 });
+
+/** Gemini rà độc lập 5/12/2026, nhóm 1 (Word): mỗi điểm có ca phải bắt và ca giống không được bắt */
+describe("NĐ30 — sửa theo rà soát độc lập (N1–N4, V3)", () => {
+  const re = (ps: Omit<NdPara, "i">[]) => ps.map((p, i) => ({ ...p, i }));
+  const found = (ps: NdPara[]) => checkNd30(ps).found;
+  const contract = (): NdPara[] =>
+    re([
+      { ...cell, text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", size: 13, bold: true },
+      { ...cell, text: "Độc lập - Tự do - Hạnh phúc", size: 13, bold: true },
+      { text: "HỢP ĐỒNG MUA BÁN CĂN HỘ CHUNG CƯ", size: 16, bold: true, align: "Centered" },
+      { text: "Số: 01/2026/HĐMB", size: 13, align: "Centered" },
+      { ...body, text: "Căn cứ Bộ luật Dân sự ngày 24 tháng 11 năm 2015;", italic: true },
+      { ...body, text: "Hôm nay, ngày 5 tháng 1 năm 2026, tại trụ sở Công ty, chúng tôi gồm:", align: "Left", firstIndent: 0 },
+      { ...body, text: "Điều 1. Đối tượng của Hợp đồng là căn hộ số 1205 thuộc dự án Khu nhà ở ABC.", align: "Left", firstIndent: 0 },
+    ]);
+
+  it("N1: tự chạy chỉ với văn bản hành chính (tên loại NĐ30, V/v, Số …/…-XX); hợp đồng có Quốc hiệu thì KHÔNG", () => {
+    assert.ok(nd30Auto(good()), "quyết định");
+    const cv = re([
+      { text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" },
+      { text: "Độc lập - Tự do - Hạnh phúc" },
+      { text: "Số: 125/SXD-QLN" },
+      { text: "V/v góp ý dự thảo quy chế quản lý nhà chung cư" },
+    ]);
+    assert.ok(nd30Auto(cv), "công văn có Số …/…-XX và V/v");
+    assert.ok(nd30Auto(re([{ text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" }, { text: "Số: …/TTr-SXD" }])), "Số để trống có ký hiệu");
+    // hợp đồng: có Quốc hiệu, có "Số: …/…", có "Căn cứ", có ngày, có Điều — vẫn không tự chạy (bản cũ chỉ xét Quốc hiệu nên có chạy)
+    assert.ok(hasQuocHieuTop(contract()));
+    assert.ok(!nd30Auto(contract()), "hợp đồng không được tự chạy");
+    for (const t of ["THỎA THUẬN HỢP TÁC", "PHỤ LỤC HỢP ĐỒNG", "BIÊN BẢN BÀN GIAO CĂN HỘ", "BIÊN BẢN THỎA THUẬN", "GIẤY ỦY QUYỀN", "BẢN CAM KẾT"]) {
+      const c = contract();
+      c[2] = { ...c[2], text: t };
+      c[3] = { ...c[3], text: "Số: 05/QĐ-UBND" };
+      assert.ok(!nd30Auto(c), t);
+    }
+    // Quốc hiệu mà không có dấu hiệu văn bản hành chính (đơn, thư): không tự chạy
+    assert.ok(!nd30Auto(re([{ text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" }, { text: "Độc lập - Tự do - Hạnh phúc" }, { text: "ĐƠN ĐỀ NGHỊ" }, { text: "Kính gửi: Ủy ban nhân dân phường" }])));
+    // "BIÊN BẢN" họp (loại NĐ30) vẫn tự chạy
+    assert.ok(nd30Auto(re([{ text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" }, { text: "BIÊN BẢN" }, { text: "Họp giao ban tháng 12" }])));
+  });
+
+  it("N2: outlineLevel nhận cả số và chuỗi OutlineLevel1..9", () => {
+    for (const v of [1, 9, "OutlineLevel1", "OutlineLevel9"]) assert.ok(isOutlineHeading(v), String(v));
+    for (const v of [0, 10, "OutlineLevelBodyText", "3", null, undefined]) assert.ok(!isOutlineHeading(v), String(v));
+  });
+
+  it("N3: địa danh, ngày tháng — “Hôm nay, ngày …”, “Tại cuộc họp, ngày …” trong nội dung không phải; không kéo phần đầu xuống", () => {
+    const a = good().filter((p) => p.i !== 7);
+    a.splice(15, 0, { ...body, i: 0, text: "Tại cuộc họp, ngày 5 tháng 1 năm 2026" });
+    const ps = a.map((p, i) => ({ ...p, i }));
+    ps[14] = { ...ps[14], align: "Left" }; // Điều 1 canh trái: phải báo (bản cũ lấy dòng "Tại cuộc họp" làm ngày tháng → bỏ qua đoạn này)
+    assert.ok(!found(ps).includes("Địa danh, ngày tháng"), JSON.stringify(found(ps)));
+    has(ps, "Nội dung (canh lề)", 14);
+    assert.ok(!els(ps).some((x) => x.startsWith("Địa danh")), JSON.stringify(els(ps)));
+    const hom = good();
+    hom[7] = { ...hom[7], text: "Hôm nay, ngày 5 tháng 1 năm 2026" };
+    assert.ok(!found(hom).includes("Địa danh, ngày tháng"));
+  });
+
+  it("N3: địa danh có số (“Quận 1”), ngày để trống chờ điền vẫn nhận; dòng quá 80 ký tự thì không", () => {
+    assert.deepStrictEqual(els(bad(7, { text: "Quận 1, ngày 05 tháng 02 năm 2026" })), []);
+    has(bad(7, { text: "Quận 1, ngày 5 tháng 02 năm 2026" }), "Địa danh, ngày tháng", 7);
+    assert.deepStrictEqual(els(bad(7, { text: "Hà Nội, ngày      tháng      năm 2026" })), []);
+    has(bad(7, { text: "Hà Nội, ngày …… tháng …… năm 2026", italic: false }), "Địa danh, ngày tháng", 7);
+    const long = bad(7, { text: "Thành phố Hồ Chí Minh và các tỉnh lân cận vùng Đông Nam Bộ, ngày 5 tháng 1 năm 2026 lúc" });
+    assert.ok(!found(long).includes("Địa danh, ngày tháng"));
+  });
+
+  it("N4: “Nơi nhận hồ sơ: …” không phải nhãn Nơi nhận; danh sách tự động (isList) không đòi gạch; mục ngắt mềm vẫn đọc tới “Lưu: VT”", () => {
+    const hs = bad(17, { text: "Nơi nhận hồ sơ: Bộ phận một cửa" });
+    assert.ok(!els(hs).some((x) => x.startsWith("Nơi nhận")), JSON.stringify(els(hs)));
+    assert.deepStrictEqual(els(bad(18, { text: "Như Điều 2;", isList: true })), []);
+    has(bad(18, { text: "Như Điều 2;" }), "Nơi nhận (danh sách)", 18);
+    // "Lưu" ngắt mềm (bản cũ dừng ở đoạn nhiều dòng → báo dòng cuối không phải “Lưu: VT”)
+    assert.deepStrictEqual(els(bad(19, { text: `- Lưu: VT,${VT}QLĐĐ.` })), []);
+    assert.deepStrictEqual(els(bad(18, { text: `- Ủy ban nhân dân tỉnh${VT}Đồng Nai;` })), []);
+    // ca đối chứng: ngắt mềm mà mục cuối thật sự thiếu “Lưu”
+    has(bad(19, { text: `- Sở Tài chính${VT}tỉnh Đồng Nai.` }), "Nơi nhận (danh sách)", 19);
+  });
+
+  it("V3: Quốc hiệu ngắt bằng Shift+Enter trong một đoạn — nhận ra, báo một lần, vẫn tìm Tiêu ngữ", () => {
+    const ps = bad(3, { text: `CỘNG HÒA XÃ HỘI CHỦ NGHĨA${VT}VIỆT NAM` });
+    assert.ok(hasQuocHieuTop(ps));
+    const f = found(ps);
+    assert.ok(f.includes("Quốc hiệu") && f.includes("Tiêu ngữ"), JSON.stringify(f));
+    assert.deepStrictEqual(els(ps), ["Quốc hiệu@3"]);
+    const both = bad(3, { text: `CỘNG HÒA XÃ HỘI CHỦ NGHĨA${VT}VIỆT NAM${VT}Độc lập - Tự do - Hạnh phúc` });
+    assert.ok(found(both).includes("Tiêu ngữ"));
+  });
+
+  it("V3: kiểu in hoa (allCaps) thì chữ gõ thường không bị báo; không allCaps thì báo MỘT lần", () => {
+    assert.deepStrictEqual(els(bad(3, { text: "Cộng hòa xã hội chủ nghĩa Việt Nam", allCaps: true })), []);
+    assert.deepStrictEqual(els(bad(3, { text: "Cộng hòa xã hội chủ nghĩa Việt Nam" })), ["Quốc hiệu@3"]);
+    // chữ sai thật (HOÀ) vẫn báo dù allCaps
+    has(bad(3, { text: "Cộng hoà xã hội chủ nghĩa Việt Nam", allCaps: true }), "Quốc hiệu", 3);
+  });
+
+  it("V3: tên loại gộp trích yếu bằng Shift+Enter — chỉ xét in hoa dòng đầu; trích yếu nhận ra", () => {
+    const a = good().filter((p) => p.i !== 9);
+    a[8] = { ...a[8], text: `QUYẾT ĐỊNH${VT}Về việc phê duyệt kế hoạch sử dụng đất của các huyện` };
+    const ps = a.map((p, i) => ({ ...p, i }));
+    assert.deepStrictEqual(els(ps), []);
+    assert.ok(found(ps).includes("Trích yếu"));
+    // ca đối chứng: dòng đầu chữ thường thì vẫn báo
+    const low = ps.map((p) => ({ ...p }));
+    low[8].text = `Quyết định${VT}Về việc phê duyệt kế hoạch`;
+    assert.ok(!found(low).includes("Tên loại") || els(low).includes("Tên loại@8"));
+  });
+
+  it("V3: căn cứ chỉ là khối liền ngay trước “QUYẾT ĐỊNH:”; câu “Căn cứ …” lẻ phía trên không xét", () => {
+    const a = good();
+    a.splice(11, 0, { ...body, i: 0, text: "Căn cứ vào đề xuất của các phòng, Sở tổng hợp ý kiến như sau." }, { ...body, i: 0, text: "Các phòng đã thống nhất nội dung kế hoạch sử dụng đất năm 2026 của các huyện." });
+    const ps = a.map((p, i) => ({ ...p, i }));
+    assert.ok(!els(ps).some((x) => x.startsWith("Căn cứ")), JSON.stringify(els(ps)));
+    // ca đối chứng: lỗi trong khối liền vẫn bắt
+    ps[14] = { ...ps[14], text: "Căn cứ Quyết định số 12/2024/QĐ-UBND ngày 05 tháng 3 năm 2024 của Ủy ban nhân dân tỉnh." };
+    has(ps, "Căn cứ", 14);
+  });
+
+  it("V3: phụ lục kèm theo dài — khối ký, Nơi nhận tìm trước phụ lục; phụ lục không xét như nội dung", () => {
+    const a: Omit<NdPara, "i">[] = good();
+    a.push({ text: "PHỤ LỤC", size: 14, bold: true, align: "Centered" }, { text: "DANH MỤC KẾ HOẠCH SỬ DỤNG ĐẤT CÁC HUYỆN", size: 14, bold: true, align: "Centered" });
+    for (let n = 0; n < 45; n++) a.push({ ...body, text: `Huyện số ${n + 1}: chuyển mục đích sử dụng đất trồng lúa sang đất ở đô thị theo kế hoạch.`, align: "Left", firstIndent: 0 });
+    a.push({ text: "Trần Văn Bình", size: 14, bold: false });
+    const ps = re(a);
+    const f = found(ps);
+    for (const x of ["Nơi nhận", "Quyền hạn ký", "Chức vụ người ký", "Họ tên người ký"]) assert.ok(f.includes(x), `${x}: ${JSON.stringify(f)}`);
+    assert.deepStrictEqual(els(ps), []);
+  });
+
+  it("nhẹ: Quốc hiệu, Tiêu ngữ, V/v nghiêng thì báo; Quốc hiệu ngắt hai đoạn vẫn ghi nhận thành phần", () => {
+    has(bad(3, { italic: true }), "Quốc hiệu", 3);
+    has(bad(4, { italic: true }), "Tiêu ngữ", 4);
+    const cv = good().filter((p) => p.i !== 8 && p.i !== 9);
+    cv.splice(7, 0, { ...cell, i: 0, text: "V/v phê duyệt kế hoạch sử dụng đất", size: 13, bold: false, italic: true });
+    const ps = cv.map((p, i) => ({ ...p, i }));
+    has(ps, "Trích yếu công văn", 7);
+    const split = good();
+    split.splice(3, 1, { ...split[3], text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA" }, { ...split[3], text: "VIỆT NAM" });
+    assert.ok(found(split.map((p, i) => ({ ...p, i }))).includes("Quốc hiệu"));
+  });
+});
+

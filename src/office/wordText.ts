@@ -13,7 +13,7 @@ import { numberToWords } from "../core/vn/vnnumber";
 import { SpellIssue, spellCheck } from "../core/vn/vnspell";
 import { ndDate } from "../core/adminDoc";
 import { applyStyleFixes, checkNumberStyle } from "../core/numstyle";
-import { applyNonBreak } from "../core/vn/nonbreak";
+import { applyNonBreak, markNonBreak } from "../core/vn/nonbreak";
 import { NOTE_MARK, Row, applyPlan, loadRows, restoreText, supports, tracked, withNoteSpans } from "./wordCore";
 import type { Undo } from "./wordCore";
 import { truncate } from "./util";
@@ -257,7 +257,9 @@ export function createWordTextTools() {
         else if (pendingOf && (x.t.row.markup !== x.t.row.text || pendingOf[k].items.length > 0)) skipped.push({ i: x.t.row.i, why: "đang có sửa đổi chờ duyệt" });
         else ok.push(x);
       }
-      const sample = ok.slice(0, 6).map((x) => ({ index: x.t.row.i, before: truncate(x.t.row.text, 160), after: truncate(x.N, 160) }));
+      // nonbreak: U+00A0 không nhìn thấy → đánh dấu "␣" trong ví dụ (chỉ để đọc; chữ ghi vào văn bản là U+00A0)
+      const shown = (v: string) => (action === "nonbreak" ? markNonBreak(v) : v);
+      const sample = ok.slice(0, 6).map((x) => ({ index: x.t.row.i, before: truncate(shown(x.t.row.text), 160), after: truncate(shown(x.N), 160) }));
       const skippedNote = skipped.length ? `; bỏ qua ${skipped.length} đoạn (${[...new Set(skipped.map((s) => s.why))].join(", ")}): ${skipped.slice(0, 12).map((s) => `[¶${s.i}]`).join(" ")}${skipped.length > 12 ? " …" : ""}` : "";
       const unsureNote = unsure.length ? `; không định vị chắc được phần chọn trong ${unsure.length} đoạn (chọn cả đoạn rồi làm lại): ${unsure.slice(0, 8).map((i) => `[¶${i}]`).join(" ")}` : "";
       if (preview || !ok.length) {
@@ -267,6 +269,7 @@ export function createWordTextTools() {
           would_change: ok.length,
           skipped: skipped.length,
           samples: sample,
+          ...(action === "nonbreak" && sample.length ? { mark: "␣ = U+00A0" } : {}),
           message: `${ok.length ? `Sẽ sửa ${ok.length} đoạn` : "Không có đoạn nào cần sửa"}${scope === "selection" ? " trong vùng chọn" : ""}${skippedNote}${unsureNote}.`,
         };
       }

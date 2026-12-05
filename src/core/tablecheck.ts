@@ -220,6 +220,8 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
   // và cột đầu không phải số thứ tự (phản biện #1). breaks = dòng ngắt nhóm, cho STT được đánh lại từ 1 (phản biện #5).
   const dataRows: number[] = [];
   const breaks = new Set<number>();
+  /** Dòng tổng ("Tổng", "Cộng", "Tổng cộng"): ô trộn ở đây không báo (phản biện Gemini V5) */
+  const totalRows = new Set<number>();
   for (let r = start; r < V.length; r++) {
     const row = V[r] || [];
     if (row.every(isEmpty)) {
@@ -231,6 +233,7 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
     const sttLike = isNum(row[0]) || (typeof row[0] === "string" && /^\s*\d+\s*$/.test(row[0]));
     if (firstText >= 0 && firstText <= first + 2 && firstText < 3 && !sttLike && TOTAL_ROW.test(foldVi(row[firstText]))) {
       breaks.add(r);
+      totalRows.add(r);
       continue;
     }
     dataRows.push(r);
@@ -485,6 +488,20 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
       top = 0;
       while (top < V.length && (V[top] || []).filter((v) => !isEmpty(v)).length <= 1 && !(V[top] || []).every(isEmpty)) top++;
     }
+    // Phản biện Gemini V5: vùng trộn dọc bắt đầu ở dòng tiêu đề (tiêu đề hai tầng, STT A1:A2) là một phần tiêu đề, không phải thân bảng
+    // → nới phần tiêu đề xuống hết vùng trộn đó (tối đa 3 dòng, vùng trộn dài hơn thì vẫn coi là thân bảng).
+    const headFrom = header >= 0 ? header : 0;
+    for (let changed = true, k = 0; changed && k < 5; k++) {
+      changed = false;
+      for (const m of input.merges) {
+        const r0 = m.row - input.origin.row;
+        const r1 = r0 + m.rows - 1;
+        if (m.rows >= 2 && r0 >= headFrom && r0 < top && r1 >= top && r1 - top < 3) {
+          top = r1 + 1;
+          changed = true;
+        }
+      }
+    }
     const body: MergeArea[] = [];
     const head: MergeArea[] = [];
     for (const m of input.merges) {
@@ -492,6 +509,7 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
       const r1 = r0 + m.rows - 1;
       const c0 = m.col - input.origin.col;
       if (r1 < 0 || r0 >= V.length || c0 + m.cols - 1 < 0 || c0 >= width) continue; // ngoài vùng soát
+      if (Array.from({ length: m.rows }, (_, k) => r0 + k).every((r) => totalRows.has(r))) continue; // ô trộn ở dòng tổng
       if (r1 >= top) body.push(m);
       else if (isOneRowMerge(m)) head.push(m);
     }

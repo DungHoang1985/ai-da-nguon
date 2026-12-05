@@ -291,7 +291,13 @@ function describeBase(call: ToolCall): string {
     case "word_create_admin_document":
       return `Dựng văn bản hành chính đúng thể thức${a.subject ? `: ${String(a.subject).slice(0, 50)}` : ""}`;
     case "word_set_page_format":
-      return a.fit_objects ? "Thu bảng, ảnh tràn lề; lặp hàng tiêu đề bảng dài" : "Đặt khổ giấy và lề theo chuẩn";
+      {
+        // Chỉ fit_objects (không nêu lề, khổ giấy, số trang) thì không đặt thể thức trang — cùng điều kiện onlyFit của wordAdmin.ts
+        const fit = a.fit_objects === true || a.fit_objects === "true";
+        const page = ["top_mm", "bottom_mm", "left_mm", "right_mm", "a4", "page_number"].some((k) => a[k] !== undefined && a[k] !== null && a[k] !== "");
+        if (fit && !page) return "Thu bảng, ảnh tràn lề; lặp hàng tiêu đề bảng dài";
+        return fit ? "Đặt khổ giấy và lề theo chuẩn; thu bảng, ảnh tràn lề" : "Đặt khổ giấy và lề theo chuẩn";
+      }
     case "word_reformat_admin_document":
       return a.preview ? "Xem trước trình bày lại văn bản hành chính" : "Trình bày lại văn bản hành chính theo NĐ30 (mã làm, giữ lời văn)";
     case "word_compare_versions":

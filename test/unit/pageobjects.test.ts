@@ -1,7 +1,8 @@
 /** Bảng, ảnh tràn vùng trình bày; bảng dài chưa lặp hàng tiêu đề (src/core/pageobjects.ts, đợt kiểm định văn phòng 5/12/2026).
  *  Mỗi luật có ca PHẢI bắt và ca giống mà KHÔNG được bắt. */
 import * as assert from "assert";
-import { LONG_TABLE_ROWS, PageObj, WIDTH_TOL_PT, fitPlan, headerUndo, needsHeader, objectWarnings, tableHeaderXml, tooWide } from "../../src/core/pageobjects";
+import { describeCall } from "../../src/office/tools";
+import { LONG_TABLE_ROWS, PageObj, WIDTH_TOL_PT, fitPlan, fitUndoPlan, headerUndo, needsHeader, objectWarnings, okWidth, pictureRoom, restoreEach, rowsWidth, tableHeaderXml, tooWide } from "../../src/core/pageobjects";
 
 // Vùng trình bày A4 lề 30 / 15 mm ≈ 165 mm ≈ 467,7 pt
 const C = 467.7;
@@ -98,4 +99,47 @@ describe("Bảng, ảnh tràn lề (pageobjects.ts)", () => {
     assert.strictEqual(headerUndo(null), "keep");
     assert.strictEqual(headerUndo(undefined), "keep");
   });
+
+  it("V9: nhãn word_set_page_format — chỉ fit_objects thì nhãn ngắn; kèm lề / khổ giấy thì nêu cả hai", () => {
+    const d = (args: any) => describeCall({ id: "x", name: "word_set_page_format", args } as any);
+    assert.strictEqual(d({ fit_objects: true }), "Thu bảng, ảnh tràn lề; lặp hàng tiêu đề bảng dài");
+    assert.match(d({ fit_objects: true, left_mm: 30 }), /khổ giấy và lề.*thu bảng, ảnh/);
+    assert.match(d({ fit_objects: true, a4: true }), /khổ giấy và lề.*thu bảng, ảnh/);
+    assert.strictEqual(d({ left_mm: 30 }), "Đặt khổ giấy và lề theo chuẩn");
+  });
+
+  // Gemini rà độc lập 5/12/2026 (N5, N6, V4)
+  it("N5: Hoàn tác bước chỉ thu bề rộng KHÔNG đụng hàng tiêu đề; bước bật lặp chỉ tắt lại khi kiểu dáng hàng đầu vốn tắt", () => {
+    const o = tbl({ width: 700, rows: 12, firstRowLook: false });
+    assert.deepStrictEqual(fitUndoPlan({ k: 0, scale: 0.6 }, o), { cells: true, headerOff: false });
+    assert.deepStrictEqual(fitUndoPlan({ k: 0, header: true }, o), { cells: false, headerOff: true });
+    assert.deepStrictEqual(fitUndoPlan({ k: 0, scale: 0.6, header: true }, { ...o, firstRowLook: true }), { cells: true, headerOff: false });
+    assert.deepStrictEqual(fitUndoPlan({ k: 0, header: true }, { ...o, firstRowLook: null }), { cells: false, headerOff: false });
+  });
+
+  it("N6: Hoàn tác từng đối tượng độc lập — một cái lỗi không chặn cái sau, nêu tên cái không trả được", async () => {
+    const done: string[] = [];
+    const failed = await restoreEach([{ name: "bảng 1" }, { name: "ảnh 2" }, { name: "bảng 3" }], async (x) => {
+      if (x.name === "ảnh 2") throw new Error("ItemNotFound");
+      done.push(x.name);
+    });
+    assert.deepStrictEqual(failed, ["ảnh 2"]);
+    assert.deepStrictEqual(done, ["bảng 1", "bảng 3"]);
+  });
+
+  it("V4: bề rộng ô không hữu hạn / không dương bị bỏ khi cộng (trước đây NaN làm mất cả cảnh báo)", () => {
+    assert.strictEqual(rowsWidth([[100, NaN, 200], [150, 0, -5, 120]]), 300);
+    assert.strictEqual(rowsWidth([]), 0);
+    for (const v of [NaN, Infinity, 0, -1, "5", null]) assert.ok(!okWidth(v), String(v));
+    assert.ok(tooWide(tbl({ width: rowsWidth([[400, NaN, 300]]) })));
+  });
+
+  it("V4: chỗ cho ảnh trừ thụt lề trái, phải và thụt dòng đầu dương của đoạn; thụt âm (treo) không cộng thêm", () => {
+    assert.strictEqual(pictureRoom(C, 0, 0, 0), C);
+    assert.strictEqual(pictureRoom(C, 36, 18, 28.35), C - 36 - 18 - 28.35);
+    assert.strictEqual(pictureRoom(C, -18, undefined, -18), C);
+    // ảnh vừa vùng trình bày nhưng đoạn thụt trái 1 cm: tràn
+    assert.ok(tooWide(pic({ width: C, content: pictureRoom(C, 28.35, 0, 0) })));
+  });
 });
+

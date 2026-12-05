@@ -1,7 +1,8 @@
 /** ppt_check_deck: chữ tương phản thấp với nền (WCAG 2.x, 5/12/2026, docs/quy-tac/powerpoint.md).
  *  Chữ thường cần ≥ 4,5:1; chữ lớn (≥ 18 pt, hoặc ≥ 14 pt đậm) cần ≥ 3:1. Nền không chắc (ảnh, chuyển sắc, nửa trong) thì bỏ qua, không đoán. */
 import * as assert from "assert";
-import { DeckFill, DeckPara, DeckShape, DeckSlide, backgroundBehind, checkDeck, contrastNeed, suggestTextColor } from "../../src/core/deckcheck";
+import { DeckFill, DeckPara, DeckShape, DeckSlide, backgroundBehind, checkDeck, contrastNeed, ratioText, suggestTextColor } from "../../src/core/deckcheck";
+import { contrastFillOk, decorBoxes } from "../../src/office/pptDesign";
 import { contrast } from "../../src/core/printcheck";
 
 const O = { slideW: 960, slideH: 540, themeFonts: ["Calibri"] };
@@ -20,7 +21,12 @@ const box = (name: string, z: number, fill: DeckFill | undefined, paragraphs?: D
 });
 const title = (): DeckShape => ({ name: "Title 1", type: "Placeholder", isTitle: true, z: 0, fill: NOFILL, box: [40, 20, 880, 60], paragraphs: [para("Tiêu đề", "#000000", 40)], autoSize: "AutoSizeShapeToFitText" });
 /** Nền slide mặc định trắng đặc; null = không đọc được nền slide */
-const slideOf = (shapes: DeckShape[], background: DeckFill | null = WHITE_BG): DeckSlide => ({ slide: 1, shapes: [title(), ...shapes], background: background || undefined });
+const slideOf = (shapes: DeckShape[], background: DeckFill | null = WHITE_BG, inherited: [number, number, number, number][] | null = []): DeckSlide => ({
+  slide: 1,
+  shapes: [title(), ...shapes],
+  background: background || undefined,
+  inherited: inherited || undefined, // null = chưa đọc được hình của bố cục / mẫu
+});
 const lows = (s: DeckSlide) => checkDeck([s], O).issues.filter((i) => i.kind === "contrast");
 
 /** Màu xám có tương phản với nền trắng gần bằng `target` (dò từng mức xám) */
@@ -37,7 +43,7 @@ function greyOnWhite(target: number): string {
 }
 
 describe("PowerPoint · kiểm bài: chữ tương phản thấp với nền (WCAG 2.x)", () => {
-  it("Ngưỡng: chữ thường 4,5:1; ≥ 18 pt hoặc ≥ 14 pt đậm 3:1; không rõ cỡ hoặc đậm thì 3:1 (chỉ báo khi chắc thiếu)", () => {
+  it("Ngưỡng: chữ thường 4,5:1; ≥ 18 pt hoặc ≥ 14 pt đậm 3:1; không rõ cỡ thì 3:1; 14–18 pt không rõ đậm thì 4,5:1 (soát Gemini)", () => {
     assert.strictEqual(contrastNeed(12, false), 4.5);
     assert.strictEqual(contrastNeed(16, false), 4.5);
     assert.strictEqual(contrastNeed(17.9, false), 4.5);
@@ -45,7 +51,20 @@ describe("PowerPoint · kiểm bài: chữ tương phản thấp với nền (WC
     assert.strictEqual(contrastNeed(14, true), 3);
     assert.strictEqual(contrastNeed(13, true), 4.5);
     assert.strictEqual(contrastNeed(null, false), 3);
-    assert.strictEqual(contrastNeed(16, null), 3);
+    assert.strictEqual(contrastNeed(16, null), 4.5);
+    assert.strictEqual(contrastNeed(16, undefined), 4.5);
+    assert.strictEqual(contrastNeed(20, null), 3);
+  });
+  it("Câu báo ghi “không rõ đậm” khi 14–18 pt lẫn đậm / thường; tỷ lệ 4,5 tính ra 4,4999… vẫn hiện 4,5", () => {
+    const g = greyOnWhite(3.5);
+    const r = lows(slideOf([box("Lẫn đậm", 1, NOFILL, [para("Ý chính", g, 16, null)])]));
+    assert.strictEqual(r.length, 1);
+    assert.match(r[0].message, /cần từ 4,5:1 \(chữ 16 pt, không rõ đậm nên tính như chữ thường\)/);
+    // Ca cố ý sai: cùng chữ nhưng biết là đậm → chữ lớn, 3,5:1 đạt → không báo
+    assert.deepStrictEqual(lows(slideOf([box("Đậm", 1, NOFILL, [para("Ý chính", g, 16, true)])])), []);
+    assert.strictEqual(ratioText(4.5 - 1e-12), "4,5");
+    assert.strictEqual(ratioText(4.46), "4,4");
+    assert.strictEqual(ratioText(2.999999999999), "3,0");
   });
 
   describe("Phải bắt", () => {
@@ -71,7 +90,7 @@ describe("PowerPoint · kiểm bài: chữ tương phản thấp với nền (WC
       assert.match(r[0].message, /cần từ 4,5:1 \(chữ 16 pt\)/);
       assert.match(r[0].message, new RegExp(`tương phản ${(Math.floor(ratio * 10) / 10).toFixed(1).replace(".", ",")}:1`));
     });
-    it("Nền lấy từ hình đặc phía sau (zOrderPosition nhỏ hơn, chứa tâm khung chữ), không lấy nền slide", () => {
+    it("Nền lấy từ hình đặc phía sau (zOrderPosition nhỏ hơn, chứa trọn khung chữ), không lấy nền slide", () => {
       const back = box("Dải vàng", 1, solid("#FFFF00"), undefined, [0, 150, 960, 200], "GeometricShape");
       const text = box("Chữ trên dải", 2, NOFILL, [para("Chữ trắng", "#FFFFFF", 24)]);
       // Nền slide xanh đậm: tiêu đề đen của slide thử cũng bị báo (đúng) — chỉ xét khung chữ trên dải
@@ -144,6 +163,80 @@ describe("PowerPoint · kiểm bài: chữ tương phản thấp với nền (WC
       const line: DeckShape = { name: "Đường", type: "Line", z: 1, box: [0, 0, 960, 540] };
       const text = box("Chữ", 2, NOFILL, [para("x", "#000000", 12)]);
       assert.strictEqual(backgroundBehind(text, slideOf([line, text])), "#FFFFFF");
+    });
+  });
+
+  describe("Soát độc lập (Gemini) — N10a/b/c", () => {
+    const text = () => box("Chữ", 5, NOFILL, [para("Chữ trắng", "#FFFFFF", 12)]); // khung [100, 200, 300, 80], tâm (250, 240)
+    it("N10a: hình tô đặc phía sau chứa TÂM nhưng không chứa trọn khung chữ → không kết luận (trước đây lấy màu của nó)", () => {
+      const half = box("Nửa vàng", 1, solid("#FFFF00"), undefined, [0, 150, 260, 200], "GeometricShape");
+      const t = text();
+      assert.strictEqual(backgroundBehind(t, slideOf([half, t], solid("#002060"))), null);
+      assert.deepStrictEqual(lows(slideOf([half, t], solid("#002060"))).filter((i) => i.shape === "Chữ"), []);
+    });
+    it("N10a: hình tô đặc che một góc (không chứa tâm) → không kết luận, không lấy nền slide", () => {
+      const corner = box("Góc xanh", 1, solid("#002060"), undefined, [0, 150, 150, 200], "GeometricShape");
+      const t = text();
+      assert.strictEqual(backgroundBehind(t, slideOf([corner, t])), null);
+    });
+    it("N10a: chứa trọn với sai số 2 pt thì nhận; hụt 5 pt thì không; hình không tô che một phần thì nhìn xuyên qua", () => {
+      const t = text();
+      const near = box("Gần khít", 1, solid("#FFFF00"), undefined, [101, 201, 298, 78], "GeometricShape");
+      assert.strictEqual(backgroundBehind(t, slideOf([near, t])), "#FFFF00");
+      const short = box("Hụt", 1, solid("#FFFF00"), undefined, [105, 205, 290, 70], "GeometricShape");
+      assert.strictEqual(backgroundBehind(t, slideOf([short, t])), null);
+      const clear = box("Khung trong lệch", 2, NOFILL, [para("ghi chú", "#000000", 12)], [200, 100, 400, 150]);
+      const full = box("Nền vàng", 1, solid("#FFFF00"), undefined, [0, 0, 960, 540], "GeometricShape");
+      assert.strictEqual(backgroundBehind(t, slideOf([full, clear, t])), "#FFFF00");
+    });
+    it("N10a: hình đặc chứa trọn nằm trên một hình che một phần → lấy hình trên (hình dưới bị che hết)", () => {
+      const t = text();
+      const partial = box("Che một phần", 1, solid("#002060"), undefined, [0, 150, 150, 200], "GeometricShape");
+      const full = box("Nền vàng", 2, solid("#FFFF00"), undefined, [50, 150, 500, 200], "GeometricShape");
+      assert.strictEqual(backgroundBehind(t, slideOf([partial, full, t])), "#FFFF00");
+    });
+    it("N10b: chỉ đọc nền tô của hình có khung chữ thật; ô giữ chỗ trống loại Content / Picture (có thể chứa ảnh, bảng, biểu đồ) thì không", () => {
+      assert.strictEqual(contrastFillOk("GeometricShape", ""), true);
+      assert.strictEqual(contrastFillOk("TextBox", "abc"), true);
+      assert.strictEqual(contrastFillOk("Placeholder", "Tiêu đề", "Title"), true);
+      assert.strictEqual(contrastFillOk("Placeholder", "", "Body"), true);
+      // Ca cố ý sai: ô giữ chỗ đang chứa ảnh / bảng / biểu đồ
+      for (const holder of ["Content", "Picture", "Chart", "Table", "Object", undefined]) assert.strictEqual(contrastFillOk("Placeholder", "", holder), false, String(holder));
+      assert.strictEqual(contrastFillOk("Placeholder", undefined, "Body"), false);
+      assert.strictEqual(contrastFillOk("GeometricShape", undefined), false);
+      assert.strictEqual(contrastFillOk("Image", ""), false);
+    });
+    it("N10b: ô giữ chỗ chứa ảnh (không có nền tô) nằm dưới khung chữ → nền không biết, không báo", () => {
+      const holder: DeckShape = { name: "Ô ảnh", type: "Placeholder", z: 1, box: [0, 100, 960, 300] };
+      const t = text();
+      assert.strictEqual(backgroundBehind(t, slideOf([holder, t])), null);
+      assert.deepStrictEqual(lows(slideOf([holder, t])).filter((i) => i.shape === "Chữ"), []);
+    });
+    it("N10c: hình trang trí của bố cục / mẫu chạm khung chữ, hoặc chưa đọc được → không dùng nền slide", () => {
+      const t = () => text();
+      // Ca cố ý sai: không có hình trang trí nào chạm → nền slide trắng, chữ trắng → phải báo
+      assert.strictEqual(lows(slideOf([t()], WHITE_BG, [[0, 0, 960, 60]])).filter((i) => i.shape === "Chữ").length, 1);
+      assert.strictEqual(backgroundBehind(t(), slideOf([t()], WHITE_BG, [[0, 0, 960, 60]])), "#FFFFFF");
+      assert.strictEqual(backgroundBehind(t(), slideOf([t()], WHITE_BG, [[0, 220, 960, 40]])), null);
+      assert.strictEqual(backgroundBehind(t(), slideOf([t()], WHITE_BG, null)), null);
+      assert.deepStrictEqual(lows(slideOf([t()], WHITE_BG, [[0, 220, 960, 40]])).filter((i) => i.shape === "Chữ"), []);
+    });
+    it("N10c: hình đặc trên slide chứa trọn khung chữ thì che hình của bố cục / mẫu → vẫn kết luận", () => {
+      const tt = text();
+      const full = box("Nền vàng", 1, solid("#FFFF00"), undefined, [0, 0, 960, 540], "GeometricShape");
+      assert.strictEqual(backgroundBehind(tt, slideOf([full, tt], WHITE_BG, null)), "#FFFF00");
+    });
+    it("N10c: khung hình trang trí bỏ ô giữ chỗ và đường kẻ của bố cục / mẫu", () => {
+      const items = [
+        { type: "Placeholder", left: 0, top: 0, width: 960, height: 100 },
+        { type: "Line", left: 0, top: 100, width: 960, height: 0 },
+        { type: "Image", left: 860, top: 480, width: 80, height: 40 },
+        { type: "GeometricShape", left: 0, top: 500, width: 960, height: 40 },
+      ];
+      assert.deepStrictEqual(decorBoxes(items), [
+        [860, 480, 80, 40],
+        [0, 500, 960, 40],
+      ]);
     });
   });
 

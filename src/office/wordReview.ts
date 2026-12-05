@@ -7,8 +7,8 @@ import { OutlineItem, ParaRow, buildOutline, clauseAt, clauseLabel } from "../co
 import { ALL_CHECKS, EXTRA_CHECKS, IssueKind, checkConsistency } from "../core/consistency";
 import { PageSetupInfo, ParaFont, VAN_BAN_HANH_CHINH, checkPageFormat, customStandard } from "../core/pageformat";
 import { compareVersions } from "../core/compare";
-import { countMissingNonBreak } from "../core/vn/nonbreak";
-import { NdPara, Nd30Result, checkNd30, hasQuocHieuTop } from "../core/nd30check";
+import { nonBreakReport } from "../core/vn/nonbreak";
+import { NdPara, Nd30Result, checkNd30, isOutlineHeading, nd30Auto } from "../core/nd30check";
 import { isQuocHieu } from "../core/adminReformat";
 import { objectWarnings } from "../core/pageobjects";
 import { readObjects } from "./wordObjects";
@@ -67,7 +67,7 @@ export const WORD_REVIEW_SPECS: ToolSpec[] = [
   {
     name: "word_check_page_format",
     description:
-      "Check paper, orientation, margins, fonts and sizes against a standard. Default: NĐ30 administrative (A4 portrait, top/bottom 20–25 mm, left 30–35 mm, right 15–20 mm, Times New Roman 13–14) or the numbers passed. Returns measured values, deviations; warns: wide tables/pictures, long tables without header row, NĐ30 elements (nd30; auto if Quốc hiệu on top).",
+      "Check paper, orientation, margins, fonts and sizes against a standard. Default: NĐ30 administrative (A4 portrait, top/bottom 20–25 mm, left 30–35 mm, right 15–20 mm, Times New Roman 13–14) or the numbers passed. Returns measured values, deviations; warns: wide tables/pictures, long tables without header row, NĐ30 elements (nd30; auto for admin docs).",
     parameters: {
       type: "object",
       properties: {
@@ -174,7 +174,7 @@ export function createWordReviewTools(deps: ReviewDeps) {
         }
       }
       // Dấu cách không ngắt (5/12/2026): CHỈ báo số chỗ thiếu và vài ví dụ; sửa bằng word_text_tools action=nonbreak (bảng chung nonbreak.ts)
-      const nb = countMissingNonBreak(rows);
+      const nb = nonBreakReport(rows, asked.length > 0);
       const byKind: Record<string, number> = {};
       issues.forEach((x) => (byKind[KIND_VI[x.kind as IssueKind]] = (byKind[KIND_VI[x.kind as IssueKind]] || 0) + 1));
       const from = Math.max(0, Math.floor(Number(a.start)) || 0);
@@ -186,15 +186,13 @@ export function createWordReviewTools(deps: ReviewDeps) {
           ? `${issues.length} điểm cần xem: ${Object.entries(byKind)
               .map(([k, n]) => `${k} ${n}`)
               .join(", ")}`
-          : "không thấy điểm nào") + (nb.missing && !asked.length ? `; ${nb.missing} chỗ thiếu dấu cách không ngắt (số – đơn vị, nhãn – số)` : ""),
+          : "không thấy điểm nào") + nb.suffix,
         total: issues.length,
         by_kind: byKind,
         checks_run: checks,
         ...(next < issues.length ? { next_start: next } : {}),
         ...(truncated ? { truncated: true } : {}),
-        ...(nb.missing
-          ? { nonbreak: { missing: nb.missing, paragraphs: nb.paragraphs, examples: nb.examples, fix: "word_text_tools action=nonbreak (preview=true first)" } }
-          : {}),
+        ...(nb.field ? { nonbreak: nb.field } : {}),
         defined_terms: res.terms.slice(0, 40),
         parties: res.parties,
         note: issues.length
@@ -460,7 +458,7 @@ export function createWordReviewTools(deps: ReviewDeps) {
   async function readNd30(ctx: Word.RequestContext, ps: Word.ParagraphCollection, texts: string[]): Promise<Nd30Result> {
     const caps = supports("1.3", "WordApiDesktop");
     ps.load(
-      "items/text,items/font/size,items/font/bold,items/font/italic,items/alignment,items/firstLineIndent,items/leftIndent,items/spaceAfter,items/spaceBefore,items/lineSpacing,items/outlineLevel" +
+      "items/font/size,items/font/bold,items/font/italic,items/alignment,items/firstLineIndent,items/leftIndent,items/spaceAfter,items/spaceBefore,items/lineSpacing,items/outlineLevel" +
         (supports("1.3") ? ",items/tableNestingLevel,items/isListItem" : "") +
         (caps ? ",items/font/allCaps" : "")
     );
@@ -481,7 +479,7 @@ export function createWordReviewTools(deps: ReviewDeps) {
       lineSpacing: num(p.lineSpacing),
       inTable: supports("1.3") ? p.tableNestingLevel > 0 : false,
       isList: supports("1.3") ? p.isListItem : false,
-      heading: typeof p.outlineLevel === "number" && p.outlineLevel >= 1 && p.outlineLevel <= 9,
+      heading: isOutlineHeading(p.outlineLevel),
     }));
     // Quốc hiệu một dòng (ước lượng): bề rộng ô bảng chứa nó, hoặc vùng trình bày của phần chứa nó
     const q = paras.slice(0, 80).findIndex((x) => isQuocHieu(String(x.text).split(/[\x0B\n\r]+/)[0].trim()));
@@ -541,7 +539,7 @@ export function createWordReviewTools(deps: ReviewDeps) {
       // Lập bảng định danh đoạn TRƯỚC readNd30: nó nạp lại ps.items nên các đoạn mới không còn uniqueLocalId (Tự kiểm tra 5/12/2026)
       const idIndex = new Map<string, number>();
       if (supports("1.6")) ps.items.forEach((p, i) => p.uniqueLocalId && idIndex.set(p.uniqueLocalId, i));
-      const wantNd = a.nd30 === true || (a.nd30 !== false && hasQuocHieuTop(texts.slice(0, 80).map((text) => ({ text }))));
+      const wantNd = a.nd30 === true || (a.nd30 !== false && nd30Auto(texts.slice(0, 80).map((text) => ({ text }))));
       let nd: Nd30Result | null = null;
       let ndNote = "";
       if (wantNd) {
@@ -565,7 +563,7 @@ export function createWordReviewTools(deps: ReviewDeps) {
       ];
       const shown = warnings.slice(0, 40);
       const wLine = (w: (typeof warnings)[number]) => `${w.element}: ${w.actual} — nên ${w.expected}${w.i !== undefined ? ` [¶${w.i}]` : ""}`;
-      const notes = [marginNote, ndNote, objNote, objs && objs.floating > 0 ? `Có ${objs.floating} đối tượng nổi (ảnh, hình, hộp chữ không cùng dòng chữ): không kiểm bề rộng.` : ""].filter(Boolean);
+      const notes = [marginNote, ndNote, objNote, ...(objs?.limits || []), objs && objs.floating > 0 ? `Có ${objs.floating} đối tượng nổi (ảnh, hình, hộp chữ không cùng dòng chữ): không kiểm bề rộng.` : ""].filter(Boolean);
       return {
         ok: true,
         brief:

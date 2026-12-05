@@ -2,8 +2,18 @@
  *  Q4 — NPV chiết khấu cả dòng tiền năm 0 (excel_audit_model, src/core/modelaudit.ts): ca phải bắt và ca giống mà không được báo.
  *  Q5 — ô trộn (src/core/mergedcells.ts, src/core/tablecheck.ts): đọc độ rộng vùng trộn, kế hoạch bỏ trộn, phân loại tiêu đề / thân bảng. */
 import * as assert from "assert";
-import { auditModel, npvCalls, npvYear0 } from "../../src/core/modelaudit";
-import { areaAddress, extentFrom, formatsBesides, MergeArea, mergeAreasFrom, parseArea, planCenterAcross } from "../../src/core/mergedcells";
+import { auditModel, npvCalls, npvYear0, periodOf } from "../../src/core/modelaudit";
+import {
+  alignAfterUnmerge,
+  areaAddress,
+  centerAcrossMessage,
+  centerAcrossTooBig,
+  formatsBesides,
+  MergeArea,
+  mergeAreasFromItems,
+  parseArea,
+  planCenterAcross,
+} from "../../src/core/mergedcells";
 import { checkTable, tableBrief } from "../../src/core/tablecheck";
 
 const addr = (c: number, r: number) => {
@@ -19,70 +29,96 @@ const addr = (c: number, r: number) => {
 
 describe("Q4 · NPV chiết khấu cả dòng tiền năm 0", () => {
   /** Mô hình dọc: A = kỳ, B = dòng tiền (B2 = −1000 là năm 0), E1 = lãi suất. Công thức thử đặt ở G2. */
-  const grid = (formula: string, opts: { periods?: any[]; first?: number } = {}) => {
+  const grid = (formula: string, opts: { periods?: any[]; first?: number; flows?: number[] } = {}) => {
     const p = opts.periods || [0, 1, 2, 3, 4];
+    const fl = opts.flows || [300, 400, 500, 200];
     const values: any[][] = [
       ["Năm", "Dòng tiền", "", "Lãi suất", 0.1, "", 0],
       [p[0], opts.first ?? -1000, "", "", "", "", 0],
-      [p[1], 300, "", "", "", "", ""],
-      [p[2], 400, "", "", "", "", ""],
-      [p[3], 500, "", "", "", "", ""],
-      [p[4], 200, "", "", "", "", ""],
+      [p[1], fl[0], "", "", "", "", ""],
+      [p[2], fl[1], "", "", "", "", ""],
+      [p[3], fl[2], "", "", "", "", ""],
+      [p[4], fl[3], "", "", "", "", ""],
     ];
     const formulas = values.map((r) => r.slice());
     formulas[1][6] = formula;
     return { values, formulas };
   };
-  const hits = (formula: string, opts: { periods?: any[]; first?: number; sheet?: string } = {}) => {
+  const hits = (formula: string, opts: { periods?: any[]; first?: number; flows?: number[]; sheet?: string } = {}) => {
     const g = grid(formula, opts);
     return auditModel({ r1c1: g.formulas, formulas: g.formulas, values: g.values, sheet: opts.sheet, origin: { col: 0, row: 0 }, addr }).findings.filter((f) => f.kind === "npv_year0");
   };
+  /** Mô hình ngang: dòng tiền ở hàng `flowRow`, các hàng khác do ca thử đặt */
+  const wide = (rows: any[][], formula: string, at: [number, number]) => {
+    const formulas = rows.map((r) => r.slice());
+    formulas[at[0]][at[1]] = formula;
+    return auditModel({ r1c1: formulas, formulas, values: rows, origin: { col: 0, row: 0 }, addr }).findings.filter((f) => f.kind === "npv_year0");
+  };
 
   describe("phải bắt", () => {
-    it("cột dọc =NPV(E1,B2:B6): gợi ý =B2+NPV(E1,B3:B6), nêu nhãn kỳ 0, nhắc XNPV", () => {
+    it("cột dọc =NPV(E1,B2:B6), cột kỳ 0..4 bên trái: gợi ý =B2+NPV(E1,B3:B6), nêu nhãn kỳ 0, nhắc XNPV", () => {
       const h = hits("=NPV(E1,B2:B6)");
       assert.strictEqual(h.length, 1);
       assert.strictEqual(h[0].cell, "G2");
       assert.strictEqual(h[0].suggestion, "=B2+NPV(E1,B3:B6)");
-      assert.match(h[0].detail, /B2 \(-1000\)/);
-      assert.match(h[0].detail, /kỳ 0/);
+      assert.match(h[0].detail, /B2 \(-1000, nhãn kỳ “0”\)/);
       assert.match(h[0].detail, /XNPV/);
     });
-    it("hàng ngang =NPV($E$1,B9:F9): gợi ý giữ chiều ngang =B9+NPV($E$1,C9:F9)", () => {
+    it("hàng ngang, hàng nhãn “Năm 0…Năm 4” cách mấy hàng phía trên (giữa là hàng số liệu): gợi ý giữ chiều ngang", () => {
+      const rows: any[][] = [
+        ["Lãi suất", 0.1, "", "", "", ""],
+        ["Chỉ tiêu", "Năm 0", "Năm 1", "Năm 2", "Năm 3", "Năm 4"],
+        ["Doanh thu", 0, 900, 900, 900, 900],
+        ["Thuế TNDN", 0, 0, 0, 0, 0],
+        ["Dòng tiền", -500, 200, 200, 200, 200],
+        ["NPV", 0, "", "", "", ""],
+      ];
+      const h = wide(rows, "=NPV($B$1,B5:F5)", [5, 1]);
+      assert.strictEqual(h.length, 1);
+      assert.strictEqual(h[0].suggestion, "=B5+NPV($B$1,C5:F5)");
+      assert.match(h[0].detail, /nhãn kỳ “Năm 0”/);
+    });
+    it("vùng ngoài lưới soát thì không đọc được giá trị → không báo; trong lưới (origin hàng 6) thì báo đúng ô", () => {
       const values: any[][] = [
         ["Lãi suất", 0.1, "", "", "", ""],
         ["Kỳ", 0, 1, 2, 3, 4],
         ["Dòng tiền", -500, 200, 200, 200, 200],
         ["NPV", 0, "", "", "", ""],
       ];
-      const formulas = values.map((r) => r.slice());
-      formulas[3][1] = "=NPV($B$1,B3:F3)";
-      const f = auditModel({ r1c1: formulas, formulas, values, origin: { col: 0, row: 6 }, addr }).findings.filter((x) => x.kind === "npv_year0");
-      // origin hàng 6: B3 của lưới là ô B9 trên sheet
-      const g2 = { values, formulas: formulas.map((r) => r.map((v) => (v === "=NPV($B$1,B3:F3)" ? "=NPV($B$7,B9:F9)" : v))) };
-      const f2 = auditModel({ r1c1: g2.formulas, formulas: g2.formulas, values: g2.values, origin: { col: 0, row: 6 }, addr }).findings.filter((x) => x.kind === "npv_year0");
-      assert.strictEqual(f.length, 0, "vùng B3:F3 nằm ngoài lưới (lưới bắt đầu ở hàng 7): không đọc được giá trị thì không báo");
+      const at = (f: string) => {
+        const formulas = values.map((r) => r.slice());
+        formulas[3][1] = f;
+        return auditModel({ r1c1: formulas, formulas, values, origin: { col: 0, row: 6 }, addr }).findings.filter((x) => x.kind === "npv_year0");
+      };
+      assert.strictEqual(at("=NPV($B$1,B3:F3)").length, 0);
+      const f2 = at("=NPV($B$7,B9:F9)");
       assert.strictEqual(f2.length, 1);
       assert.strictEqual(f2[0].cell, "B10");
       assert.strictEqual(f2[0].suggestion, "=B9+NPV($B$7,C9:F9)");
-      assert.match(f2[0].detail, /kỳ 0/);
     });
-    it("NPV nằm trong biểu thức lớn hơn không cộng năm 0: ROUND(...), IF theo lãi suất, chia đơn vị", () => {
+    it("NPV trong hàm khác, không có phép tính ngoài NPV: ROUND(...), IF theo lãi suất", () => {
       assert.strictEqual(hits("=ROUND(NPV(E1,B2:B6),0)")[0]?.suggestion, "=ROUND((B2+NPV(E1,B3:B6)),0)");
       assert.strictEqual(hits("=IF(E1>0,NPV(E1,B2:B6),0)").length, 1);
-      assert.strictEqual(hits("=NPV(E1,B2:B6)/1000").length, 1);
     });
-    it("không có nhãn kỳ 0 (năm dương lịch) vẫn bắt — nhãn chỉ để nói rõ hơn", () => {
+    it("không có nhãn kỳ / năm dương lịch: báo khi ô đầu âm, các kỳ sau đều ≥ 0 và |ô đầu| ≥ 2 × kỳ lớn nhất", () => {
       const h = hits("=NPV(E1,B2:B6)", { periods: [2025, 2026, 2027, 2028, 2029] });
       assert.strictEqual(h.length, 1);
-      assert.doesNotMatch(h[0].detail, /kỳ 0/);
+      assert.match(h[0].detail, /không có nhãn kỳ/);
+      assert.strictEqual(hits("=NPV(E1,B2:B6)", { periods: ["", "", "", "", ""] }).length, 1);
     });
     it("vùng 2 ô: gợi ý =B2+NPV(E1,B3)", () => {
       assert.strictEqual(hits("=NPV(E1,B2:B3)")[0]?.suggestion, "=B2+NPV(E1,B3)");
     });
-    it("vùng ghi tên sheet đang soát: giữ tên sheet trong gợi ý", () => {
-      const h = hits("=NPV(E1,'Dòng tiền'!B2:B6)", { sheet: "Dòng tiền" });
-      assert.strictEqual(h[0]?.suggestion, "='Dòng tiền'!B2+NPV(E1,'Dòng tiền'!B3:B6)");
+    it("V7 · tên sheet so không phân biệt hoa thường; gợi ý giữ tên sheet", () => {
+      assert.strictEqual(hits("=NPV(E1,'Dòng tiền'!B2:B6)", { sheet: "Dòng tiền" })[0]?.suggestion, "='Dòng tiền'!B2+NPV(E1,'Dòng tiền'!B3:B6)");
+      assert.strictEqual(hits("=NPV(E1,'DÒNG TIỀN'!B2:B6)", { sheet: "dòng tiền" }).length, 1);
+      assert.strictEqual(hits("=NPV(E1,MoHinh!B2:B6)", { sheet: "mohinh" }).length, 1);
+    });
+    it("V7 · một ô có hai lời gọi NPV sai: MỘT điểm, gợi ý sửa cả hai", () => {
+      const h = hits("=IF(E1>0,NPV(E1,B2:B6),NPV(E1,B2:B3))");
+      assert.strictEqual(h.length, 1);
+      assert.strictEqual(h[0].suggestion, "=IF(E1>0,(B2+NPV(E1,B3:B6)),(B2+NPV(E1,B3)))");
+      assert.strictEqual(npvYear0("=IF(E1>0,NPV(E1,B2:B6),NPV(E1,B2:B3))", { values: grid("").values, origin: { col: 0, row: 0 }, addr }).length, 2);
     });
   });
 
@@ -93,19 +129,51 @@ describe("Q4 · NPV chiết khấu cả dòng tiền năm 0", () => {
       none("=B2+NPV(E1,B3:B6)");
       none("=NPV(E1,B3:B6)+B2");
     });
-    it("cộng ô năm 0 nhưng vùng NPV vẫn bắt đầu từ ô âm khác: có ô ngoài NPV thì không chắc, không báo", () => none("=B2+NPV(E1,B2:B6)"));
-    it("=NPV(E1,B2:B6)*(1+E1) — quy ước đầu kỳ (đúng), và *(1+E1)^0.5 giữa năm", () => {
+    it("N8 · có phép tính ngoài NPV: cộng / trừ hằng số, ô, biểu thức", () => {
+      none("=B2+NPV(E1,B2:B6)");
+      none("=-1000+NPV(E1,B2:B6)");
+      none("=NPV(E1,B2:B6)-1000");
+      none("=NPV(E1,B2:B6)+SUM(B2:B2)");
+      none("=-NPV(E1,B2:B6)");
+      none("=IF(E1+0.01>0,NPV(E1,B2:B6),0)");
+    });
+    it("N8 · quy ước đầu kỳ / giữa năm: *(1+r), *(1+r)^0.5, *(1+r/2), *(1+0.1), *số, /số", () => {
       none("=NPV(E1,B2:B6)*(1+E1)");
       none("=NPV(E1,B2:B6)*(1+E1)^0.5");
       none("=NPV(E1, B2:B6) * ( 1 + $E$1 )");
+      none("=NPV(E1,B2:B6)*(1+E1/2)");
+      none("=NPV(E1,B2:B6)*(1+0.1)");
+      none("=NPV(E1,B2:B6)*1.05");
+      none("=NPV(E1,B2:B6)/1000");
     });
     it("NPV trong biểu thức lớn đã cộng năm 0", () => {
       none("=IFERROR(B2+NPV(E1,B3:B6),0)");
       none('=IF(E1>0,NPV(E1,B3:B6)+B2,"")');
     });
-    it("nhãn bên cạnh ô đầu ghi kỳ 1 (dòng tiền âm cuối năm 1: chiết khấu một kỳ là đúng)", () => {
+    it("N7 · dãy kỳ bên trái bắt đầu từ kỳ 1 (dòng tiền âm cuối năm 1: chiết khấu một kỳ là đúng)", () => {
       none("=NPV(E1,B2:B6)", { periods: ["Năm 1", "Năm 2", "Năm 3", "Năm 4", "Năm 5"] });
       none("=NPV(E1,B2:B6)", { periods: [1, 2, 3, 4, 5] });
+    });
+    it("N7 · mô hình thường: hàng “Thuế TNDN” toàn 0 ngay trên dòng tiền, hàng “Năm 1…” cách mấy hàng phía trên → không báo", () => {
+      const rows: any[][] = [
+        ["Lãi suất", 0.1, "", "", "", ""],
+        ["Chỉ tiêu", "Năm 1", "Năm 2", "Năm 3", "Năm 4", "Năm 5"],
+        ["Doanh thu", 0, 900, 900, 900, 900],
+        ["Chi phí", 1000, 300, 300, 300, 300],
+        ["Thuế TNDN", 0, 0, 0, 0, 0],
+        ["Dòng tiền", -1000, 200, 200, 200, 200],
+        ["NPV", 0, "", "", "", ""],
+      ];
+      assert.strictEqual(wide(rows, "=NPV($B$1,B6:F6)", [6, 1]).length, 0);
+      // Ca đối chứng: cùng mô hình nhưng dãy kỳ từ "Năm 0" thì báo
+      const r0 = rows.map((r, i) => (i === 1 ? ["Chỉ tiêu", "Năm 0", "Năm 1", "Năm 2", "Năm 3", "Năm 4"] : r));
+      assert.strictEqual(wide(r0, "=NPV($B$1,B6:F6)", [6, 1]).length, 1);
+    });
+    it("N7 · không có nhãn kỳ và không chắc là khoản đầu tư: ô đầu âm nhỏ, hoặc các kỳ sau có âm → không báo", () => {
+      const blank = ["", "", "", "", ""];
+      none("=NPV(E1,B2:B6)", { periods: blank, first: -300 });
+      none("=NPV(E1,B2:B6)", { periods: blank, flows: [-200, 400, 500, 200] });
+      none("=NPV(E1,B2:B6)", { periods: [2025, 2026, 2027, 2028, 2029], first: -600 });
     });
     it("XNPV, chữ trong nháy, tên tự đặt chứa NPV", () => {
       none("=XNPV(E1,B2:B6,A2:A6)");
@@ -117,9 +185,7 @@ describe("Q4 · NPV chiết khấu cả dòng tiền năm 0", () => {
       none("=NPV(E1,B2,B3:B6)");
       none("=NPV(E1,Khac!B2:B6)", { sheet: "Mô hình" });
     });
-    it("ô đầu là 0 hoặc chữ", () => {
-      none("=NPV(E1,B2:B6)", { first: 0 });
-    });
+    it("ô đầu là 0", () => none("=NPV(E1,B2:B6)", { first: 0 }));
     it("không có values (gọi kiểu cũ) thì không chạy phép kiểm", () => {
       const g = grid("=NPV(E1,B2:B6)");
       const r = auditModel({ r1c1: g.formulas, formulas: g.formulas, origin: { col: 0, row: 0 }, addr });
@@ -127,25 +193,22 @@ describe("Q4 · NPV chiết khấu cả dòng tiền năm 0", () => {
     });
   });
 
+  it("periodOf: nhãn kỳ và năm; chữ khác → null", () => {
+    assert.deepStrictEqual(["Năm 0", "Kỳ 2", "year 3", 0, 5, 2025, "2026", "Năm thứ 1"].map(periodOf), [0, 2, 3, 0, 5, 2025, 2026, 1]);
+    assert.deepStrictEqual(["Thuế TNDN", "", -1, 1.5, "Năm", null].map(periodOf), [null, null, null, null, null, null]);
+  });
   it("npvCalls tách đối số đúng khi có hàm lồng, mảng hằng, chuỗi có dấu phẩy", () => {
     const c = npvCalls('=NPV(IF(A1>0,E1,E2),B2:B6)+LEN("NPV(x,y)")+NPV(E1,{1,2,3})');
     assert.strictEqual(c.length, 2);
     assert.deepStrictEqual(c[0].args, ["IF(A1>0,E1,E2)", "B2:B6"]);
     assert.deepStrictEqual(c[1].args, ["E1", "{1,2,3}"]);
   });
-  it("npvYear0: lãi suất là biểu thức có ô → ô đó được nhắc lại bên ngoài vẫn tính là lãi suất", () => {
-    const g = grid("");
-    const h = npvYear0("=IF(E1+0.01>0,NPV(E1+0.01,B2:B6),0)", { values: g.values, origin: { col: 0, row: 0 }, addr });
-    assert.strictEqual(h.length, 1);
-  });
   it("số liệu đo trong Excel 5/12/2026 khớp công thức NPV (−19,12 / −21,04 chỉ khác nhau đúng một kỳ chiết khấu)", () => {
-    // Cùng tính chất: NPV(r, v0..vn) = (v0 + NPV(r, v1..vn)) / (1+r) → dạng sai = dạng đúng / (1+r)
     const r = 0.1;
     const cf = [-1000, 300, 400, 500];
     const npv = (xs: number[]) => xs.reduce((s, v, k) => s + v / Math.pow(1 + r, k + 1), 0);
-    const wrong = npv(cf);
     const right = cf[0] + npv(cf.slice(1));
-    assert.ok(Math.abs(wrong - right / (1 + r)) < 1e-9);
+    assert.ok(Math.abs(npv(cf) - right / (1 + r)) < 1e-9);
     assert.ok(Math.abs(npv(cf) * (1 + r) - right) < 1e-9, "NPV(r, cả năm 0)*(1+r) đúng bằng dạng đúng: không báo nhầm");
   });
 });
@@ -159,38 +222,24 @@ describe("Q5 · Ô trộn", () => {
     assert.strictEqual(areaAddress({ row: 2, col: 26, rows: 3, cols: 1 }), "AA3:AA5");
   });
 
-  describe("mergeAreasFrom — địa chỉ vùng chỉ ra ô trên-trái (đo 5/12/2026)", () => {
-    it("lấy rowCount / columnCount khi địa chỉ chỉ là một ô", () => {
-      const r = mergeAreasFrom([
-        { address: "'S'!A1", rowCount: 1, columnCount: 4 },
-        { address: "'S'!A3", rowCount: 3, columnCount: 1 },
+  describe("mergeAreasFromItems — độ rộng lấy từ chỉ số từng vùng (đo 5/12/2026: address chỉ ra ô đầu, chỉ số đúng)", () => {
+    it("rowIndex / columnIndex / rowCount / columnCount → vùng, cả vùng 50 cột; address chỉ là ô đầu không ảnh hưởng", () => {
+      const r = mergeAreasFromItems([
+        { address: "'thamdo, o ''tron'' 1'!A1", rowIndex: 0, columnIndex: 0, rowCount: 1, columnCount: 4 },
+        { address: "'thamdo, o ''tron'' 1'!A5", rowIndex: 4, columnIndex: 0, rowCount: 4, columnCount: 1 },
+        { address: "'thamdo, o ''tron'' 1'!A10", rowIndex: 9, columnIndex: 0, rowCount: 1, columnCount: 50 },
       ]);
-      assert.deepStrictEqual(r.areas.map(areaAddress), ["A1:D1", "A3:A5"]);
-      assert.strictEqual(r.unsure.length, 0);
+      assert.deepStrictEqual(r.areas.map(areaAddress), ["A1:D1", "A5:A8", "A10:AX10"]);
+      assert.strictEqual(r.unknown.length, 0);
     });
-    it("rowCount / columnCount cũng 1 → lấy theo địa chỉ cả RangeAreas", () => {
-      const r = mergeAreasFrom(
-        [
-          { address: "'S'!A1", rowCount: 1, columnCount: 1 },
-          { address: "'S'!A3", rowCount: 1, columnCount: 1 },
-        ],
-        "'S'!A1:D1,'S'!A3:A5"
-      );
-      assert.deepStrictEqual(r.areas.map(areaAddress), ["A1:D1", "A3:A5"]);
-    });
-    it("mọi nguồn đều 1 ô → chưa chắc, phải dò", () => {
-      const r = mergeAreasFrom([{ address: "'S'!A1", rowCount: 1, columnCount: 1 }], "'S'!A1");
-      assert.strictEqual(r.areas.length, 0);
-      assert.deepStrictEqual(r.unsure, [{ row: 0, col: 0, rows: 1, cols: 1 }]);
-    });
-    it("địa chỉ đầy đủ thì dùng luôn", () => {
-      assert.deepStrictEqual(mergeAreasFrom([{ address: "S!B2:C2" }]).areas.map(areaAddress), ["B2:C2"]);
-    });
-    it("extentFrom đếm ô liền nhau cùng ô trên-trái", () => {
-      const A1: MergeArea = { row: 0, col: 0, rows: 1, cols: 1 };
-      const E1: MergeArea = { row: 0, col: 4, rows: 1, cols: 1 };
-      assert.deepStrictEqual(extentFrom(A1, [A1, A1, A1, null, A1], [A1, null]), { row: 0, col: 0, rows: 1, cols: 3 });
-      assert.deepStrictEqual(extentFrom(A1, [A1, A1, E1], [A1, A1, A1]), { row: 0, col: 0, rows: 3, cols: 2 });
+    it("thiếu số hoặc ra 1×1 → không xác định (không đưa vào danh sách bỏ trộn), nêu ô đầu", () => {
+      const r = mergeAreasFromItems([
+        { address: "'S'!$B$2", rowIndex: 1, columnIndex: 1, rowCount: 1, columnCount: 1 },
+        { address: "'S'!C3" },
+        { address: "'S'!D4", rowIndex: 3, columnIndex: 3, rowCount: 1, columnCount: 2 },
+      ]);
+      assert.deepStrictEqual(r.areas.map(areaAddress), ["D4:E4"]);
+      assert.deepStrictEqual(r.unknown, ["B2", "C3"]);
     });
   });
 
@@ -209,6 +258,27 @@ describe("Q5 · Ô trộn", () => {
     assert.strictEqual(formatsBesides({ address: "A1:H3", center_across: true, bold: undefined }), false);
     assert.strictEqual(formatsBesides({ address: "A1:H3", center_across: true, bold: true }), true);
     assert.strictEqual(formatsBesides({ address: "A1:H3", center_across: true, fill_color: "#FFFFFF" }), true);
+  });
+
+  describe("V6 · bỏ trộn: chỉ vùng căn giữa mới đặt Căn giữa qua vùng chọn; giới hạn ô Hoàn tác; câu kết quả", () => {
+    it("alignAfterUnmerge: Center → CenterAcrossSelection; Left, Right, General (cả chữ) → giữ", () => {
+      assert.strictEqual(alignAfterUnmerge("Center"), "CenterAcrossSelection");
+      for (const x of ["Left", "Right", "General", "Justify", undefined]) assert.strictEqual(alignAfterUnmerge(x), null, String(x));
+    });
+    it("centerAcrossTooBig: tổng ô các vùng so với ngưỡng", () => {
+      assert.strictEqual(centerAcrossTooBig([parseArea("A1:D1")!, parseArea("A3:F3")!], 10), false);
+      assert.strictEqual(centerAcrossTooBig([parseArea("A1:D1")!, parseArea("A3:H3")!], 10), true);
+    });
+    it("câu kết quả nói đúng vùng nào giữ hình thức, vùng nào chỉ bỏ trộn", () => {
+      const m = centerAcrossMessage([
+        { area: parseArea("A1:D1")!, align: "Center", center: true },
+        { area: parseArea("F1:H1")!, align: "Right", center: false },
+      ]);
+      assert.strictEqual(m, "bỏ trộn 2 vùng: 1 vùng căn giữa → Căn giữa qua vùng chọn (A1:D1), hình thức như cũ; 1 vùng căn trái / phải chỉ bỏ trộn, giữ căn lề (F1:H1) — chữ căn phải dời về mép ô đầu");
+      const left = centerAcrossMessage([{ area: parseArea("A1:D1")!, align: "Left", center: false }]);
+      assert.doesNotMatch(left, /hình thức như cũ/);
+      assert.match(left, /1 vùng căn trái chỉ bỏ trộn/);
+    });
   });
 
   describe("checkTable với ô trộn", () => {
@@ -259,6 +329,34 @@ describe("Q5 · Ô trộn", () => {
       const r = checkTable({ values, origin: { row: 0, col: 0 }, hasHeaders: false, merges: [parseArea("A1:C1")!] });
       assert.deepStrictEqual(r.issues.filter((i) => i.kind === "merged_header").map((i) => i.cell), ["A1"]);
       assert.ok(!r.issues.some((i) => i.kind === "merged_cells"));
+    });
+    it("V5 · tiêu đề hai tầng mà dòng dưới là năm (không nhận ra dòng tiêu đề phụ): STT A1:A2 trộn dọc từ dòng tiêu đề không phải thân bảng", () => {
+      const values: any[][] = [
+        ["STT", "Họ và tên", "Doanh thu", ""],
+        ["", "", "2024", "2025"],
+        [1, "Nguyễn Văn An", 100, 120],
+        [2, "Lê Văn Bình", 80, 90],
+      ];
+      const merges = ["A1:A2", "B1:B2", "C1:D1"].map((x) => parseArea(x)!);
+      const r = checkTable({ values, origin: { row: 0, col: 0 }, merges });
+      assert.ok(!r.issues.some((i) => i.kind === "merged_cells"), JSON.stringify(r.issues.map((i) => [i.kind, i.cells])));
+      assert.deepStrictEqual(r.issues.filter((i) => i.kind === "merged_header").map((i) => i.cells), [["C1:D1"]]);
+      // Ca đối chứng: trộn dọc A3:A4 trong thân bảng vẫn báo; trộn dọc dài từ tiêu đề xuống hết thân bảng (A1:A7) vẫn là thân bảng
+      assert.ok(checkTable({ values, origin: { row: 0, col: 0 }, merges: [parseArea("A3:A4")!] }).issues.some((i) => i.kind === "merged_cells"));
+      const long = [...values, [3, "Trần Hòa", 70, 75], [4, "Đỗ Châu", 60, 65], [5, "Phạm Dũng", 50, 55]];
+      assert.ok(checkTable({ values: long, origin: { row: 0, col: 0 }, merges: [parseArea("A1:A7")!] }).issues.some((i) => i.kind === "merged_cells"));
+    });
+    it("V5 · ô trộn ở dòng “Tổng cộng” không báo; ô trộn ở dòng thường ngay trên vẫn báo", () => {
+      const values: any[][] = [
+        ["STT", "Họ và tên", "Diện tích", "Số tiền"],
+        [1, "Nguyễn Văn An", 100, 1000],
+        [2, "Lê Văn Bình", 80, 800],
+        ["Tổng cộng", "", "", 1800],
+      ];
+      const r = checkTable({ values, origin: { row: 0, col: 0 }, merges: [parseArea("A4:C4")!] });
+      assert.ok(!r.issues.some((i) => i.kind === "merged_cells" || i.kind === "merged_header"));
+      const r2 = checkTable({ values, origin: { row: 0, col: 0 }, merges: [parseArea("A4:C4")!, parseArea("B3:C3")!] });
+      assert.deepStrictEqual(r2.issues.filter((i) => i.kind === "merged_cells").map((i) => i.cells), [["B3:C3"]]);
     });
     it("vùng soát không bắt đầu từ A1 (origin): địa chỉ vẫn đúng", () => {
       const r = run([parseArea("C11:H11")!, parseArea("C14:C15")!], TABLE, { row: 10, col: 2 });

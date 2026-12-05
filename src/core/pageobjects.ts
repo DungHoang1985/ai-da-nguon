@@ -120,3 +120,39 @@ export function tableHeaderXml(xml: string): { repeat: number; firstRowLook: boo
 /** Hoàn tác phần hàng tiêu đề sau fit_objects: `headerRowCount = 0` của Office.js xóa <w:tblHeader/> VÀ tắt kiểu dáng "hàng đầu"
  *  (mất tô màu hàng tiêu đề, đo 5/12/2026). Chỉ đặt 0 khi trước đó kiểu dáng này vốn tắt; còn lại giữ lặp hàng tiêu đề. */
 export const headerUndo = (firstRowLookBefore: boolean | null | undefined): "off" | "keep" => (firstRowLookBefore === false ? "off" : "keep");
+
+/** Bảng dài: chỉ đọc bề rộng ô của chừng này hàng đầu để biết bề rộng bảng (cột thường đều nhau; đỡ một lượt đọc rất lớn) — V4 */
+export const ROW_SAMPLE = 50;
+
+/** Bề rộng ô dùng được: số hữu hạn, dương (ô gộp, ô lạ có thể trả 0 / NaN) */
+export const okWidth = (w: unknown): w is number => typeof w === "number" && Number.isFinite(w) && w > 0;
+
+/** Bề rộng bảng = tổng bề rộng ô (bỏ ô không dùng được) của hàng rộng nhất */
+export const rowsWidth = (rows: number[][]): number => Math.max(0, ...rows.map((r) => r.filter(okWidth).reduce((a, b) => a + b, 0)));
+
+/** Chỗ cho ảnh cùng dòng chữ: vùng trình bày trừ thụt lề trái, phải của đoạn chứa nó và thụt dòng đầu (nếu dương) */
+export const pictureRoom = (content: number, left?: number, right?: number, first?: number): number =>
+  content - Math.max(0, okNum(left)) - Math.max(0, okNum(right)) - Math.max(0, okNum(first));
+const okNum = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+/** Hoàn tác một bước fit_objects: ghi lại bề rộng ô chỉ khi đã thu; tắt lặp hàng tiêu đề chỉ khi bước này BẬT nó và kiểu dáng
+ *  "hàng đầu" vốn tắt (N5: chỉ thu bề rộng thì không đụng hàng tiêu đề) */
+export const fitUndoPlan = (s: FitStep, o: PageObj): { cells: boolean; headerOff: boolean } => ({
+  cells: s.scale !== undefined,
+  headerOff: s.header === true && headerUndo(o.firstRowLook) === "off",
+});
+
+/** Hoàn tác từng đối tượng một, độc lập: một đối tượng lỗi (đoạn chứa đã bị xóa) không chặn các đối tượng sau; trả tên các đối tượng
+ *  không trả lại được (N6) */
+export async function restoreEach<T extends { name: string }>(items: T[], one: (x: T) => Promise<void>): Promise<string[]> {
+  const failed: string[] = [];
+  for (const x of items) {
+    try {
+      await one(x);
+    } catch {
+      failed.push(x.name);
+    }
+  }
+  return failed;
+}
+

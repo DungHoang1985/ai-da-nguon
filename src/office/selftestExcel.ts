@@ -661,7 +661,7 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     return `Bắt CD2 (dọc) và CB10 (ngang); gợi ý ${sv} / ${sh} ra ${Math.round(v[1][0] * 100) / 100} (dạng sai ${Math.round(v[0][0] * 100) / 100}); CD3, CD4 không báo`;
   });
 
-  await step("5/12/2026 · Ô trộn: soát bảng báo trộn dọc trong thân bảng (chỉ báo) và trộn ngang ở tên bảng; center_across bỏ trộn tên bảng, giữ chữ ở ô đầu, từ chối trộn dọc; Hoàn tác trộn lại", async () => {
+  await step("5/12/2026 · Ô trộn: soát bảng báo trộn dọc trong thân bảng (chỉ báo), trộn ngang ở tên bảng, bỏ qua dòng tổng; center_across: vùng căn giữa → căn giữa qua vùng chọn, vùng căn phải / General chỉ bỏ trộn giữ căn lề, từ chối trộn dọc; Hoàn tác trộn lại", async () => {
     await run("excel_write_range", {
       sheet: M,
       address: "CA20",
@@ -671,13 +671,18 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
         ["1", "Nguyễn Văn An", "100", "1000000"],
         ["", "Nguyễn Văn An", "20", "200000"],
         ["2", "Lê Văn Bình", "80", "800000"],
+        ["Tổng cộng", "", "", "=SUM(CD22:CD24)"],
       ],
     });
+    await run("excel_write_range", { sheet: M, address: "CF20", values: [["Đơn vị: đồng"]] });
     await Excel.run(async (ctx) => {
       const ws = ctx.workbook.worksheets.getItem(M);
       ws.getRange("CA20:CD20").merge(false);
       ws.getRange("CA20:CD20").format.horizontalAlignment = "Center";
       ws.getRange("CA22:CA23").merge(false);
+      ws.getRange("CA25:CC25").merge(false);
+      ws.getRange("CF20:CH20").merge(false);
+      ws.getRange("CF20:CH20").format.horizontalAlignment = "Right";
       await ctx.sync();
     });
     const state = () =>
@@ -685,34 +690,41 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
         const ws = ctx.workbook.worksheets.getItem(M);
         const t = ws.getRange("CA20:CD20").getMergedAreasOrNullObject();
         const b = ws.getRange("CA22:CA23").getMergedAreasOrNullObject();
+        const u = ws.getRange("CF20:CH20").getMergedAreasOrNullObject();
         const c = ws.getRange("CA20");
         c.load("values");
         c.format.load("horizontalAlignment");
+        const n = ws.getRange("CF20");
+        n.format.load("horizontalAlignment");
         await ctx.sync();
-        return { title: !t.isNullObject, body: !b.isNullObject, value: c.values[0][0], align: c.format.horizontalAlignment };
+        return { title: !t.isNullObject, body: !b.isNullObject, unit: !u.isNullObject, value: c.values[0][0], align: c.format.horizontalAlignment, unitAlign: n.format.horizontalAlignment };
       });
-    const before = await read("CA20:CD24", "formulas");
+    const before = await read("CA20:CD25", "formulas");
     const mark = log.length;
-    const c = await run("excel_check_table", { sheet: M, address: "CA20:CD24" });
+    const c = await run("excel_check_table", { sheet: M, address: "CA20:CD25" });
     const head = (c.findings || []).find((f: any) => f.kind === "merged_header");
     const body = (c.findings || []).find((f: any) => f.kind === "merged_cells");
     expect(head && /CA20:CD20/.test(head.message), `Không báo trộn ở tên bảng (độ rộng vùng trộn đọc sai?): ${JSON.stringify(c.findings).slice(0, 600)}`);
     expect(body && /CA22:CA23/.test(body.message) && /cộng trùng/.test(body.message) && !/center_across/.test(body.message), `Trộn dọc trong thân bảng báo sai: ${JSON.stringify(body)}`);
-    expect(log.length === mark && JSON.stringify(await read("CA20:CD24", "formulas")) === JSON.stringify(before), "Soát bảng không được ghi gì vào sổ tính");
-    const ask = await riskOf("excel_format_range", { sheet: M, address: "CA20:CD24", center_across: true });
+    expect(!JSON.stringify(c.findings || []).includes("CA25"), `Ô trộn ở dòng tổng bị báo: ${JSON.stringify(c.findings).slice(0, 600)}`);
+    expect(log.length === mark && JSON.stringify(await read("CA20:CD25", "formulas")) === JSON.stringify(before), "Soát bảng không được ghi gì vào sổ tính");
+    const ask = await riskOf("excel_format_range", { sheet: M, address: "CA20:CH25", center_across: true });
     expect(ask === null, `Vùng nhỏ có Hoàn tác mà vẫn hỏi: ${ask}`);
-    const f = await run("excel_format_range", { sheet: M, address: "CA20:CD24", center_across: true });
-    expect(/bỏ trộn 1 vùng \(CA20:CD20\)/.test(f.message) && /KHÔNG bỏ trộn 1 vùng trộn dọc/.test(f.message), `Kết quả bỏ trộn: ${f.message}`);
+    const f = await run("excel_format_range", { sheet: M, address: "CA20:CH25", center_across: true });
+    expect(
+      /bỏ trộn 3 vùng/.test(f.message) && /1 vùng căn giữa → Căn giữa qua vùng chọn \(CA20:CD20\)/.test(f.message) && /2 vùng căn trái \/ phải chỉ bỏ trộn/.test(f.message) && /KHÔNG bỏ trộn 1 vùng trộn dọc/.test(f.message),
+      `Kết quả bỏ trộn: ${f.message}`
+    );
     const s1 = await state();
-    expect(!s1.title && s1.body && s1.value === "BẢNG KÊ ĐỀN BÙ" && s1.align === "CenterAcrossSelection", `Sau khi bỏ trộn: ${JSON.stringify(s1)}`);
+    expect(!s1.title && s1.body && !s1.unit && s1.value === "BẢNG KÊ ĐỀN BÙ" && s1.align === "CenterAcrossSelection" && s1.unitAlign === "Right", `Sau khi bỏ trộn: ${JSON.stringify(s1)}`);
     const only = await run("excel_format_range", { sheet: M, address: "CA22:CA23", center_across: true });
     expect(only.ok === false && /dọc/.test(only.message), `Chỉ có trộn dọc mà không từ chối: ${JSON.stringify(only)}`);
     const undo = log.pop();
     expect(undo, "Bỏ trộn không có Hoàn tác");
     await undo!.undo();
     const s2 = await state();
-    expect(s2.title && s2.body && s2.value === "BẢNG KÊ ĐỀN BÙ" && s2.align === "Center", `Hoàn tác chưa trộn lại như cũ: ${JSON.stringify(s2)}`);
-    return `Soát bảng: tên bảng ${head.cells?.[0] || head.cell} (sửa được), thân bảng CA22:CA23 (chỉ báo); bỏ trộn tên bảng → căn giữa qua vùng chọn, chữ ở CA20; trộn dọc bị từ chối; Hoàn tác trộn lại`;
+    expect(s2.title && s2.body && s2.unit && s2.value === "BẢNG KÊ ĐỀN BÙ" && s2.align === "Center" && s2.unitAlign === "Right", `Hoàn tác chưa trộn lại như cũ: ${JSON.stringify(s2)}`);
+    return `Soát bảng: tên bảng ${head.cells?.[0] || head.cell} (sửa được), thân bảng CA22:CA23 (chỉ báo), dòng tổng không báo; bỏ trộn tên bảng → căn giữa qua vùng chọn, ô căn phải giữ căn phải; trộn dọc bị từ chối; Hoàn tác (một lần chạy) trộn lại cả 3 vùng`;
   });
 
   await step("Mức 2 · Định dạng trả chữ hiển thị; cột hẹp thì báo ô ####", async () => {
