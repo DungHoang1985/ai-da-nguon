@@ -103,8 +103,12 @@ describe("Q4 · NPV chiết khấu cả dòng tiền năm 0", () => {
     it("không có nhãn kỳ / năm dương lịch: báo khi ô đầu âm, các kỳ sau đều ≥ 0 và |ô đầu| ≥ 2 × kỳ lớn nhất", () => {
       const h = hits("=NPV(E1,B2:B6)", { periods: [2025, 2026, 2027, 2028, 2029] });
       assert.strictEqual(h.length, 1);
-      assert.match(h[0].detail, /không có nhãn kỳ/);
-      assert.strictEqual(hits("=NPV(E1,B2:B6)", { periods: ["", "", "", "", ""] }).length, 1);
+      // Phản biện Gemini vòng 2: nhãn năm dương lịch thì nói rõ, không nói "không có nhãn kỳ"
+      assert.match(h[0].detail, /nhãn là năm dương lịch \(“2025”\), không rõ kỳ 0/);
+      assert.doesNotMatch(h[0].detail, /không có nhãn kỳ/);
+      const none = hits("=NPV(E1,B2:B6)", { periods: ["", "", "", "", ""] });
+      assert.strictEqual(none.length, 1);
+      assert.match(none[0].detail, /không có nhãn kỳ/);
     });
     it("vùng 2 ô: gợi ý =B2+NPV(E1,B3)", () => {
       assert.strictEqual(hits("=NPV(E1,B2:B3)")[0]?.suggestion, "=B2+NPV(E1,B3)");
@@ -274,7 +278,7 @@ describe("Q5 · Ô trộn", () => {
         { area: parseArea("A1:D1")!, align: "Center", center: true },
         { area: parseArea("F1:H1")!, align: "Right", center: false },
       ]);
-      assert.strictEqual(m, "bỏ trộn 2 vùng: 1 vùng căn giữa → Căn giữa qua vùng chọn (A1:D1), hình thức như cũ; 1 vùng căn trái / phải chỉ bỏ trộn, giữ căn lề (F1:H1) — chữ căn phải dời về mép ô đầu");
+      assert.strictEqual(m, "bỏ trộn 2 vùng: 1 vùng căn giữa → Căn giữa qua vùng chọn (A1:D1), hình thức như cũ; 1 vùng căn phải chỉ bỏ trộn, giữ căn lề (F1:H1) — chữ dời về mép phải ô đầu");
       const left = centerAcrossMessage([{ area: parseArea("A1:D1")!, align: "Left", center: false }]);
       assert.doesNotMatch(left, /hình thức như cũ/);
       assert.match(left, /1 vùng căn trái chỉ bỏ trộn/);

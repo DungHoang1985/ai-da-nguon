@@ -7,7 +7,8 @@
  *  3. Chữ khó đọc trên nền (độ tương phản < 3:1), kể cả chữ trắng của kiểu Table Medium / Dark khi ô tiêu đề bị tô nền nhạt
  *     (`getCellProperties` đọc chữ đó là #000000, đo 3/12/2026; đặt màu chữ trực tiếp thì đè được kiểu Table) → đổi chữ sang đen / trắng.
  *  4. Định dạng số làm tròn khi in (75,25 hiện 75,3) → thêm chữ số thập phân cho định dạng đơn giản; định dạng khác thì báo.
- *  5. Còn chữ bảng mã cũ (TCVN3 / VNI) hoặc phông cũ (.VnTime…) → chỉ báo (đổi chữ là việc của `excel_text_tools`). */
+ *  5. Còn chữ bảng mã cũ (TCVN3 / VNI) hoặc phông cũ (.VnTime…) → chỉ báo (đổi chữ là việc của `excel_text_tools`).
+ *  6. Cột tràn sang trang in thứ hai theo chiều ngang (5/12/2026, kiểm định văn phòng nhóm 2) → chỉ báo (`columnSpill`). */
 import { decimalsOf, estimateWidth, formatDecimals } from "./exceldisplay";
 import { guessLegacy, legacyFontEncoding } from "./vn/vnlegacy";
 
@@ -45,6 +46,98 @@ export interface PrintInput {
   /** Chữ của tối đa 5 hàng ngay trên vùng in, cùng các cột (hàng sát vùng in ở cuối mảng) */
   above: string[][];
   tables: PrintTable[];
+  /** Khổ giấy, hướng, lề, tỷ lệ của sheet; không có thì không xét cột tràn trang */
+  page?: PageInfo;
+}
+
+/** Thiết lập trang đọc từ `worksheet.pageLayout` (lề tính bằng pt) */
+export interface PageInfo {
+  paper: string | null;
+  orientation: string | null;
+  left: number | null;
+  right: number | null;
+  /** zoom.scale (%) */
+  scale: number | null;
+  /** zoom.horizontalFitToPages / verticalFitToPages (0 hoặc null = không co) */
+  fitWide: number | null;
+  fitTall: number | null;
+}
+
+/** Khổ giấy (pt, chiều dọc: rộng × cao) theo tên `Excel.PaperType`; khổ không có ở đây thì không xét */
+export const PAPER_PT: Record<string, [number, number]> = {
+  A3: [841.9, 1190.6],
+  A4: [595.3, 841.9],
+  A4Small: [595.3, 841.9],
+  A5: [419.5, 595.3],
+  B4: [728.5, 1031.8],
+  B5: [515.9, 728.5],
+  Letter: [612, 792],
+  LetterSmall: [612, 792],
+  Legal: [612, 1008],
+  Tabloid: [792, 1224],
+  Executive: [522, 756],
+  Folio: [612, 936],
+};
+
+/** Dung sai (pt): độ rộng cột in ra lệch màn hình vài pt */
+const SPILL_TOLERANCE = 2;
+/** Co vừa trang làm chữ nhỏ hơn mức này (%) thì cảnh báo chữ khó đọc (ước lượng: cỡ 11 còn dưới ~8pt) */
+const SMALL_PRINT = 75;
+
+/** Bề ngang in được (pt) theo khổ, hướng, lề; khổ chưa đặt (paperSize đọc ra null — đo 5/12/2026, sheet mới) tính theo A4;
+ *  khổ lạ, không đọc được hướng / lề → null */
+export function printableWidth(p: PageInfo, landscape?: boolean): number | null {
+  const size = PAPER_PT[p.paper || "A4"];
+  const o = String(p.orientation || "").toLowerCase();
+  if (!size || (o !== "portrait" && o !== "landscape") || typeof p.left !== "number" || typeof p.right !== "number") return null;
+  const wide = landscape ?? o === "landscape";
+  return (wide ? size[1] : size[0]) - p.left - p.right;
+}
+
+/** Cột in tràn sang trang thứ hai trở đi theo chiều ngang (chỉ báo). Excel ngắt trang ở ranh giới cột: cột không còn chỗ trên trang
+ *  hiện tại sang trang sau. Không báo khi đã co vừa số trang ngang (fitWide; đo 5/12/2026: lúc đó zoom.scale đọc ra null), khi chỉ co
+ *  theo chiều cao (không biết tỷ lệ ngang), khi khổ giấy lạ hoặc không đọc được hướng, lề, tỷ lệ. Khổ chưa đặt (null) tính theo A4.
+ *  Cột ẩn (rộng 0, đo 5/12/2026) không in. widths: pt ở tỷ lệ 100%. */
+export function columnSpill(widths: number[], col0: number, p: PageInfo): string | null {
+  if ((p.fitWide ?? 0) > 0 || (p.fitTall ?? 0) > 0) return null;
+  const scale = typeof p.scale === "number" && p.scale > 0 ? p.scale / 100 : null;
+  const avail = printableWidth(p);
+  if (scale === null || avail === null || avail <= 0) return null;
+  const total = widths.reduce((s, w) => s + Math.max(0, w || 0), 0) * scale;
+  if (total <= avail + SPILL_TOLERANCE) return null;
+  // Chia cột theo trang như Excel
+  const pageOf: number[] = [];
+  let page = 1;
+  let used = 0;
+  widths.forEach((w0, j) => {
+    const w = Math.max(0, w0 || 0) * scale;
+    if (w > 0 && used > 0 && used + w > avail + SPILL_TOLERANCE) {
+      page++;
+      used = 0;
+    }
+    used += w;
+    pageOf[j] = page;
+  });
+  if (page < 2) return null;
+  const letter = (j: number) => a1(0, col0 + j).replace(/\d+/, "");
+  const first = pageOf.findIndex((x) => x >= 2);
+  const last = widths.length - 1;
+  const cols = first === last ? `cột ${letter(first)}` : `cột ${letter(first)}–${letter(last)}`;
+  const o = String(p.orientation).toLowerCase();
+  const pct = Math.round(scale * 100);
+  const how: string[] = [];
+  if (o === "portrait") {
+    const land = printableWidth(p, true)!;
+    how.push(total <= land + SPILL_TOLERANCE ? "xoay giấy ngang (orientation landscape) là vừa một trang" : "xoay giấy ngang (vẫn chưa vừa)");
+  }
+  how.push("thu hẹp cột");
+  const fit = Math.max(10, Math.floor((avail / total) * pct));
+  how.push(
+    `co vừa 1 trang ngang (fit_width 1): chữ co còn ~${fit}%` +
+      (fit < SMALL_PRINT ? " — bảng rộng (dòng tiền nhiều năm) co nhiều thì chữ in rất nhỏ, khó đọc; nên xoay ngang hoặc chia bảng trước" : "")
+  );
+  const paper = p.paper ? `khổ ${p.paper}` : "khổ giấy chưa đặt, tính theo A4";
+  return `${cols} tràn sang trang in thứ ${page > 2 ? `2–${page}` : "2"} theo chiều ngang (${paper} ${o === "portrait" ? "dọc" : "ngang"}, in được ~${Math.round(avail)}pt, các cột rộng ~${Math.round(total)}pt ở tỷ lệ ${pct}%; ước lượng). Nên: ${how.join("; ")}`;
 }
 
 export type PrintFix =
@@ -259,6 +352,15 @@ export function checkPrint(g: PrintInput): PrintCheck {
   if (legacyText.length)
     warnings.push(`còn chữ gõ bằng bảng mã cũ (TCVN3/VNI) ở ${list(legacyText)}: gọi excel_text_tools action "convert_legacy" cho các ô này rồi mới báo xong`);
   if (legacyFont.length) warnings.push(`ô dùng phông bảng mã cũ (.VnTime, VNI-…) ở ${list(legacyFont)}: chữ Unicode trong phông này in ra lỗi; đổi phông giống các ô còn lại`);
+
+  // 6. Cột tràn sang trang in thứ hai (chỉ báo). Tính theo độ rộng SAU khi thu các cột rộng quá mức ở bước 2 (thu cột chỉ làm hẹp lại:
+  //    còn tràn sau khi thu thì trước khi thu cũng tràn)
+  if (g.page) {
+    const after = g.widths.slice();
+    for (const f of fixes) if (f.kind === "col_width" && f.col - g.col0 >= 0 && f.col - g.col0 < after.length) after[f.col - g.col0] = f.width;
+    const w = columnSpill(after, g.col0, g.page);
+    if (w) warnings.push(w);
+  }
 
   return { fixes, warnings };
 }

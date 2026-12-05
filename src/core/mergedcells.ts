@@ -73,7 +73,9 @@ export function mergeAreasFromItems(items: MergeItem[]): { areas: MergeArea[]; u
 /** Sau khi bỏ trộn (phản biện Gemini V6): chỉ vùng vốn căn giữa ("Merge & Center" đặt Center) mới đặt "Căn giữa qua vùng chọn" —
  *  hình thức như cũ. Căn trái / phải / General / khác thì chỉ bỏ trộn, giữ căn lề. General KHÔNG tính là căn giữa: chữ General
  *  căn trái cả trong ô trộn lẫn ô thường, đặt Căn giữa qua vùng chọn sẽ làm đổi hình thức. */
-export function alignAfterUnmerge(align: any): "CenterAcrossSelection" | null {
+export function alignAfterUnmerge(align: any, userAlign?: string | null): string | null {
+  // Phản biện Gemini vòng 2: lệnh có kèm horizontal_alignment thì cách căn người dùng chọn thắng
+  if (userAlign) return userAlign;
   return align === "Center" ? "CenterAcrossSelection" : null;
 }
 
@@ -82,17 +84,33 @@ export function centerAcrossTooBig(fix: MergeArea[], max: number): boolean {
   return fix.reduce((n, m) => n + m.rows * m.cols, 0) > max;
 }
 
-/** Câu kết quả bỏ trộn: nói đúng vùng nào giữ được hình thức, vùng nào chỉ bỏ trộn */
-export function centerAcrossMessage(done: { area: MergeArea; align: any; center: boolean }[]): string {
+export interface UnmergeDone {
+  area: MergeArea;
+  /** Cách căn đọc được trước khi bỏ trộn; undefined = không đọc được (vùng quá lớn để chụp) */
+  align: any;
+  center: boolean;
+  /** Giá trị ô đầu (để biết vùng General đang chứa SỐ — số tự nằm bên phải) */
+  value?: any;
+}
+
+/** Câu kết quả bỏ trộn: nói đúng vùng nào giữ được hình thức, vùng nào chỉ bỏ trộn. Tách (phản biện Gemini vòng 2): không đọc được căn cũ,
+ *  căn phải, vùng General chứa số (số nằm bên phải, bỏ trộn xong vẫn căn phải nhưng ở mép ô đầu), căn trái / General chứa chữ.
+ *  userAlign: lệnh có kèm horizontal_alignment thì mọi vùng căn theo đó. */
+export function centerAcrossMessage(done: UnmergeDone[], userAlign?: string | null): string {
   const list = (xs: { area: MergeArea }[]) => xs.slice(0, 5).map((x) => areaAddress(x.area)).join(", ") + (xs.length > 5 ? ", …" : "");
+  if (userAlign) return `bỏ trộn ${done.length} vùng (${list(done)}), căn theo yêu cầu: ${userAlign}`;
   const c = done.filter((x) => x.center);
   const k = done.filter((x) => !x.center);
+  const unknown = k.filter((x) => x.align === undefined || x.align === null || x.align === "");
+  const right = k.filter((x) => x.align === "Right");
+  const num = k.filter((x) => x.align === "General" && typeof x.value === "number");
+  const left = k.filter((x) => !unknown.includes(x) && !right.includes(x) && !num.includes(x));
   const parts: string[] = [];
   if (c.length) parts.push(`${c.length} vùng căn giữa → Căn giữa qua vùng chọn (${list(c)}), hình thức như cũ`);
-  if (k.length) {
-    const right = k.some((x) => x.align === "Right");
-    parts.push(`${k.length} vùng căn ${right ? "trái / phải" : "trái"} chỉ bỏ trộn, giữ căn lề (${list(k)})${right ? " — chữ căn phải dời về mép ô đầu" : ""}`);
-  }
+  if (left.length) parts.push(`${left.length} vùng căn trái chỉ bỏ trộn, giữ căn lề (${list(left)})`);
+  if (right.length) parts.push(`${right.length} vùng căn phải chỉ bỏ trộn, giữ căn lề (${list(right)}) — chữ dời về mép phải ô đầu`);
+  if (num.length) parts.push(`${num.length} vùng chứa số (căn General nên số nằm bên phải) chỉ bỏ trộn (${list(num)}) — số vẫn căn phải nhưng dời về mép ô đầu`);
+  if (unknown.length) parts.push(`${unknown.length} vùng không đọc được căn cũ chỉ bỏ trộn, giữ căn lề (${list(unknown)}) — xem lại hình thức`);
   return `bỏ trộn ${done.length} vùng: ${parts.join("; ")}`;
 }
 
@@ -100,6 +118,33 @@ export function centerAcrossMessage(done: { area: MergeArea; align: any; center:
  *  Chỉ bỏ trộn thì Hoàn tác chụp riêng từng vùng trộn; kèm định dạng khác thì chụp cả vùng (vùng > 10.000 ô phải hỏi). */
 export function formatsBesides(a: any): boolean {
   return Object.keys(a || {}).some((k) => !["address", "sheet", "center_across", "more"].includes(k) && a[k] !== undefined && a[k] !== null);
+}
+
+/** Hoàn tác bỏ trộn (kiểm định ChatGPT, 5/12/2026): chỉ trộn lại vùng nằm trọn trong một bản chụp đã trả lại được NỘI DUNG; vùng còn lại
+ *  bỏ qua (trộn lại khi nội dung chưa trả sẽ mất giá trị các ô sau ô đầu). snapAreas[i] = vùng của bản chụp i (null = không đọc được). */
+export function remergePlan(snapAreas: (MergeArea | null)[], restored: Set<number>, merges: MergeArea[]): { merge: MergeArea[]; skipped: MergeArea[] } {
+  const within = (m: MergeArea, s: MergeArea) => m.row >= s.row && m.col >= s.col && m.row + m.rows <= s.row + s.rows && m.col + m.cols <= s.col + s.cols;
+  const merge: MergeArea[] = [];
+  const skipped: MergeArea[] = [];
+  for (const m of merges) (snapAreas.some((s, i) => s !== null && restored.has(i) && within(m, s)) ? merge : skipped).push(m);
+  return { merge, skipped };
+}
+
+/** Câu lỗi của Hoàn tác chưa trọn (ném ra để khung chat báo "Hoàn tác 0/1 … Lỗi: …"); trọn vẹn → null */
+export function partialUndoMessage(p: { content: string[]; format: string[]; skipped: MergeArea[]; mergeFailed: MergeArea[] }): string | null {
+  const parts: string[] = [];
+  if (p.content.length) parts.push(`không trả lại được nội dung ${p.content.join(", ")}`);
+  if (p.format.length) parts.push(`không trả lại được định dạng ${p.format.join(", ")}`);
+  if (p.skipped.length) parts.push(`không trộn lại ${p.skipped.map(areaAddress).join(", ")} (nội dung chưa trả lại)`);
+  if (p.mergeFailed.length) parts.push(`trộn lại lỗi ở ${p.mergeFailed.map(areaAddress).join(", ")}`);
+  return parts.length ? `Hoàn tác một phần: ${parts.join("; ")}. Kiểm tra các vùng này bằng tay.` : null;
+}
+
+/** excel_format_range: các mục (cả trong `more`) có center_across KÈM định dạng khác — mỗi mục chụp cả vùng của nó nên phải kiểm cỡ vùng
+ *  (kiểm định ChatGPT 5/12/2026: bản cũ chỉ xét mục đầu, bỏ sót mục trong `more`). */
+export function centerAcrossRiskItems(a: any): { address: string; sheet?: string }[] {
+  const items = [a, ...(Array.isArray(a?.more) ? a.more : [])];
+  return items.filter((it) => it && it.address && it.center_across && formatsBesides(it)).map((it) => ({ address: String(it.address), sheet: it.sheet ?? a.sheet }));
 }
 
 /** Vùng trộn ngang gọn trong MỘT hàng (≥ 2 cột) */

@@ -712,7 +712,11 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     expect(ask === null, `Vùng nhỏ có Hoàn tác mà vẫn hỏi: ${ask}`);
     const f = await run("excel_format_range", { sheet: M, address: "CA20:CH25", center_across: true });
     expect(
-      /bỏ trộn 3 vùng/.test(f.message) && /1 vùng căn giữa → Căn giữa qua vùng chọn \(CA20:CD20\)/.test(f.message) && /2 vùng căn trái \/ phải chỉ bỏ trộn/.test(f.message) && /KHÔNG bỏ trộn 1 vùng trộn dọc/.test(f.message),
+      /bỏ trộn 3 vùng/.test(f.message) &&
+        /1 vùng căn giữa → Căn giữa qua vùng chọn \(CA20:CD20\)/.test(f.message) &&
+        /1 vùng căn trái chỉ bỏ trộn/.test(f.message) &&
+        /1 vùng căn phải chỉ bỏ trộn, giữ căn lề \(CF20:CH20\)/.test(f.message) &&
+        /KHÔNG bỏ trộn 1 vùng trộn dọc/.test(f.message),
       `Kết quả bỏ trộn: ${f.message}`
     );
     const s1 = await state();
@@ -724,7 +728,55 @@ export async function runExcelModelSelfTest({ base, step, expect, riskOf }: Kit)
     await undo!.undo();
     const s2 = await state();
     expect(s2.title && s2.body && s2.unit && s2.value === "BẢNG KÊ ĐỀN BÙ" && s2.align === "Center" && s2.unitAlign === "Right", `Hoàn tác chưa trộn lại như cũ: ${JSON.stringify(s2)}`);
-    return `Soát bảng: tên bảng ${head.cells?.[0] || head.cell} (sửa được), thân bảng CA22:CA23 (chỉ báo), dòng tổng không báo; bỏ trộn tên bảng → căn giữa qua vùng chọn, ô căn phải giữ căn phải; trộn dọc bị từ chối; Hoàn tác (một lần chạy) trộn lại cả 3 vùng`;
+    // Phản biện Gemini vòng 2: center_across kèm horizontal_alignment thì cách căn người dùng chọn thắng
+    const u = await run("excel_format_range", { sheet: M, address: "CA20:CD20", center_across: true, horizontal_alignment: "Left" });
+    const s3 = await state();
+    expect(!s3.title && s3.align === "Left" && /căn theo yêu cầu: Left/.test(u.message), `center_across kèm căn trái: ${JSON.stringify(s3)} · ${u.message}`);
+    await log.pop()!.undo();
+    const s4 = await state();
+    expect(s4.title && s4.align === "Center", `Hoàn tác center_across kèm căn trái: ${JSON.stringify(s4)}`);
+    return `Soát bảng: tên bảng ${head.cells?.[0] || head.cell} (sửa được), thân bảng CA22:CA23 (chỉ báo), dòng tổng không báo; bỏ trộn tên bảng → căn giữa qua vùng chọn, ô căn phải giữ căn phải; trộn dọc bị từ chối; Hoàn tác (một lần chạy) trộn lại cả 3 vùng; kèm căn trái thì giữ căn trái`;
+  });
+
+  await step("5/12/2026 · Nhóm 2 (chỉ báo): bảng dài chưa cố định tiêu đề, chữ bị cắt (soát bảng); cột tràn trang in thứ 2 (thiết lập in); không ghi gì khi chỉ soát", async () => {
+    const N2 = "AIDN_KT_N2_" + sfx;
+    const rows = 35;
+    await Excel.run(async (ctx) => {
+      const ws = ctx.workbook.worksheets.add(N2);
+      const head = ["STT", "Họ và tên", "Ghi chú", "Năm 1", "Năm 2", "Năm 3", "Năm 4", "Năm 5", "Năm 6", "Năm 7"];
+      const body = Array.from({ length: rows }, (_, i) => [i + 1, i === 0 ? "Nguyễn Thị Phương Thảo" : `Hộ ${i + 1}`, "x", 100, 200, 300, 400, 500, 600, 700]);
+      ws.getRange(`A1:J${rows + 1}`).values = [head, ...body];
+      ws.getRange("A:J").format.columnWidth = 78;
+      ws.getRange("B:B").format.columnWidth = 30;
+      await ctx.sync();
+    });
+    try {
+      const mark = log.length;
+      const c = await run("excel_check_table", { sheet: N2 });
+      const kinds = (r: any) => (r.findings || []).map((f: any) => f.kind);
+      const nf = (c.findings || []).find((f: any) => f.kind === "not_frozen");
+      const cl = (c.findings || []).find((f: any) => f.kind === "clipped_text");
+      expect(nf && /35 dòng dữ liệu nhưng chưa cố định/.test(nf.message), `Bảng ${rows} dòng chưa cố định mà không báo: ${JSON.stringify(c.findings).slice(0, 600)}`);
+      expect(cl && (cl.cells || [cl.cell]).some((x: string) => /B2$/.test(x)) && !(cl.cells || [cl.cell]).some((x: string) => /B3$/.test(x)), `Chữ bị cắt ở B2 (B3 ngắn không được báo): ${JSON.stringify(cl)}`);
+      expect(log.length === mark, "Soát bảng không được ghi gì");
+      await run("excel_sheet", { sheet: N2, action: "freeze_rows", count: 1 });
+      const c2 = await run("excel_check_table", { sheet: N2 });
+      expect(!kinds(c2).includes("not_frozen"), `Đã cố định dòng tiêu đề mà vẫn báo: ${JSON.stringify(c2.findings).slice(0, 400)}`);
+      await log.pop()!.undo();
+      // In: A4 dọc, 10 cột (9 × 78pt + 30pt = 732pt) → tràn sang trang 2; co vừa 1 trang ngang thì không báo tràn
+      const p1 = await run("excel_page_setup", { sheet: N2, paper: "A4", orientation: "portrait", scale: 100 });
+      expect(/tràn sang trang in thứ 2/.test(p1.message) && /fit_width 1/.test(p1.message), `Cột tràn trang mà không báo: ${p1.message}`);
+      await log.pop()!.undo();
+      const p2 = await run("excel_page_setup", { sheet: N2, paper: "A4", orientation: "portrait", fit_width: 1 });
+      expect(!/tràn sang trang/.test(p2.message), `Đã co vừa 1 trang ngang mà vẫn báo tràn: ${p2.message}`);
+      await log.pop()!.undo();
+      return `Soát bảng: ${nf.message.slice(0, 60)}…; chữ bị cắt ${cl.cell}; cố định 1 hàng thì hết báo. In: ${p1.message.slice(p1.message.indexOf("cột"), p1.message.indexOf("cột") + 60)}…; co vừa trang thì không báo`;
+    } finally {
+      await Excel.run(async (ctx) => {
+        ctx.workbook.worksheets.getItem(N2).delete();
+        await ctx.sync();
+      });
+    }
   });
 
   await step("Mức 2 · Định dạng trả chữ hiển thị; cột hẹp thì báo ô ####", async () => {

@@ -871,7 +871,7 @@ export async function executeExcelModel(name: string, a: any, log: UndoEntry[]):
         const res = auditModel({ r1c1: range.formulasR1C1, formulas: range.formulas, values: range.values, sheet: ws.name, origin: tl, addr: cellAddress });
         const sheetName = ws.name;
         const pref = (c: string) => `${/[^\p{L}\p{N}_]/u.test(sheetName) ? `'${sheetName.replace(/'/g, "''")}'` : sheetName}!${c}`;
-        const findings = res.findings.slice(0, 80).map((f) => ({ kind: f.kind, cell: pref(f.cell), ...(f.count > 1 ? { count: f.count, cells: f.cells.map(pref) } : {}), detail: f.detail, ...(f.suggestion ? { suggestion: f.suggestion } : {}) }));
+        const findings = res.findings.slice(0, 80).map((f) => ({ kind: f.kind, cell: pref(f.cell), ...(f.count > 1 ? { count: f.count, cells: f.cells.map(pref) } : {}), detail: f.detail, ...(f.suggestion ? { suggestion: f.suggestion } : {}), ...(f.level ? { level: f.level } : {}) }));
         const c = res.counts;
         const brief = `${c.hardcoded} hằng số gõ cứng, ${c.inconsistent} công thức lệch, ${c.embedded_rate} ô có tỷ lệ gõ trong công thức, ${c.external_link} ô liên kết tệp ngoài${c.npv_year0 ? `, ${c.npv_year0} ô NPV chiết khấu cả năm 0` : ""}`;
         return {
@@ -885,7 +885,7 @@ export async function executeExcelModel(name: string, a: any, log: UndoEntry[]):
           ...(res.findings.length > 80 ? { truncated: `Còn ${res.findings.length - 80} điểm chưa liệt kê.` } : {}),
           ...(note ? { note } : {}),
           how_to_read:
-            "hardcoded = số gõ đè giữa dãy công thức; inconsistent = công thức khác mẫu của các ô cùng hàng/cột; embedded_rate = tỷ lệ gõ thẳng trong công thức (nên đưa ra ô giả định); external_link = lấy số từ tệp khác; npv_year0 = NPV() chiết khấu cả khoản đầu tư năm 0 (suggestion là công thức nên dùng; chỉ sửa khi người dùng đồng ý). Đây là điểm cần xem, đọc ô trước khi kết luận.",
+            "hardcoded = số gõ đè giữa dãy công thức; inconsistent = công thức khác mẫu của các ô cùng hàng/cột; embedded_rate = tỷ lệ gõ thẳng trong công thức (nên đưa ra ô giả định); external_link = lấy số từ tệp khác; npv_year0 = NPV() chiết khấu cả khoản đầu tư năm 0 (suggestion là công thức nên dùng; chỉ sửa khi người dùng đồng ý; level possible = chỉ nghi, hỏi lại người dùng). Đây là điểm cần xem, đọc ô trước khi kết luận.",
         };
       });
 

@@ -227,11 +227,33 @@ async function readSlides(ctx: PowerPoint.RequestContext, only?: number[]): Prom
     kept.push({ s, shapes, deck, fillIds });
   }
   await readContrastData(ctx, kept);
+  await readTableCells(ctx, kept);
   return out;
 }
 
+/** Chữ trong ô bảng của CẢ bài (đếm chữ dày, nhóm 2): một lần sync riêng (PowerPointApi 1.8), hỏng thì bỏ qua — không làm hỏng các phép đọc khác */
+async function readTableCells(ctx: PowerPoint.RequestContext, kept: Kept[]) {
+  if (!supports("1.8")) return;
+  const tabs: { d: DeckShape; t: PowerPoint.Table }[] = [];
+  for (const k of kept)
+    k.shapes.forEach((sh, n) => {
+      if (String(sh.type) !== "Table") return;
+      const t = sh.getTable();
+      t.load("values");
+      tabs.push({ d: k.deck.shapes[n], t });
+    });
+  if (!tabs.length) return;
+  try {
+    await ctx.sync();
+    tabs.forEach(({ d, t }) => (d.cells = (t.values || []).map((r) => r.map((c) => String(c ?? "")))));
+  } catch {
+    /* không đọc được bảng: slide đó đếm thiếu chữ trong bảng (chỉ có thể báo ít hơn, không báo sai) */
+  }
+}
+
 /** Thứ tự vẽ (zOrderPosition, PowerPointApi 1.8), nền tô của hình có chữ, hình trang trí của bố cục và mẫu (PowerPointApi 1.3),
- *  nền slide (PowerPointApi 1.10) cho phép kiểm tương phản.
+ *  nền slide (PowerPointApi 1.10) cho phép kiểm tương phản và
+ *  phép kiểm chữ bị che (thứ tự vẽ + nền tô).
  *  Cả bài một lần sync; lô hỏng thì đọc lại từng slide; slide vẫn hỏng thì để trống (phép kiểm tương phản bỏ qua slide đó).
  *  Chỉ đọc nền tô của hình có khung chữ (fillIds): ảnh, biểu đồ, bảng, nhóm để trống nền tô → phép kiểm coi là "không biết" và bỏ qua. */
 async function readContrastData(ctx: PowerPoint.RequestContext, kept: Kept[]) {
@@ -371,7 +393,7 @@ export async function executePptDesign(name: string, a: any, log: UndoEntry[]): 
         const o = await deckOptions(ctx, {});
         const data = await readSlides(ctx, nums);
         const rep = checkDeck(data, { slideW: o.size.w, slideH: o.size.h, themeFonts: o.fonts, minSize: 12 });
-        const layout = rep.issues.filter((i) => ["overflow", "off_slide", "overlap"].includes(i.kind));
+        const layout = rep.issues.filter((i) => ["overflow", "off_slide", "overlap", "covered_text"].includes(i.kind));
         const images: { mime: string; data: string; label: string }[] = [];
         let note = wanted.length > 4 ? `Chỉ chụp 4 slide đầu trong danh sách (${nums.join(", ")}).` : "";
         if (!supports("1.8")) note = "PowerPoint trên máy này chưa chụp được ảnh slide (cần PowerPointApi 1.8): chỉ có số đo bằng mã.";

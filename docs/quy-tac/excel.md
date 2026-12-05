@@ -72,3 +72,27 @@ Quy tắc:
 ## Địa chỉ của vùng đang trộn (đo 5/12/2026)
 
 - Vùng trùng khít một vùng trộn (vd. `getRangeByIndexes` 1×4 trên A1:D1 đang trộn) đọc `range.address` chỉ ra ô đầu ("A1"), trong khi `formulas`, `numberFormat` vẫn là mảng 1×4. Không dựng lại vùng từ `address` của vùng có thể đang trộn: `snapshot` (`excelCore.ts`) tính địa chỉ từ `rowIndex`, `columnIndex`, `rowCount`, `columnCount`. Lỗi này làm Hoàn tác của `center_across` báo "kích thước mảng không khớp" ở Tự kiểm tra lần đầu.
+
+## Nhóm 2: cố định tiêu đề, tràn trang in, chữ bị cắt (5/12/2026, chỉ báo — quyết định Q8)
+
+Ngưỡng là ước lượng; không tự sửa.
+
+Đo trong Excel 5/12/2026 (`kiem-thu/cdp-bai/tham-do-nhom2-excel.js`):
+- `freezePanes.getLocationOrNullObject()`: chưa cố định → null; `freezeRows(1)` → "'S'!1:1"; `freezeColumns(2)` → "'S'!A:B"; `freezeAt(B3)` → "'S'!B3" (MỘT ô: cố định các hàng trên B3 và các cột trái B).
+- Sheet mới: `pageLayout.paperSize` đọc **null** (chưa đặt — trường hợp phổ biến), `orientation` "Portrait", lề trái / phải 50,4 (pt), `zoom` {scale: 100, horizontalFitToPages: null}. Đặt A4 → "A4". Co vừa 1 trang ngang → horizontalFitToPages 1, `scale` **null**.
+- Cột ẩn: `getEntireColumn().format.columnWidth` = 0.
+- `getCellProperties` đọc đúng `shrinkToFit`, `wrapText`, `horizontalAlignment` (ô chưa đặt: "General"), `font.size`.
+
+Quy tắc:
+- `excel_check_table` `not_frozen`: có dòng tiêu đề, hơn 30 dòng dữ liệu, dòng tiêu đề ở trên hàng 16, và hàng cuối vùng cố định (`frozenRowsOf`: null → 0; "1:1" → 1; "A:B" → 0; "B3" → 2 hàng; dạng vùng "A1:B2" → 2; đọc không ra → không xét) không nằm trong phần tiêu đề (gồm tiêu đề nhiều tầng do trộn dọc) → gợi ý `excel_sheet freeze_rows`.
+- `excel_check_table` `clipped_text` (vùng ≤ 20.000 ô): ô CHỮ từ dòng tiêu đề trở xuống, không xuống dòng, không co chữ, không trong vùng trộn, `estimateWidth` > độ rộng cột + 3 ký tự (0,55 × cỡ chữ), ô phía chữ tràn sang có dữ liệu (kể cả công thức trả ""): General / Left → ô phải; Right → ô trái; Center → một trong hai; Căn giữa qua vùng chọn, Fill, Justify không xét; ô sát mép vùng soát bỏ qua.
+- Soát bản in (`excel_page_setup`) cảnh báo cột tràn sang trang in thứ 2 (`columnSpill`): khổ trong `PAPER_PT` (khổ chưa đặt — null — tính theo A4, câu báo ghi "khổ giấy chưa đặt, tính theo A4"; khổ lạ thì không xét), hướng, lề trái / phải (pt), `zoom.scale`; đã co vừa trang (ngang hoặc chỉ theo chiều cao; lúc đó `scale` null) hoặc thiếu hướng / lề / tỷ lệ thì không xét. Tính theo độ rộng SAU khi thu cột rộng quá mức; dung sai 2pt; cột rộng 0 (ẩn) không in. Gợi ý: xoay ngang (nói rõ có vừa không), thu cột, co vừa 1 trang ngang kèm tỷ lệ co ước tính (dưới 75% thì cảnh báo chữ in rất nhỏ).
+
+## Phản biện vòng 2 (Gemini, ChatGPT — 5/12/2026)
+
+- `center_across` kèm `horizontal_alignment`: cách căn người dùng chọn thắng (`alignAfterUnmerge(align, userAlign)`).
+- Câu kết quả bỏ trộn tách: căn trái / General chứa chữ; căn phải; General chứa SỐ (số nằm bên phải, bỏ trộn xong vẫn căn phải ở mép ô đầu — cần `values` của `snapshotMany`); không đọc được căn cũ.
+- Tiêu đề nhiều tầng: vùng trộn dọc chỉ nới phần tiêu đề khi bắt đầu trên mép tiêu đề GỐC (chuỗi A1:A3, B3:B5, C5:C7 không kéo xuống thân bảng).
+- `restoreThenMerge`: từng bản chụp một lần đồng bộ; chỉ trộn lại vùng đã trả được nội dung (`remergePlan`); chưa trọn thì ném "Hoàn tác một phần: …" nêu đúng vùng (khung chat hiện thành lỗi Hoàn tác).
+- `excelRisk` xét cả mục trong `more` (`centerAcrossRiskItems`); ngưỡng 10.000 ô so theo từng vùng (mỗi vùng có bản chụp và Hoàn tác riêng), trong một vùng so TỔNG ô các vùng trộn (`centerAcrossTooBig`).
+- `npv_year0`: gợi ý giữ `$` từng phần (`=NPV($H$1,$D$4:$D$9)` → `=$D$4+NPV($H$1,$D$5:$D$9)`). Dãy số trơn 1, 2, 3… chỉ là nhãn kỳ khi ô tiêu đề (≤ 3 ô trước dãy) có Năm / Kỳ / Tháng / Quý / Year…, hoặc dãy từ 0, hoặc là năm dương lịch; không thì coi như cột STT. Chỉ đoán theo độ lớn (không có nhãn kỳ 0) → `level: "possible"`, câu hỏi "có thể … kiểm tra lại"; nhãn năm dương lịch thì nói "không rõ kỳ 0".

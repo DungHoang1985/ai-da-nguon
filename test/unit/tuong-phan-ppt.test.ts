@@ -152,12 +152,12 @@ describe("PowerPoint · kiểm bài: chữ tương phản thấp với nền (WC
       assert.deepStrictEqual(lows(slideOf([noZ])), []);
       assert.deepStrictEqual(lows(slideOf([box("Chữ", 1, undefined, [para("x", "#FFFFFF", 12)])])), []);
     });
-    it("Hình nằm TRÊN khung chữ (zOrderPosition lớn hơn) không phải nền; khung không tô phía sau thì nhìn xuyên qua", () => {
+    it("Khung không tô phía sau thì nhìn xuyên qua; khung không tô phía TRÊN không đổi nền", () => {
       const text = box("Chữ", 2, NOFILL, [para("Chữ đen", "#000000", 12)]);
-      const above = box("Khối đen phía trên", 3, solid("#000000"), undefined, [0, 0, 960, 540], "GeometricShape");
       const clear = box("Khung trong", 1, NOFILL, [], [0, 0, 960, 540]);
-      assert.strictEqual(backgroundBehind(text, slideOf([clear, text, above])), "#FFFFFF");
-      assert.deepStrictEqual(lows(slideOf([clear, text, above])), []);
+      const clearAbove = box("Khung trong phía trên", 3, NOFILL, [para("ghi chú", "#000000", 12)], [0, 0, 960, 540]);
+      assert.strictEqual(backgroundBehind(text, slideOf([clear, text, clearAbove])), "#FFFFFF");
+      assert.deepStrictEqual(lows(slideOf([clear, text, clearAbove])), []);
     });
     it("Đường kẻ chạy qua tâm khung chữ không che nền", () => {
       const line: DeckShape = { name: "Đường", type: "Line", z: 1, box: [0, 0, 960, 540] };
@@ -237,6 +237,62 @@ describe("PowerPoint · kiểm bài: chữ tương phản thấp với nền (WC
         [860, 480, 80, 40],
         [0, 500, 960, 40],
       ]);
+    });
+  });
+
+  describe("Soát độc lập (ChatGPT) — 3 điểm Vừa", () => {
+    // Khung chữ [100, 200, 300, 80]
+    const above = (fill: DeckFill | undefined, type = "GeometricShape", b: [number, number, number, number] = [300, 180, 200, 60]): DeckShape => ({ name: "Phía trên", type, z: 9, fill, box: b });
+    it("#1 (không sửa, mã đã đúng): dải màu KHÔNG có chữ dưới khung chữ không tô vẫn được đọc nền tô và lấy làm nền", () => {
+      assert.strictEqual(contrastFillOk("GeometricShape", ""), true);
+      const band = box("Dải màu", 1, solid("#FFFF00"), [], [0, 150, 960, 200], "GeometricShape");
+      const t = box("Chữ", 2, NOFILL, [para("Chữ trắng", "#FFFFFF", 12)]);
+      assert.strictEqual(backgroundBehind(t, slideOf([band, t])), "#FFFF00");
+      assert.strictEqual(lows(slideOf([band, t])).filter((i) => i.shape === "Chữ").length, 1);
+      // Ca cố ý sai: dải màu chưa đọc được nền tô (fill không có) khác hẳn NoFill → không kết luận
+      const unread = box("Dải lạ", 1, undefined, [], [0, 150, 960, 200], "Freeform");
+      assert.strictEqual(backgroundBehind(t, slideOf([unread, t])), null);
+    });
+    it("#2: khung chữ tự tô đặc nhưng có hình tô nằm TRÊN chạm khung → không kết luận, không báo", () => {
+      const own = () => box("Vàng", 5, solid("#FFFF00"), [para("Cảnh báo", "#FFFFFF", 24)], undefined, "GeometricShape");
+      // Ca cố ý sai: không có gì phía trên → phải báo
+      assert.strictEqual(lows(slideOf([own()])).length, 1);
+      for (const f of [solid("#1F3864"), solid("#000000", 0.6), { type: "Gradient" } as DeckFill]) {
+        const t = own();
+        assert.strictEqual(backgroundBehind(t, slideOf([t, above(f)])), null, JSON.stringify(f));
+        assert.deepStrictEqual(lows(slideOf([t, above(f)])), [], JSON.stringify(f));
+      }
+      for (const type of ["Image", "Chart", "Table", "Group"]) {
+        const t = own();
+        assert.strictEqual(backgroundBehind(t, slideOf([t, above(undefined, type)])), null, type);
+      }
+    });
+    it("#2: hình phía trên không tô, đường kẻ, hoặc không chạm khung chữ → vẫn kết luận", () => {
+      const t = () => box("Vàng", 5, solid("#FFFF00"), [para("Cảnh báo", "#FFFFFF", 24)], undefined, "GeometricShape");
+      const a = t();
+      assert.strictEqual(backgroundBehind(a, slideOf([a, above(NOFILL, "TextBox")])), "#FFFF00");
+      const b = t();
+      assert.strictEqual(backgroundBehind(b, slideOf([b, above(undefined, "Line")])), "#FFFF00");
+      const c = t();
+      assert.strictEqual(backgroundBehind(c, slideOf([c, above(solid("#1F3864"), "GeometricShape", [500, 200, 100, 80])])), "#FFFF00");
+    });
+    it("#3: cùng một luật cho khung chữ không tô — hình tô phía trên chạm khung thì bỏ qua, che quá 25% thì có covered_text", () => {
+      const t = () => box("Chữ", 5, NOFILL, [para("Chữ trắng", "#FFFFFF", 12)]);
+      // Ca cố ý sai: không có gì phía trên → nền trắng, chữ trắng → phải báo
+      assert.strictEqual(lows(slideOf([t()])).filter((i) => i.shape === "Chữ").length, 1);
+      const small = above(solid("#1F3864"), "GeometricShape", [380, 180, 100, 60]); // chạm mép phải, dưới 25%
+      const a = t();
+      assert.strictEqual(backgroundBehind(a, slideOf([a, small])), null);
+      const r1 = checkDeck([slideOf([t(), small])], O).issues.filter((i) => i.shape === "Chữ");
+      assert.deepStrictEqual(r1.map((i) => i.kind), []);
+      const big = above(solid("#1F3864"), "GeometricShape", [100, 180, 300, 120]);
+      const r2 = checkDeck([slideOf([t(), big])], O).issues.filter((i) => i.shape === "Chữ");
+      assert.deepStrictEqual(r2.map((i) => i.kind), ["covered_text"]);
+    });
+    it("#3: khung chữ không đọc được thứ tự vẽ thì bỏ qua cả khi tự tô đặc (trước đây vẫn kết luận)", () => {
+      const t = box("Vàng", 5, solid("#FFFF00"), [para("Cảnh báo", "#FFFFFF", 24)], undefined, "GeometricShape");
+      delete t.z;
+      assert.strictEqual(backgroundBehind(t, slideOf([t])), null);
     });
   });
 

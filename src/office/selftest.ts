@@ -697,6 +697,31 @@ export async function runSelfTest(tools: HostToolSet, onProgress: (steps: TestSt
         return `${low[0].message} Gợi ý: ${low[0].fix}`;
       });
 
+      // 5/12/2026, nhóm 2 (Q9: chỉ cảnh báo): slide quá 200 tiếng; 3 slide liền nhau mỗi slide quá 150 tiếng → MỘT điểm cho cả chuỗi;
+      // khung chữ nằm dưới hình tô đặc → covered_text, không báo thêm overlap cho cùng cặp
+      await step("Kiểm bài: slide quá nhiều chữ, chuỗi 3 slide dày chữ (một điểm), chữ bị hình tô đặc che", async () => {
+        if (!Office.context.requirements.isSetSupported("PowerPointApi", "1.8")) throw new Skip("PowerPoint chưa đọc được thứ tự vẽ của hình (cần PowerPointApi 1.8)");
+        const lay = theme.layouts.find((l: any) => l.placeholders.some((p: string) => p === "Title") && l.placeholders.some((p: string) => /Body|Content|Object/.test(p))) || theme.layouts[0];
+        const words = (n: number) => Array.from({ length: n }, (_, i) => (i % 2 ? "nội" : "dung")).join(" ");
+        const a = (await go("ppt_add_slide", { layout: lay.name, title: `Dày ${tag}`, body: words(210) })).slide;
+        const b = (await go("ppt_add_slide", { layout: lay.name, title: `Dày ${tag}`, body: words(170) })).slide;
+        const c = (await go("ppt_add_slide", { layout: lay.name, title: `Dày ${tag}`, body: words(170) })).slide;
+        const d = (await go("ppt_add_slide", { layout: lay.name, title: `Che ${tag}` })).slide;
+        await go("ppt_add_textbox", { slide: d, text: `Chữ bị che ${tag}`, left: 60, top: 200, width: 300, height: 40, font_size: 18 });
+        await go("ppt_add_shape", { slide: d, shape_type: "rectangle", left: 50, top: 190, width: 320, height: 60, fill_color: "#4472C4" });
+        const hidden = (await shapeInfo(d, `Chữ bị che ${tag}`)).name;
+        const r = await go("ppt_check_deck", { slides: [a, b, c, d] });
+        const of = (kind: string) => r.issues.filter((x: any) => x.kind === kind);
+        const dense = of("dense_text");
+        const run = of("dense_run");
+        const covered = of("covered_text").filter((x: any) => x.slide === d);
+        expect(dense.length === 1 && dense[0].slide === a, `Slide quá nhiều chữ: ${JSON.stringify(dense.map((x: any) => x.message))}`);
+        expect(run.length === 1 && run[0].slide === a && run[0].message.startsWith(`Slide ${a}–${c}`), `Chuỗi dày chữ: ${JSON.stringify(run.map((x: any) => x.message))}`);
+        expect(covered.length === 1 && covered[0].shape === hidden, `Chữ bị che: ${JSON.stringify(covered.map((x: any) => x.message))}`);
+        expect(!of("overlap").some((x: any) => x.slide === d), `Báo thêm overlap cho cặp đã báo bị che: ${JSON.stringify(of("overlap").map((x: any) => x.message))}`);
+        return `${dense[0].message} · ${run[0].message} · ${covered[0].message}`;
+      });
+
       await step("Định dạng chữ theo đoạn (có Hoàn tác); sửa bảng có sẵn; đổi bố cục; đọc vùng chọn", async () => {
         const lay = theme.layouts.find((l: any) => l.placeholders.some((p: string) => p === "Title")) || theme.layouts[0];
         const n = (await go("ppt_add_slide", { layout: lay.name, title: `Slide D ${tag}` })).slide;

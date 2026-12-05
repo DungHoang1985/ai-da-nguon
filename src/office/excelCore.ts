@@ -2,6 +2,7 @@
 /** Hàm dùng chung cho các công cụ Excel: lấy vùng, chụp trạng thái và tạo thao tác Hoàn tác. */
 import { UndoEntry } from "../core/agent/types";
 import { MAX_UNDO_CELLS, splitAddress } from "./util";
+import { MergeArea, parseArea, partialUndoMessage, remergePlan } from "../core/mergedcells";
 
 export function getRange(ctx: Excel.RequestContext, address: string, sheet?: string) {
   if (!address) throw new Error("Thiếu địa chỉ ô (address).");
@@ -59,7 +60,8 @@ export async function snapshot(ctx: Excel.RequestContext, range: Excel.Range, wi
 }
 
 /** Chụp nhiều vùng của MỘT sheet trong một lần đồng bộ (phản biện Gemini V6: bỏ trộn nhiều vùng không chụp từng vùng một).
- *  Địa chỉ tính từ chỉ số (vùng đang trộn đọc address chỉ ra ô đầu). Kèm `values` để quyết định cách căn sau khi bỏ trộn.
+ *  Địa chỉ tính từ chỉ số (vùng đang trộn đọc address chỉ ra ô đầu). Kèm `values` cho câu kết quả (vùng General chứa SỐ nằm bên phải,
+ *  `centerAcrossMessage`); Hoàn tác không dùng `values` (trả bằng `formulas`).
  *  Người gọi tự giới hạn tổng số ô (MAX_UNDO_CELLS). */
 export async function snapshotMany(
   ctx: Excel.RequestContext,
@@ -91,28 +93,48 @@ export function restoreThenMerge(snaps: Snapshot[], merges: { row: number; col: 
     undo: async () => {
       await Excel.run(async (ctx) => {
         const sheetOf = (s: Snapshot) => (s.sheet ? ctx.workbook.worksheets.getItem(s.sheet) : ctx.workbook.worksheets.getActiveWorksheet());
-        for (const snap of snaps) {
-          const r = sheetOf(snap).getRange(snap.address);
-          r.numberFormat = snap.numberFormat.map((row, i) => row.map((f, j) => (f === "@" && typeof snap.formulas[i]?.[j] === "string" && String(snap.formulas[i][j]).startsWith("=") ? "General" : f)));
-          r.formulas = snap.formulas;
-          r.numberFormat = snap.numberFormat;
+        // Kiểm định ChatGPT 5/12/2026: từng bản chụp một lần đồng bộ, lỗi một bản không dừng các bản khác; chỉ trộn lại vùng đã trả được
+        // nội dung; chưa trọn thì ném câu "Hoàn tác một phần" nêu đúng vùng lỗi.
+        const restored = new Set<number>();
+        const fail = { content: [] as string[], format: [] as string[], skipped: [] as MergeArea[], mergeFailed: [] as MergeArea[] };
+        for (const [k, snap] of snaps.entries()) {
+          try {
+            const r = sheetOf(snap).getRange(snap.address);
+            r.numberFormat = snap.numberFormat.map((row, i) => row.map((f, j) => (f === "@" && typeof snap.formulas[i]?.[j] === "string" && String(snap.formulas[i][j]).startsWith("=") ? "General" : f)));
+            r.formulas = snap.formulas;
+            r.numberFormat = snap.numberFormat;
+            await ctx.sync();
+            restored.add(k);
+          } catch {
+            fail.content.push(snap.address);
+          }
         }
-        await ctx.sync();
-        try {
-          for (const snap of snaps) {
+        for (const [k, snap] of snaps.entries()) {
+          if (!restored.has(k)) continue;
+          try {
             const r = sheetOf(snap).getRange(snap.address);
             r.setCellProperties(settableProps(snap.props));
             if (snap.columns) r.setColumnProperties(snap.columns.map((c: any) => (c?.format?.columnWidth ? { format: { columnWidth: c.format.columnWidth } } : {})));
+            await ctx.sync();
+          } catch {
+            fail.format.push(snap.address);
           }
-          await ctx.sync();
-        } catch {
-          /* định dạng ô: cố gắng hết mức */
         }
         if (merges.length && snaps.length) {
           const ws = sheetOf(snaps[0]);
-          for (const m of merges) ws.getRangeByIndexes(m.row, m.col, m.rows, m.cols).merge(false);
-          await ctx.sync();
+          const plan = remergePlan(snaps.map((s) => parseArea(s.address)), restored, merges);
+          fail.skipped = plan.skipped;
+          for (const m of plan.merge) {
+            try {
+              ws.getRangeByIndexes(m.row, m.col, m.rows, m.cols).merge(false);
+              await ctx.sync();
+            } catch {
+              fail.mergeFailed.push(m);
+            }
+          }
         }
+        const partial = partialUndoMessage(fail);
+        if (partial) throw new Error(partial);
       });
     },
   };

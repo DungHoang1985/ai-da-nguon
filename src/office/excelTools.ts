@@ -484,11 +484,12 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
             if (fix.leftText.length) dateNote += `; ${fix.leftText.length} ô vẫn là chữ, không đọc được thành ngày (${left.join(", ")}${fix.leftText.length > 5 ? ", …" : ""}) — định dạng ngày không áp được cho các ô này`;
           }
         }
+        // Mục trong `more` không có enum (giữ lược đồ gọn): nhận cả "center", "giữa"
+        let userAlign: string | null = null;
         if (a.horizontal_alignment) {
-          // Mục trong `more` không có enum (giữ lược đồ gọn): nhận cả "center", "giữa"
           const h = String(a.horizontal_alignment).toLowerCase();
-          const al = /^(left|trái|trai)$/.test(h) ? "Left" : /^(center|centre|giữa|giua)$/.test(h) ? "Center" : /^(right|phải|phai)$/.test(h) ? "Right" : null;
-          if (al) f.horizontalAlignment = al as any;
+          userAlign = /^(left|trái|trai)$/.test(h) ? "Left" : /^(center|centre|giữa|giua)$/.test(h) ? "Center" : /^(right|phải|phai)$/.test(h) ? "Right" : null;
+          if (userAlign) f.horizontalAlignment = userAlign as any;
         }
         if (a.wrap_text !== undefined) f.wrapText = !!a.wrap_text;
         if (a.borders) {
@@ -511,16 +512,18 @@ async function execute(name: string, a: any, { log }: { log: UndoEntry[] }): Pro
         if (fixMerges.length) {
           const ws = range.worksheet;
           // Vùng quá lớn (không chụp được) thì không biết cách căn cũ: chỉ bỏ trộn, giữ căn lề
+          // Lệnh có kèm horizontal_alignment thì cách căn người dùng chọn thắng (phản biện Gemini vòng 2)
           const done = fixMerges.map((m, i) => {
             const align = mergeSnaps[i]?.props?.[0]?.[0]?.format?.horizontalAlignment;
-            return { area: m, align, center: alignAfterUnmerge(align) !== null };
+            return { area: m, align, center: !userAlign && alignAfterUnmerge(align) !== null, value: mergeSnaps[i]?.values?.[0]?.[0] };
           });
           for (const d of done) {
             const r = ws.getRangeByIndexes(d.area.row, d.area.col, 1, d.area.cols);
             r.unmerge();
-            if (d.center) r.format.horizontalAlignment = "CenterAcrossSelection";
+            const to = alignAfterUnmerge(d.align, userAlign);
+            if (to) r.format.horizontalAlignment = to as any;
           }
-          mergeNote = `; ${centerAcrossMessage(done)}${mergeNote}`;
+          mergeNote = `; ${centerAcrossMessage(done, userAlign)}${mergeNote}`;
         }
         if (a.autofit_columns) f.autofitColumns();
         await ctx.sync();

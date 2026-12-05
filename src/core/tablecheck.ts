@@ -13,10 +13,12 @@
  *    (tên khác chữ cái như "An" / "Ân" là hai người, không báo).
  *  - merged_cells: ô trộn trong thân bảng (dưới dòng tiêu đề) — sắp xếp, lọc, dán, SUM sai; chỉ báo (5/12/2026);
  *  - merged_header: ô trộn ngang một hàng ở dòng tên bảng / tiêu đề — sửa được bằng "Căn giữa qua vùng chọn" (excel_format_range center_across).
+ *  - not_frozen: bảng dài (> 30 dòng dữ liệu) chưa cố định dòng tiêu đề, hoặc cố định lệch dòng tiêu đề — chỉ báo (5/12/2026, nhóm 2);
+ *  - clipped_text: ô chữ dài hơn cột, không xuống dòng, ô bên cạnh có dữ liệu nên chữ bị cắt khi xem và in — chỉ báo (ước lượng).
  *  Bỏ qua: dòng trống, dòng tổng ("Tổng", "Cộng"), ô lỗi công thức. Ưu tiên không báo nhầm. */
 import { dateTextToSerial, isDateNumberFormat } from "./datetext";
 import { areaAddress, isOneRowMerge, MergeArea } from "./mergedcells";
-import { decimalsOf, formatDecimals } from "./exceldisplay";
+import { decimalsOf, estimateWidth, formatDecimals } from "./exceldisplay";
 import { parseCellNumber } from "./vn/vnnumber";
 import { retone } from "./vn/vntext";
 
@@ -33,7 +35,9 @@ export type TableIssueKind =
   | "rounded_display"
   | "name_variant"
   | "merged_cells"
-  | "merged_header";
+  | "merged_header"
+  | "not_frozen"
+  | "clipped_text";
 
 export const TABLE_ISSUE_KINDS: TableIssueKind[] = [
   "number_as_text",
@@ -49,6 +53,8 @@ export const TABLE_ISSUE_KINDS: TableIssueKind[] = [
   "rounded_display",
   "merged_cells",
   "merged_header",
+  "clipped_text",
+  "not_frozen",
 ];
 
 export interface TableIssue {
@@ -78,6 +84,44 @@ export interface TableCheckInput {
   keyColumns?: number[];
   /** Vùng trộn giao với vùng soát (hàng, cột tuyệt đối 0-based — `src/core/mergedcells.ts`); không có thì không xét ô trộn */
   merges?: MergeArea[];
+  /** Số hàng đang cố định ở đầu sheet (`frozenRowsOf`): 0 = không cố định hàng; undefined = không đọc được → không xét */
+  frozenRows?: number;
+  /** Chữ hiển thị, độ rộng cột (pt) và định dạng từng ô để tìm chữ bị cắt; không có thì không xét */
+  display?: { text: string[][]; widths: number[]; cells: DisplayCell[][] };
+}
+
+/** Định dạng một ô cần cho phép kiểm chữ bị cắt (đọc bằng `getCellProperties`) */
+export interface DisplayCell {
+  wrap?: boolean;
+  shrink?: boolean;
+  /** Cỡ chữ (pt) */
+  size?: number;
+  /** horizontalAlignment: General, Left, Center, Right, CenterAcrossSelection, Fill, Justify, Distributed */
+  align?: string;
+}
+
+/** Bảng dài hơn chừng này dòng dữ liệu mà chưa cố định dòng tiêu đề thì báo (ước lượng: quá một màn hình) */
+export const FREEZE_MIN_ROWS = 30;
+/** Dòng tiêu đề nằm từ hàng này trở xuống thì không gợi ý cố định (vùng cố định chiếm gần hết màn hình) */
+export const FREEZE_MAX_HEADER_ROW = 15;
+/** Chữ được dài hơn cột chừng này ký tự (× 0,55 cỡ chữ) mới tính là bị cắt */
+export const CLIP_SLACK_CHARS = 3;
+
+/** Số hàng đang cố định từ địa chỉ `freezePanes.getLocationOrNullObject()` (đo 5/12/2026): null (chưa cố định) → 0;
+ *  freezeRows(1) → "'S'!1:1" → 1; freezeColumns(2) → "'S'!A:B" → 0; freezeAt(B3) → "'S'!B3" (MỘT ô: cố định các hàng TRÊN ô đó) → 2;
+ *  dạng vùng "A1:B2" (chưa gặp) → 2; undefined hoặc đọc không ra → undefined (không xét). */
+export function frozenRowsOf(address: string | null | undefined): number | undefined {
+  if (address === null) return 0;
+  if (typeof address !== "string") return undefined;
+  const a = address.slice(address.lastIndexOf("!") + 1).replace(/\$/g, "").trim();
+  let m = /^(\d+):(\d+)$/.exec(a);
+  if (m) return Number(m[2]);
+  if (/^[A-Za-z]{1,3}(:[A-Za-z]{1,3})?$/.test(a)) return 0;
+  m = /^[A-Za-z]{1,3}(\d+)$/.exec(a);
+  if (m) return Number(m[1]) - 1;
+  m = /^[A-Za-z]{1,3}\d+:[A-Za-z]{1,3}(\d+)$/.exec(a);
+  if (m) return Number(m[1]);
+  return undefined;
 }
 
 export interface TableCheckResult {
@@ -482,26 +526,24 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
   // Ô trộn (5/12/2026, Q5): vùng trộn chạm tới dòng dữ liệu đầu tiên trở xuống là "trong thân bảng" — chỉ báo; vùng trộn ngang một hàng
   // nằm hẳn ở các dòng tên bảng / tiêu đề thì sửa được (bỏ trộn, Căn giữa qua vùng chọn: giữ nguyên hình thức). Không có tiêu đề thì
   // các dòng đầu chỉ có một ô (tên bảng) vẫn tính là phần tiêu đề.
+  // Mép dưới phần tiêu đề (dòng đầu của thân bảng). Không có tiêu đề thì các dòng đầu chỉ có một ô (tên bảng) vẫn tính là phần tiêu đề.
+  let top = start;
+  if (header < 0) {
+    top = 0;
+    while (top < V.length && (V[top] || []).filter((v) => !isEmpty(v)).length <= 1 && !(V[top] || []).every(isEmpty)) top++;
+  }
+  // Phản biện Gemini V5: vùng trộn dọc bắt đầu ở dòng tiêu đề (tiêu đề hai tầng, STT A1:A2) là một phần tiêu đề, không phải thân bảng
+  // → nới phần tiêu đề xuống hết vùng trộn đó (tối đa 3 dòng, vùng trộn dài hơn thì vẫn coi là thân bảng). So với mép tiêu đề GỐC
+  // (initTop), không so với top đang nới: chuỗi vùng trộn nối đuôi (A1:A3, B3:B5, C5:C7) không kéo top xuống thân bảng (phản biện Gemini vòng 2).
+  const headFrom = header >= 0 ? header : 0;
+  const initTop = top;
+  for (const m of input.merges || []) {
+    const r0 = m.row - input.origin.row;
+    const r1 = r0 + m.rows - 1;
+    if (m.rows >= 2 && r0 >= headFrom && r0 < initTop && r1 >= initTop && r1 - initTop < 3) top = Math.max(top, r1 + 1);
+  }
+
   if (input.merges?.length) {
-    let top = start;
-    if (header < 0) {
-      top = 0;
-      while (top < V.length && (V[top] || []).filter((v) => !isEmpty(v)).length <= 1 && !(V[top] || []).every(isEmpty)) top++;
-    }
-    // Phản biện Gemini V5: vùng trộn dọc bắt đầu ở dòng tiêu đề (tiêu đề hai tầng, STT A1:A2) là một phần tiêu đề, không phải thân bảng
-    // → nới phần tiêu đề xuống hết vùng trộn đó (tối đa 3 dòng, vùng trộn dài hơn thì vẫn coi là thân bảng).
-    const headFrom = header >= 0 ? header : 0;
-    for (let changed = true, k = 0; changed && k < 5; k++) {
-      changed = false;
-      for (const m of input.merges) {
-        const r0 = m.row - input.origin.row;
-        const r1 = r0 + m.rows - 1;
-        if (m.rows >= 2 && r0 >= headFrom && r0 < top && r1 >= top && r1 - top < 3) {
-          top = r1 + 1;
-          changed = true;
-        }
-      }
-    }
     const body: MergeArea[] = [];
     const head: MergeArea[] = [];
     for (const m of input.merges) {
@@ -547,6 +589,70 @@ export function checkTable(input: TableCheckInput): TableCheckResult {
       });
   }
 
+  // Chữ bị cắt (5/12/2026, nhóm 2 — chỉ báo, ước lượng theo cỡ chữ): ô chữ (không phải số) từ dòng tiêu đề trở xuống, không xuống
+  // dòng, không co chữ, không nằm trong vùng trộn, chữ dài hơn cột quá CLIP_SLACK_CHARS ký tự, và ô phía chữ tràn sang có dữ liệu
+  // (General / Left: ô bên phải; Right: ô bên trái; Center: một trong hai). Ô sát mép vùng soát (không biết ô bên cạnh) bỏ qua.
+  if (input.display) {
+    const D = input.display;
+    const inMerge = (r: number, c: number) =>
+      (input.merges || []).some((m) => {
+        const rr = input.origin.row + r;
+        const cc = input.origin.col + c;
+        return rr >= m.row && rr < m.row + m.rows && cc >= m.col && cc < m.col + m.cols;
+      });
+    const filled = (r: number, c: number) => !isEmpty(V[r]?.[c]) || isFormula(F[r]?.[c]) || inMerge(r, c);
+    const clipped: string[] = [];
+    for (let r = headFrom; r < V.length; r++) {
+      for (let c = 0; c < width; c++) {
+        const v = V[r]?.[c];
+        if (typeof v !== "string" || !v.trim()) continue;
+        const p = D.cells[r]?.[c] || {};
+        const w = D.widths[c];
+        if (p.wrap || p.shrink || !(w > 0) || inMerge(r, c)) continue;
+        const size = p.size || 11;
+        const text = String(D.text[r]?.[c] ?? v);
+        if (estimateWidth(text, size) <= w + CLIP_SLACK_CHARS * 0.55 * size) continue;
+        const al = String(p.align || "General").toLowerCase();
+        const left = c > 0 ? filled(r, c - 1) : null;
+        const right = c < width - 1 ? filled(r, c + 1) : null;
+        let cut: boolean | null;
+        if (al === "general" || al === "left") cut = right;
+        else if (al === "right") cut = left;
+        else if (al === "center") cut = left === null || right === null ? null : left || right;
+        else cut = false; // Căn giữa qua vùng chọn, Fill, Justify, Distributed: không xét
+        if (cut) clipped.push(at(r, c));
+      }
+    }
+    if (clipped.length)
+      issues.push({
+        kind: "clipped_text",
+        column: clipped[0].replace(/\d+$/, ""),
+        cell: clipped[0],
+        cells: clipped.slice(0, MAX_CELLS),
+        count: clipped.length,
+        message: `${clipped.length} ô chữ dài hơn cột mà ô bên cạnh có dữ liệu nên chữ bị cắt khi xem và in (${more(clipped)}; ước lượng theo cỡ chữ). Chỉ báo: nếu cần thì bật xuống dòng (excel_format_range wrap_text) hoặc nới cột.`,
+      });
+  }
+
+  // Bảng dài chưa cố định dòng tiêu đề (5/12/2026, nhóm 2 — chỉ báo). Cố định đúng là hàng cuối của vùng cố định nằm trong phần tiêu đề.
+  if (input.frozenRows !== undefined && header >= 0 && dataRows.length > FREEZE_MIN_ROWS) {
+    const hRow = input.origin.row + header; // chỉ số 0 trên sheet
+    const hEnd = input.origin.row + top - 1;
+    const fr = input.frozenRows;
+    if (hRow < FREEZE_MAX_HEADER_ROW && !(fr - 1 >= hRow && fr - 1 <= hEnd)) {
+      const cell = at(header, 0);
+      const now = fr > 0 ? `đang cố định ${fr} hàng đầu, ${fr - 1 < hRow ? "chưa tới" : "quá"} dòng tiêu đề` : "chưa cố định dòng tiêu đề";
+      issues.push({
+        kind: "not_frozen",
+        column: "",
+        cell,
+        cells: [cell],
+        count: 1,
+        message: `Bảng có ${dataRows.length} dòng dữ liệu nhưng ${now} (hàng ${hRow + 1}${hEnd > hRow ? `–${hEnd + 1}` : ""}): cuộn xuống sẽ mất tên cột. Chỉ báo: nếu cần thì cố định ${hEnd + 1} hàng đầu (excel_sheet freeze_rows, count ${hEnd + 1}).`,
+      });
+    }
+  }
+
   const order = (k: TableIssueKind) => TABLE_ISSUE_KINDS.indexOf(k);
   issues.sort((a, b) => order(a.kind) - order(b.kind));
   const counts: Partial<Record<TableIssueKind, number>> = {};
@@ -576,6 +682,8 @@ export const TABLE_KIND_VI: Record<TableIssueKind, string> = {
   rounded_display: "số hiện bị làm tròn",
   merged_cells: "ô trộn trong thân bảng",
   merged_header: "ô trộn ở tiêu đề (sửa được)",
+  clipped_text: "chữ bị cắt (ô bên cạnh có dữ liệu)",
+  not_frozen: "bảng dài chưa cố định dòng tiêu đề",
 };
 
 export function tableBrief(counts: Partial<Record<TableIssueKind, number>>): string {

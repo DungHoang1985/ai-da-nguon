@@ -1,7 +1,7 @@
 /* global Excel */
 /** Soát bản in sau `excel_page_setup` (3/12/2026): đọc vùng in, chạy `checkPrint` (lõi `src/core/printcheck.ts`), tự sửa chỗ an toàn
  *  trong cùng một lệnh và trả câu báo kèm hàm Hoàn tác các chỗ đã sửa. Vùng in nhiều mảnh hoặc quá 5.000 ô thì không soát. */
-import { PrintCell, PrintInput, PrintTable, a1, checkPrint, printCheckNote } from "../core/printcheck";
+import { PageInfo, PrintCell, PrintInput, PrintTable, a1, checkPrint, printCheckNote } from "../core/printcheck";
 import { splitAddress } from "./util";
 
 export const PRINT_CHECK_MAX_CELLS = 5000;
@@ -46,6 +46,9 @@ export async function runPrintCheck(ctx: Excel.RequestContext, ws: Excel.Workshe
   above?.load("text");
   const tables = ws.tables;
   tables.load("items/name,items/style,items/showHeaders");
+  // Khổ giấy, hướng, lề (pt), tỷ lệ: xét cột tràn sang trang in thứ hai (5/12/2026, chỉ báo)
+  const pl = ws.pageLayout;
+  pl.load("paperSize,orientation,leftMargin,rightMargin,zoom");
   await ctx.sync();
   const heads = tables.items.map((t) => {
     const h = t.getRange();
@@ -75,7 +78,17 @@ export async function runPrintCheck(ctx: Excel.RequestContext, ws: Excel.Workshe
       };
     })
   );
-  const input: PrintInput = { row0, col0, cells, widths: colRanges.map((c) => c.format.columnWidth), above: above ? above.text : [], tables: tabs };
+  const num = (x: any) => (typeof x === "number" && isFinite(x) ? x : null);
+  const page: PageInfo = {
+    paper: pl.paperSize ? String(pl.paperSize) : null,
+    orientation: pl.orientation ? String(pl.orientation) : null,
+    left: num(pl.leftMargin),
+    right: num(pl.rightMargin),
+    scale: num(pl.zoom?.scale),
+    fitWide: num(pl.zoom?.horizontalFitToPages),
+    fitTall: num(pl.zoom?.verticalFitToPages),
+  };
+  const input: PrintInput = { row0, col0, cells, widths: colRanges.map((c) => c.format.columnWidth), above: above ? above.text : [], tables: tabs, page };
   const res = checkPrint(input);
   if (!res.fixes.length) return { note: printCheckNote(res) };
   if (!canFix) {

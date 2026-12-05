@@ -1,6 +1,7 @@
 /** Kiểm bài trình chiếu theo mẫu bằng mã (Đợt 3, việc B3) — hàm thuần, không tốn token:
  *  phông lệch chuẩn, chữ quá nhỏ, slide thiếu tiêu đề, chữ ước lượng tràn khung, hình ra ngoài slide, khung chữ chồng nhau,
- *  chữ mẫu còn sót, màu chữ ngoài bảng màu chủ đề, chữ tương phản thấp với nền (WCAG 2.x, 5/12/2026).
+ *  chữ mẫu còn sót, màu chữ ngoài bảng màu chủ đề, chữ tương phản thấp với nền (WCAG 2.x, 5/12/2026),
+ *  slide quá nhiều chữ, chuỗi slide dày chữ liền nhau, chữ bị hình khác che (nhóm 2, 5/12/2026 — chỉ cảnh báo, không chặn).
  *  Kết quả là "điểm cần xem"; riêng chữ tràn là ước lượng (không đo được chữ thật). */
 import { contrast } from "./printcheck";
 
@@ -40,6 +41,8 @@ export interface DeckShape {
   z?: number;
   /** Nền tô của hình; không có = không đọc được (ảnh, biểu đồ, bảng, nhóm…) */
   fill?: DeckFill;
+  /** Chữ trong các ô của bảng (hàng × cột); không có = không phải bảng hoặc không đọc được */
+  cells?: string[][];
 }
 
 export interface DeckSlide {
@@ -66,7 +69,7 @@ export interface DeckOptions {
   suggestColors?: string[];
 }
 
-export type DeckIssueKind = "missing_title" | "font" | "small_text" | "overflow" | "off_slide" | "overlap" | "placeholder_text" | "color" | "contrast";
+export type DeckIssueKind = "missing_title" | "font" | "small_text" | "overflow" | "off_slide" | "overlap" | "placeholder_text" | "color" | "contrast" | "dense_text" | "dense_run" | "covered_text";
 
 export interface DeckIssue {
   kind: DeckIssueKind;
@@ -95,7 +98,43 @@ const LABEL: Record<DeckIssueKind, string> = {
   placeholder_text: "chữ mẫu còn sót",
   color: "màu chữ ngoài bảng màu chủ đề",
   contrast: "chữ tương phản thấp với nền",
+  dense_text: "slide quá nhiều chữ",
+  dense_run: "chuỗi slide dày chữ liền nhau",
+  covered_text: "chữ bị hình khác che",
 };
+
+/** Số tiếng (âm tiết) của một đoạn chữ: đếm các cụm cách nhau bằng khoảng trắng CÓ chữ cái. Cụm chỉ gồm số / dấu ("2026", "1.000", "–", "%")
+ *  KHÔNG đếm: ngưỡng đặt cho lời văn phải đọc; bảng số liệu nhiều ô số không phải "nhiều chữ" và đã có phép kiểm cỡ chữ, tràn khung riêng. */
+export function countSyllables(text: string): number {
+  return String(text || "")
+    .split(/\s+/)
+    .filter((t) => /\p{L}/u.test(t)).length;
+}
+
+/** Số tiếng trên một slide: chữ trong mọi hình có chữ và ô bảng; ô giữ chỗ trống không có chữ nên không tính; ghi chú diễn giả không đọc */
+export function slideSyllables(s: DeckSlide): number {
+  let n = 0;
+  for (const sh of s.shapes) {
+    for (const p of sh.paragraphs || []) n += countSyllables(p.text);
+    for (const row of sh.cells || []) for (const c of row) n += countSyllables(c);
+  }
+  return n;
+}
+
+/** Ngưỡng cảnh báo chữ dày (Q9, chỉ cảnh báo): một slide quá 200 tiếng; từ 3 slide liền nhau, mỗi slide quá 150 tiếng */
+export const DENSE_SLIDE = 200;
+export const DENSE_RUN_EACH = 150;
+export const DENSE_RUN_MIN = 3;
+/** Che chữ: phần bị che quá 25% vùng chữ; hình tô đặc khi độ trong dưới 0,5 */
+const COVER_SHARE = 0.25;
+/** Loại hình luôn che chữ nằm dưới (không trong suốt) */
+const OPAQUE_TYPES = new Set(["Image", "Table", "Chart"]);
+/** Hình này che được chữ nằm dưới không: ảnh, bảng, biểu đồ; hoặc hình tô Solid độ trong dưới 0,5. Không tô, đường kẻ, chưa đọc được nền tô → không */
+export function opaqueCover(o: DeckShape): boolean {
+  if (OPAQUE_TYPES.has(String(o.type))) return true;
+  const f = o.fill;
+  return !!f && f.type === "Solid" && typeof f.transparency === "number" && f.transparency >= 0 && f.transparency < 0.5;
+}
 export const deckIssueLabel = (k: DeckIssueKind) => LABEL[k];
 
 const norm = (f: string) => f.trim().toLowerCase();
@@ -128,17 +167,24 @@ const covers = (a: Box, b: Box) => a[0] <= b[0] + TOL && a[1] <= b[1] + TOL && a
 const meets = (a: Box, b: Box) => Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]) > TOL && Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]) > TOL;
 
 /** Màu nền ngay sau chữ của một hình (#RRGGBB), hoặc null = không xác định được thì BỎ QUA, không đoán đen / trắng.
- *  Thứ tự: nền tô đặc của chính hình → các hình nằm DƯỚI nó (zOrderPosition nhỏ hơn) chạm vào khung của nó, từ trên xuống:
- *  hình không tô thì nhìn xuyên qua; hình tô đặc CHỨA TRỌN khung chữ thì lấy màu đó; hình tô (hoặc không đọc được nền tô: ảnh, bảng,
- *  biểu đồ, nhóm, ô giữ chỗ không có chữ) chỉ che MỘT PHẦN, hay nền chuyển sắc, ảnh, hoa văn, nửa trong → null
+ *  Bước 1 — có xác định được không (như nhau dù khung chữ tự tô hay không tô, soát ChatGPT 5/12/2026): phải biết thứ tự vẽ của khung chữ
+ *  và mọi hình chạm khung; hình nằm TRÊN (zOrderPosition lớn hơn) chạm khung chữ mà có tô (kể cả nửa trong, chuyển sắc) hoặc không đọc
+ *  được nền tô (ảnh, bảng, biểu đồ, nhóm…) → null: màu mắt thấy đã bị lớp trên đổi. Hình trên không tô, đường kẻ thì bỏ qua.
+ *  (Che quá 25% vùng chữ thì có thêm điểm covered_text; chạm bất kỳ là đủ để không kết luận tương phản.)
+ *  Bước 2 — tính màu: nền tô đặc của chính hình → các hình nằm DƯỚI chạm khung, từ trên xuống: không tô thì nhìn xuyên qua; tô đặc
+ *  CHỨA TRỌN khung chữ thì lấy màu đó; tô (hoặc không đọc được) chỉ che MỘT PHẦN, hay chuyển sắc, ảnh, hoa văn, nửa trong → null
  *  → hết hình trên slide: hình trang trí của bố cục / mẫu chạm khung chữ (hoặc không đọc được) → null; không có thì lấy nền slide tô đặc. */
 export function backgroundBehind(sh: DeckShape, s: DeckSlide): string | null {
+  if (typeof sh.z !== "number") return null;
+  const z = sh.z;
+  const touching = s.shapes.filter((o) => o !== sh && String(o.type) !== "Line" && meets(o.box, sh.box));
+  // Một hình chạm khung chữ mà không biết thứ tự vẽ: không biết nó nằm trên hay dưới → không kết luận
+  if (touching.some((o) => typeof o.z !== "number")) return null;
+  if (touching.some((o) => (o.z as number) > z && !noFill(o.fill))) return null;
   const own = solidColor(sh.fill);
   if (own) return own;
-  if (!noFill(sh.fill) || typeof sh.z !== "number") return null;
-  const under = s.shapes.filter((o) => o !== sh && String(o.type) !== "Line" && meets(o.box, sh.box) && (typeof o.z !== "number" || o.z < (sh.z as number)));
-  // Một hình chạm khung chữ mà không biết thứ tự vẽ: không biết nó nằm trên hay dưới → không kết luận
-  if (under.some((o) => typeof o.z !== "number")) return null;
+  if (!noFill(sh.fill)) return null;
+  const under = touching.filter((o) => (o.z as number) < z);
   for (const o of under.sort((a, b) => (b.z as number) - (a.z as number))) {
     if (noFill(o.fill)) continue;
     const c = solidColor(o.fill);
@@ -265,9 +311,40 @@ export function checkDeck(slides: DeckSlide[], o: DeckOptions): DeckReport {
       if (l < -2 || t < -2 || l + w > o.slideW + 2 || t + h > o.slideH + 2)
         add({ kind: "off_slide", slide: s.slide, shape: sh.name, message: `Slide ${s.slide}, ${q(sh)}: nằm ngoài slide (trái ${Math.round(l)}, trên ${Math.round(t)}, rộng ${Math.round(w)}, cao ${Math.round(h)}; slide ${Math.round(o.slideW)}×${Math.round(o.slideH)}).`, fix: "ppt_update_shape đặt lại left, top, width, height" });
     }
+    // Chữ bị che: hình che được (ảnh, bảng, biểu đồ, tô đặc) nằm TRÊN khung chữ (zOrderPosition lớn hơn) và phủ quá 25% vùng chữ ước lượng.
+    // Cặp đã báo ở đây thì không báo thêm "overlap" (overlap chỉ còn cho hai khung chữ mà khung trên không che — chữ đè chữ).
+    // Theo đối tượng hình (không theo tên: hai hình có thể trùng tên)
+    const coveredBy = new Map<DeckShape, Set<DeckShape>>();
+    const paired = (a: DeckShape, b: DeckShape) => !!coveredBy.get(a)?.has(b) || !!coveredBy.get(b)?.has(a);
+    for (const t of texty) {
+      if (typeof t.z !== "number") continue;
+      const r = textRect(t);
+      const area = r[2] * r[3];
+      if (area <= 0) continue;
+      const tops = s.shapes
+        .filter((u) => u !== t && typeof u.z === "number" && u.z > (t.z as number) && opaqueCover(u))
+        .map((u) => {
+          const ox = Math.min(r[0] + r[2], u.box[0] + u.box[2]) - Math.max(r[0], u.box[0]);
+          const oy = Math.min(r[1] + r[3], u.box[1] + u.box[3]) - Math.max(r[1], u.box[1]);
+          return { u, share: ox > 0 && oy > 0 ? (ox * oy) / area : 0 };
+        })
+        .filter((x) => x.share > COVER_SHARE)
+        .sort((a, b) => b.share - a.share);
+      if (!tops.length) continue;
+      coveredBy.set(t, new Set(tops.map((x) => x.u)));
+      const what = (u: DeckShape) => (u.type === "Image" ? "ảnh" : u.type === "Table" ? "bảng" : u.type === "Chart" ? "biểu đồ" : "hình tô màu");
+      add({
+        kind: "covered_text",
+        slide: s.slide,
+        shape: t.name,
+        message: `Slide ${s.slide}: chữ của ${q(t)} bị ${tops.map((x) => `${what(x.u)} ${q(x.u)} (${Math.round(x.share * 100)}% vùng chữ)`).join(", ")} nằm đè lên che mất.`,
+        fix: "ppt_update_shape dời hoặc thu nhỏ hình đang che, hoặc dời khung chữ ra chỗ trống; rồi chụp lại slide để xem",
+      });
+    }
     // Chữ của hai khung chồng nhau (đáng kể: phần chồng quá 25% vùng chữ nhỏ hơn). So theo vùng chữ ước lượng, không theo cả khung.
     for (let i = 0; i < texty.length; i++)
       for (let j = i + 1; j < texty.length; j++) {
+        if (paired(texty[i], texty[j])) continue;
         const [al, at, aw, ah] = textRect(texty[i]);
         const [bl, bt, bw, bh] = textRect(texty[j]);
         const ox = Math.min(al + aw, bl + bw) - Math.max(al, bl);
@@ -276,6 +353,35 @@ export function checkDeck(slides: DeckSlide[], o: DeckOptions): DeckReport {
           add({ kind: "overlap", slide: s.slide, shape: texty[i].name, message: `Slide ${s.slide}: chữ của ${q(texty[i])} và ${q(texty[j])} chồng lên nhau.`, fix: "ppt_update_shape dời hoặc thu nhỏ một trong hai" });
       }
   }
+  // Chữ dày: từng slide quá DENSE_SLIDE tiếng; chuỗi từ DENSE_RUN_MIN slide LIỀN NHAU (số slide liên tiếp) mỗi slide quá DENSE_RUN_EACH tiếng → MỘT điểm cho cả chuỗi
+  const syl = slides.map((s) => ({ slide: s.slide, n: slideSyllables(s) }));
+  for (const x of syl)
+    if (x.n > DENSE_SLIDE)
+      add({
+        kind: "dense_text",
+        slide: x.slide,
+        message: `Slide ${x.slide} có khoảng ${x.n} tiếng chữ (quá ${DENSE_SLIDE}): người xem khó đọc hết khi nghe trình bày.`,
+        fix: "tách bớt ý sang slide mới (ppt_add_slide, ppt_set_shape_text) hoặc rút gọn; phần giải thích dài để người dùng tự chép vào ghi chú diễn giả (add-in không ghi được ghi chú)",
+      });
+  let run: typeof syl = [];
+  const flush = () => {
+    if (run.length >= DENSE_RUN_MIN)
+      add({
+        kind: "dense_run",
+        slide: run[0].slide,
+        message: `Slide ${run[0].slide}–${run[run.length - 1].slide}: ${run.length} slide liền nhau đều dày chữ (mỗi slide quá ${DENSE_RUN_EACH} tiếng: ${run.map((x) => x.n).join(", ")}).`,
+        fix: "xen slide hình ảnh, biểu đồ hoặc slide một ý ngắn; tách bớt chữ sang slide mới (ppt_add_slide)",
+      });
+    run = [];
+  };
+  for (const x of syl) {
+    if (x.n > DENSE_RUN_EACH && (!run.length || x.slide === run[run.length - 1].slide + 1)) run.push(x);
+    else {
+      flush();
+      if (x.n > DENSE_RUN_EACH) run.push(x);
+    }
+  }
+  flush();
   const counts: Partial<Record<DeckIssueKind, number>> = {};
   for (const i of issues) counts[i.kind] = (counts[i.kind] || 0) + 1;
   return { standardFonts: standard, minSize, slides: slides.length, issues, counts };

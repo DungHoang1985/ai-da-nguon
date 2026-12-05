@@ -3,7 +3,7 @@
  *  dòng trùng, mã trùng, STT lệch, định dạng số lệch, số hiện bị làm tròn, tên viết khác nhau. Lõi thuần: src/core/tablecheck.ts.
  *  Dùng cho cả trang Tiện ích lẫn AI (Miễn phí: nhóm lam_sach_khoa). Không ghi gì vào sổ tính. */
 import { ToolSpec } from "../core/agent/types";
-import { checkTable, tableBrief } from "../core/tablecheck";
+import { DisplayCell, checkTable, frozenRowsOf, tableBrief } from "../core/tablecheck";
 import { compareBrief, compareRanges } from "../core/rangecompare";
 import { getRange } from "./excelCore";
 import { readMergedAreas } from "./excelMerge";
@@ -15,6 +15,8 @@ export const EXCEL_COMPARE_TOOL = "excel_compare_ranges";
 export const EXCEL_CHECK_NAMES = new Set([EXCEL_CHECK_TOOL, EXCEL_COMPARE_TOOL]);
 /** Ngưỡng ô một lần soát (cùng mức kiểm toán mô hình) */
 const MAX_CHECK_CELLS = 60000;
+/** Ngưỡng ô đọc thêm chữ hiển thị và định dạng để tìm chữ bị cắt (getCellProperties nặng) */
+const MAX_DISPLAY_CELLS = 20000;
 
 export const EXCEL_CHECK_SPECS: ToolSpec[] = [
   {
@@ -113,6 +115,43 @@ export async function executeExcelCheck(a: any): Promise<any> {
     } catch {
       note = `${note ? note + " " : ""}Không đọc được ô trộn của vùng này.`;
     }
+    // Cố định dòng tiêu đề và chữ bị cắt (5/12/2026, nhóm 2 — chỉ báo); lỗi đọc không làm hỏng phần soát còn lại
+    let frozenRows: number | undefined;
+    try {
+      const loc = ws.freezePanes.getLocationOrNullObject();
+      loc.load("address");
+      await ctx.sync();
+      frozenRows = frozenRowsOf(loc.isNullObject ? null : loc.address);
+    } catch {
+      frozenRows = undefined;
+    }
+    let display: { text: string[][]; widths: number[]; cells: DisplayCell[][] } | undefined;
+    const nCells = range.values.length * width;
+    if (nCells <= MAX_DISPLAY_CELLS) {
+      try {
+        range.load("text,columnIndex");
+        const props = range.getCellProperties({ format: { wrapText: true, shrinkToFit: true, horizontalAlignment: true, font: { size: true } } });
+        await ctx.sync();
+        const cols = Array.from({ length: width }, (_, j) => {
+          const c = ws.getRangeByIndexes(0, range.columnIndex + j, 1, 1).getEntireColumn();
+          c.load("format/columnWidth");
+          return c;
+        });
+        await ctx.sync();
+        display = {
+          text: range.text,
+          widths: cols.map((c) => c.format.columnWidth),
+          cells: props.value.map((row) =>
+            row.map((p) => {
+              const f: any = p.format || {};
+              return { wrap: !!f.wrapText, shrink: !!f.shrinkToFit, size: f.font?.size, align: f.horizontalAlignment };
+            })
+          ),
+        };
+      } catch {
+        note = `${note ? note + " " : ""}Không đọc được định dạng hiển thị: bỏ qua phép tìm chữ bị cắt.`;
+      }
+    } else note = `${note ? note + " " : ""}Vùng hơn ${MAX_DISPLAY_CELLS} ô: bỏ qua phép tìm chữ bị cắt.`;
     const res = checkTable({
       values: range.values,
       formulas: range.formulas,
@@ -121,6 +160,8 @@ export async function executeExcelCheck(a: any): Promise<any> {
       hasHeaders: typeof a.has_headers === "boolean" ? a.has_headers : undefined,
       keyColumns: keyCols && keyCols.length ? keyCols : undefined,
       merges,
+      frozenRows,
+      display,
     });
     const pref = (c: string) => `${sheetRef(ws.name)}!${c}`;
     const findings = res.issues.map((i) => ({ kind: i.kind, cell: pref(i.cell), count: i.count, ...(i.count > 1 ? { cells: i.cells.map(pref) } : {}), message: i.message }));
@@ -135,7 +176,7 @@ export async function executeExcelCheck(a: any): Promise<any> {
       brief,
       message: `Soát ${res.rows} dòng dữ liệu ở ${range.address}: ${brief}.`,
       ...(note ? { note } : {}),
-      how_to_read: "Chỉ là điểm cần xem, sổ tính chưa đổi gì. Nêu cho người dùng theo từng loại; chỉ sửa khi được nhờ (công cụ sửa ghi trong từng điểm). Tên viết khác nhau: không tự gộp. Ô trộn trong thân bảng: chỉ báo; merged_header sửa bằng excel_format_range center_across khi được nhờ.",
+      how_to_read: "Chỉ là điểm cần xem, sổ tính chưa đổi gì. Nêu cho người dùng theo từng loại; chỉ sửa khi được nhờ (công cụ sửa ghi trong từng điểm). Tên viết khác nhau: không tự gộp. Ô trộn trong thân bảng: chỉ báo; merged_header sửa bằng excel_format_range center_across khi được nhờ. clipped_text, not_frozen: ước lượng, chỉ báo.",
     };
   });
 }
