@@ -7,6 +7,7 @@ Cập nhật 6/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa t
 
 ## 1. Trạng thái
 
+- **v4.23.1** (6/12/2026, chờ CI): `word_check_consistency` kèm điều kiện cho gợi ý sửa dấu cách không ngắt và chuẩn hóa (trường `only_if`, câu trong brief): chỉ sửa khi người dùng muốn chỉnh trình bày. Rút ra từ so sánh bài khó, bài W9: model miễn phí tự tạo khoảng 40 sửa đổi vô hình. Kiểm thử máy 1.709; Tự kiểm tra Word bản cục bộ 48/48; phản biện của tác tử độc lập: "phát hành được", điểm nên sửa (ca chữ tổ hợp) đã sửa. `kiem-thu/mo-office.ps1` tự trả lời No cho hộp thoại safe mode trên desktop ẩn.
 - **v4.23.0** (6/12/2026, `main@1137012` → `gh-pages@a5625d5`, CI xanh): 12 phép kiểm tài liệu văn phòng (nhóm 1 + nhóm 2) và sửa theo kiểm toán nhóm 2 (Gemini + ChatGPT web) — `tasks/viec-le/kiem-dinh-van-phong/kiem-dinh-van-phong.md`. Kiểm thử máy 1.709; Tự kiểm tra bản cục bộ Word 48/48, Excel 53/53, PowerPoint 30/30; Chạy thật soát chỉ báo ở cả ba ứng dụng (model trả đúng mã, không sửa tài liệu). Phản biện phát hành: Gemini "phát hành được"; ChatGPT chặn 2 điểm Nặng, đã sửa và kiểm bù. Tự kiểm tra trên bản đã phát hành: Word 48/48, Excel 53/53, PowerPoint 30/30.
 - Các bản trước: `tasks/luu/HANDOFF-den-2026-12-05.md`, `tasks/luu/HANDOFF-den-2026-12-02.md`.
 
@@ -14,6 +15,7 @@ Cập nhật 6/12/2026. Giữ tệp này **dưới 15 KB**: mỗi phiên sửa t
 
 | Bản | Ngày | Nội dung | Chi tiết |
 |---|---|---|---|
+| 4.23.1 | 6/12 | Gợi ý sửa dấu cách không ngắt và chuẩn hóa kèm điều kiện (chỉ khi người dùng muốn chỉnh trình bày) | `_luu-cuc-bo/so-sanh-bai-kho-06-12/BAO-CAO.md` |
 | 4.23.0 | 6/12 | Kiểm định văn phòng nhóm 1 + 2 (Word NĐ30, mục lục, số trang, dấu cách không ngắt; Excel cố định tiêu đề, chữ bị cắt, cột tràn trang in, NPV năm 0, ô trộn; PowerPoint tương phản, chữ dày, chữ bị che); sổ mã phát hiện dùng chung | `tasks/viec-le/kiem-dinh-van-phong/` |
 | 4.22.0 | 5/12 | Tiện ích chữ PowerPoint không AI; thẻ key Gemini hiện sẵn | bản lưu 5/12, mục 2f |
 | 4.21.0 | 5/12 | Word soát nhất quán mở rộng; Excel soát bảng, đối chiếu hai bảng | bản lưu 5/12, mục 2c–2e |
@@ -82,6 +84,15 @@ Nguyên văn và lý do đầy đủ: mục "Quyết định và lý do" của b
 ## 5. Bước tiếp theo
 
 0. **4.23.0 đã phát hành** (6/12/2026) theo lời anh ("kiểm toán AI antigravity và GPT rồi chọn phương án tốt nhất không cần hỏi lại tôi"): Gemini "phát hành được"; ChatGPT vòng 1 chặn 2 điểm Nặng, kiểm bù xong thì vòng 2 "phát hành được". Còn để lại của đợt: nhóm mã XP cho phép soát bản in Excel; ô giữ chỗ chứa ảnh / bảng che chữ; Chạy thật luồng sửa (mới đo luồng soát chỉ báo, một model).
+0a. **So sánh bài khó Miễn phí và Trả phí (6/12/2026, xong):**
+    - Đã so 11 bài Word và Excel. Nemotron 3 Ultra free chạy 3 lượt/bài, Opus 5.5 chạy 3 lượt/bài, Sonnet 5.5 chạy 1 lượt/bài.
+    - Kết luận: bản miễn phí "dùng được cho việc khó nhưng phải soát lại" ở cả Word (93,5 so với 97,5, sát ngưỡng) lẫn Excel (91,0 so với 97,9). Yếu nhất ở X10, W11, X6.
+    - Báo cáo `BAO-CAO.md` và bằng chứng nằm ở `_luu-cuc-bo/so-sanh-bai-kho-06-12/` của worktree `confident-bell-56dd6f`. Thư mục này nằm ngoài git: chuyển ra chỗ bền trước khi dọn worktree.
+    - Ba việc add-in rút ra:
+      - Word thử treo sau "Dựng văn bản hành chính" ở 4 lượt W8. Chưa tách được nguyên nhân là add-in hay bộ chạy thử.
+      - "Soát nhất quán" gợi ý sửa hàng loạt dấu cách không ngắt, nên bản miễn phí sinh khoảng 40 sửa đổi vô hình.
+      - Chế độ Miễn phí tự đổi nguồn giữa lượt.
+    - Câu hỏi còn chờ anh: có làm bản thử chế độ CLI/MCP không (ghi ở `phoi-hop/cli/XU-LY.md` cùng thư mục).
 1. Từ 27/11 anh giao tự triển khai và tự quyết phát hành; chỉ hỏi khi đổi kiến trúc, đụng tiền, mật khẩu, lộ thông tin.
 2. Việc cũ còn mở (chi tiết ở bản lưu 5/12, mục 5): AI tự viết dòng bằng chữ thay vì gọi `word_text_tools`; model miễn phí tự đổi hoa thường "Xóm/Xã", thêm đầu trang thừa; nguyên tắc Excel cho model không hơn nền (nhánh cục bộ `claude/tien-ich-khong-ai`, `claude/do-nguyen-tac-phan-bien`, không phát hành).
 3. **Buổi kiểm bù** khi anh đã nạp tiền hoặc có key: chạy hết nhóm "chưa kiểm được" ở mục 4.

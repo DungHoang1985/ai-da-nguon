@@ -134,6 +134,9 @@ describe("Dấu cách không ngắt (nonbreak.ts)", () => {
     assert.match(rep.suffix, /Unicode tổ hợp.*normalize/);
     assert.match(String(rep.field?.note), /normalize/);
     assert.strictEqual(rep.field?.missing, 0);
+    // 4.23.1 (phản biện): ca chỉ có chữ tổ hợp, gợi ý chuẩn hóa cũng phải kèm điều kiện
+    assert.match(String(rep.field?.only_if), /only if the user asked/i);
+    assert.match(rep.suffix, /nếu người dùng muốn chỉnh trình bày/);
     // đối chứng: chữ dựng sẵn (NFC) thì đếm 1, sửa 1, không nhắc chuẩn hóa
     const nfc = "theo Điều 5";
     assert.strictEqual(countMissingNonBreak([{ i: 0, text: nfc }]).missing, 1);
@@ -222,6 +225,10 @@ describe("Dấu cách không ngắt (nonbreak.ts)", () => {
     const rows = [{ i: 0, text: "giá 100 tỷ đồng ngày 05" }];
     const all = nonBreakReport(rows, false);
     assert.ok(all.suffix.includes("2 chỗ") && all.field?.missing === 2);
+    // So sánh bài khó 6/12/2026 (W9): gợi ý sửa phải kèm điều kiện, không thì model tự sửa hết dù việc giao là sửa nội dung
+    assert.match(all.suffix, /chỉ sửa khi người dùng muốn chỉnh trình bày/);
+    assert.match(String(all.field?.only_if), /only if the user asked/i);
+    assert.match(String(all.field?.only_if), /tracked change/);
     // nêu checks: không brief, không trường (trước đây trường vẫn có khi brief không có)
     assert.deepStrictEqual(nonBreakReport(rows, true), { suffix: "" });
     assert.deepStrictEqual(nonBreakReport([{ i: 0, text: "không có gì" }], false), { suffix: "" });

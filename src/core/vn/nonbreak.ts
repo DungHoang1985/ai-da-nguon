@@ -201,6 +201,10 @@ export function nonBreakPositions(text: string): Set<number> {
   return new Set(nonBreakSpots(text).flatMap((x) => Array.from({ length: x.len }, (_, j) => x.at + j)));
 }
 
+/** Điều kiện kèm gợi ý sửa dấu cách không ngắt (báo của word_check_consistency) */
+export const NONBREAK_ONLY_IF =
+  "Run the fix (nonbreak or normalize) only if the user asked to format/tidy the document. Every changed spot or paragraph becomes a tracked change; when the task is a content edit or says not to change anything else, only mention it.";
+
 /** Đếm chỗ thiếu trong nhiều đoạn, kèm vài ví dụ (báo của word_check_consistency) */
 export function countMissingNonBreak(rows: { i: number; text: string }[], maxExamples = 3): { missing: number; paragraphs: number; examples: { i: number; pair: string }[] } {
   let missing = 0;
@@ -222,21 +226,25 @@ export function countMissingNonBreak(rows: { i: number; text: string }[], maxExa
 export function nonBreakReport(
   rows: { i: number; text: string }[],
   checksAsked: boolean
-): { suffix: string; field?: { missing: number; paragraphs: number; examples: { i: number; pair: string }[]; fix: string; note?: string } } {
+): { suffix: string; field?: { missing: number; paragraphs: number; examples: { i: number; pair: string }[]; fix: string; only_if: string; note?: string } } {
   if (checksAsked) return { suffix: "" };
   const nb = countMissingNonBreak(rows);
   // Chữ tổ hợp (NFD): nhãn có dấu không khớp nên cả báo lẫn sửa đều bỏ sót — nhắc chuẩn hóa trước
   const nfd = rows.some((r) => String(r.text ?? "") !== String(r.text ?? "").normalize("NFC"));
-  const note = "văn bản dạng Unicode tổ hợp, chạy chuẩn hóa (word_text_tools action=normalize) trước rồi mới nối dấu cách không ngắt";
+  const note = "văn bản dạng Unicode tổ hợp; nếu người dùng muốn chỉnh trình bày thì chạy chuẩn hóa (word_text_tools action=normalize) trước rồi mới nối dấu cách không ngắt";
   if (!nb.missing && !nfd) return { suffix: "" };
+  // So sánh bài khó 6/12/2026 (W9): model miễn phí thấy "30 chỗ thiếu" liền tự sửa hết dù việc giao là sửa nội dung, "không sửa chỗ khác"
+  // → ~40 sửa đổi có theo dõi vô hình. Gợi ý sửa phải kèm điều kiện: chỉ khi người dùng muốn chỉnh trình bày.
+  const fix = nb.missing === 0 && nfd ? "word_text_tools action=normalize (preview=true first)" : "word_text_tools action=nonbreak (preview=true first)";
   return {
-    suffix: nb.missing ? `; ${nb.missing} chỗ thiếu dấu cách không ngắt (số – đơn vị, nhãn – số)${nfd ? ` — ${note}` : ""}` : `; ${note}`,
+    suffix: nb.missing ? `; ${nb.missing} chỗ thiếu dấu cách không ngắt (số – đơn vị, nhãn – số; chỉ sửa khi người dùng muốn chỉnh trình bày)${nfd ? ` — ${note}` : ""}` : `; ${note}`,
     // Chỉ có chữ tổ hợp, không thiếu chỗ nào (đếm trên chữ tổ hợp bỏ sót): việc cần làm là chuẩn hóa (kiểm toán nhóm 2, 6/12/2026)
     field: {
       missing: nb.missing,
       paragraphs: nb.paragraphs,
       examples: nb.examples,
-      fix: nb.missing === 0 && nfd ? "word_text_tools action=normalize (preview=true first)" : "word_text_tools action=nonbreak (preview=true first)",
+      fix,
+      only_if: NONBREAK_ONLY_IF,
       ...(nfd ? { note } : {}),
     },
   };

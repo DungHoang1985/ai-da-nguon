@@ -1738,6 +1738,8 @@ export async function runWordSelfTest({ tools, step, run, expect, riskOf, log, S
       const i = await need(tag);
       const cons = await run("word_check_consistency", {});
       expect(cons.nonbreak && cons.nonbreak.missing >= 5 && /nonbreak/.test(String(cons.nonbreak.fix)), `Soát nhất quán không báo chỗ thiếu dấu cách không ngắt: ${JSON.stringify(cons.nonbreak)}`);
+      // 4.23.1: gợi ý sửa kèm điều kiện (so sánh bài khó 6/12: model tự sửa hết dù việc giao là sửa nội dung)
+      expect(/only if the user asked/i.test(String(cons.nonbreak.only_if)), `Gợi ý sửa dấu cách không ngắt thiếu điều kiện only_if: ${JSON.stringify(cons.nonbreak)}`);
       await Word.run(async (ctx) => {
         const ps = ctx.document.body.paragraphs;
         ps.load("items");

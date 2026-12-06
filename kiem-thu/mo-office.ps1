@@ -97,10 +97,30 @@ if (-not (La-Tep-Thu (Split-Path $full -Leaf))) { Write-Output "Ten tep thu phai
 $exe = switch -Regex ($full) { '\.docx$' { 'winword.exe' } '\.xlsx$' { 'excel.exe' } '\.pptx$' { 'powerpnt.exe' } default { '' } }
 if (-not $exe) { Write-Output "Tep phai la .docx, .xlsx hoac .pptx"; exit 1 }
 
+# 6/12/2026: Office thử bị tắt cưỡng bức (treo) thì lần mở sau hỏi "couldn't start last time… start in safe mode?" — hộp thoại nằm trên
+# desktop ẩn, không ai thấy, khung add-in không lên và -Dong treo ở GetActiveObject. Đã gặp hai lần (hàng đợi so sánh bài khó, phát hành 4.23.1).
+# Trả lời No (IDNO = 7) — CHỈ khi đang chạy trong desktop ẩn và hộp thoại đúng là câu hỏi safe mode.
+function Tra-Loi-Safe-Mode {
+  if ($env:AIDN_DESKTOP_AN -ne '1') { return }
+  try {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop
+    if (-not ('AidnU.W' -as [type])) { Add-Type -Name W -Namespace AidnU -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);' }
+    $root = [Windows.Automation.AutomationElement]::RootElement
+    $ds = $root.FindAll([Windows.Automation.TreeScope]::Children, (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ClassNameProperty, '#32770')))
+    foreach ($d in $ds) {
+      $ten = $d.Current.Name
+      if ($ten -notmatch '^Microsoft (Word|Excel|PowerPoint)$') { continue }
+      $chu = ($d.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' '
+      if ($chu -match 'safe mode') { [void][AidnU.W]::PostMessage([IntPtr]$d.Current.NativeWindowHandle, 0x111, [IntPtr]7, [IntPtr]::Zero); Write-Output "Da tra loi No cho hop thoai safe mode ($ten)" }
+    }
+  } catch { }
+}
+
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Cong --remote-allow-origins=http://127.0.0.1:$Cong,http://localhost:$Cong"
 Start-Process $exe -ArgumentList "`"$full`""
 for ($i = 0; $i -lt 90; $i++) {
   Start-Sleep -Seconds 1
+  if ($i -lt 30) { Tra-Loi-Safe-Mode }
   try {
     $list = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$Cong/json/list" -TimeoutSec 2).Content
     if ($list -match 'taskpane\.html') {

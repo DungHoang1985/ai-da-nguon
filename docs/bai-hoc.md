@@ -2,6 +2,27 @@
 
 Chép nguyên văn từ mục Bài học của `tasks/HANDOFF.md` (tới 24/11/2026). Mới nhất ở đầu. Đọc trước khi đụng tới Word, Excel, PowerPoint, WebView2 hoặc bài thử trong Office. Bài học mới: thêm vào đầu tệp này, ghi ngày.
 
+  - (6/12/2026, phát hành 4.23.1) Word thử bị tắt cưỡng bức thì lần mở sau có thể hỏi "Word couldn't start last time… start in safe mode?".
+    - Hộp thoại nằm trên desktop ẩn nên không ai thấy: khung add-in không lên, `mo-office.ps1` trả mã 1 mà không in gì, còn `-Dong` treo ở `GetActiveObject`.
+    - Lỗi này đã gặp hai lần. Nay `mo-office.ps1` tự trả lời No, nhưng chỉ khi đang chạy trong desktop ẩn và chữ trong hộp thoại có "safe mode".
+    - Thử bằng hộp thoại giả: ca safe mode nhận No; ca đối chứng (hỏi lưu tệp) không bị đụng.
+    - Cũng trong lần này: `kiem-thu/tep-thu-AIDN.docx` không có cài đặt tự mở add-in. Tự kiểm tra Word cần tệp có cài đặt đó, ví dụ các tệp `aidn-thu-*.docx` của đợt so sánh.
+  - (6/12/2026, so sánh bài khó Miễn phí và Trả phí) Hàng đợi 77 lượt chạy nhiều giờ trên desktop ẩn. Các bài học:
+    - TaskStop trên Windows không giết tiến trình con, nên hai hàng đợi chạy song song và giành nhau Word thử. Nay hàng đợi có khóa (`.khoa-hang-doi` kèm PID, khóa cũ thì gỡ). Giết bằng dòng lệnh, không chỉ bằng TaskStop.
+    - Word thử treo lúc khởi động làm 26 lượt liền "fetch failed", hoặc treo lúc đóng (52 phút CPU). Nay đóng có trần 90 giây; quá trần thì chỉ kết thúc tiến trình Office mở tệp `aidn-thu-`/`tham-do-`. Lượt nào đọc tài liệu lỗi thì bị loại sang `_chua-hop-le`, không tính điểm. 3 lượt liền không có bằng chứng thì dừng cả hàng đợi.
+    - Bản vá đầu của phần đóng có trần bị lỗi cú pháp PowerShell (`-replace` kèm dấu phẩy), khiến MỌI lần đóng bị coi là treo. Chỉ thử nhánh hỏng thì không thấy lỗi này, nên phải thử cả nhánh bình thường.
+    - Máy chấm từng trừ điểm câu đúng vì:
+      - không nhận NBSP;
+      - đòi một câu trả lời nằm trên đúng một dòng, trong khi model viết mỗi văn bản một dòng;
+      - không đọc được bảng dọc;
+      - coi việc để trống địa danh (đúng, vì không bịa) là sai;
+      - coi câu nói đúng về chỗ "không phải chênh lệch" là báo nhầm.
+    - Lỗi thoát ký tự lặp lại hai lần:
+      - `node -e` biến `\b` thành backspace, nên phép kiểm luôn đạt.
+      - NBSP trong hàm chuẩn hóa ở W9 mất thành dấu cách thường, khiến điểm Word lệch giữa hai kết luận.
+      - Nay `kiem-cham.mjs` quét để chặn mẫu `replace(/ /g, " ")`.
+    - Phản biện độc lập còn bắt được `c8` bị chia 4 hai lần: thang trong lời dặn chấm là 0–1, nhưng mã tính theo thang 0–4. Mỗi lỗi đã có một ca đúng và một ca cố ý sai trong `kiem-cham.mjs`, kèm phép quét ký tự điều khiển.
+    - Đáp án phải kiểm có vế đối chiếu thật: "thửa 354" chỉ một văn bản ghi, nên không phải điểm bất nhất.
   - (6/12/2026, phản biện phát hành 4.23.0) Ca cố ý sai của Hoàn tác Word "đạt" vì khung vẫn chạy gói build trước: `npm run build` lại khi `serve` đang chạy không làm khung tải lại, và phép so số phiên bản không bắt được vì hai bản cùng số. Cùng loại với bài 4.21.0 (Tự kiểm tra lặng lẽ chạy bản đã phát hành) và bài về bộ nhớ tạm giữ `taskpane` cũ. Nay chặn bằng máy: `cdp.mjs eval` so tên gói có mã băm khung đang nạp với `dist/`. Lệch thì tự tải lại một lần; vẫn lệch thì không chạy bài. Thử bản đã phát hành thì thêm `--ban-khac`. Đã thấy phép chặn bắt được gói cũ và tự tải lại.
   - (6/12/2026, kiểm toán nhóm 2) Lõi đã gắn mã phát hiện (XB, XM, PP) và kiểm thử lõi đạt, nhưng lớp Office của CẢ BA công cụ (`excel_check_table`, `excel_audit_model`, `ppt_check_deck`) dựng lại đối tượng kết quả mà bỏ trường `code`, nên model không nhận được mã nào. Kiểm thử lõi không thấy lỗi này. Nay phần ánh xạ nằm trong hàm lõi có kiểm thử (`tableFindingsOut`, `modelFindingsOut`, `deckIssuesOut`), và Tự kiểm tra Excel, PowerPoint khẳng định mọi điểm có mã. Thêm trường vào kết quả lõi thì kiểm cả đường ra tới model.
   - (6/12/2026) Ghi chú "đo 5/12" trong `excel.md` và `tablecheck.ts` nói `freezeAt(B3)` "cố định các hàng TRÊN ô đó" (2 hàng). Thật ra địa chỉ đã đo, còn số hàng chỉ là suy luận. Đo lại bằng COM `ActiveWindow.SplitRow/ScrollRow` chạy trong desktop ẩn: khung cố định chứa CHÍNH hàng của ô (B3 → hàng 3; A1 → hàng 1), nên mã cũ báo nhầm "chưa cố định". Office.js không cho biết số hàng cố định thật: muốn biết thì đo bằng COM. Ghi chú "đã đo" chỉ ghi điều đã đo, phần suy luận ghi là suy luận.
