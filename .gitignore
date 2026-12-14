@@ -16,3 +16,19 @@ _luu-cuc-bo/
 
 # Tài liệu tham khảo của người khác (giấy phép chưa rõ): không đưa lên kho công khai
 tham_khao/
+# Chuyển Orca 14/12/2026 (C3): khóa, bí mật, tạm ở mọi thư mục; tệp trên 50 MB không commit (kiểm trước khi commit)
+KEY.txt
+*-KEY.txt
+.env
+.env.*
+keys.json
+cookies.txt
+cookies*.txt
+*.cookies
+cookies.json
+token.json
+*_token.json
+*-token.json
+client_secret*.json
+.venv*/
+*.tmp
