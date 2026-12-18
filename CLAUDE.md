@@ -51,6 +51,8 @@ Thử bản chưa phát hành trong Office: `npm run build` rồi `node kiem-thu
 ## Quy tắc kỹ thuật chung
 
 - "Đạt" nghĩa là AI **thao tác thật** trên tài liệu trong Office. Ba mức bằng chứng, ghi đúng tên: **Tự kiểm tra** (nút trong add-in) · **Chạy thật** (giao việc cho model thật) · **Kiểm thử máy** (`npm test`).
+- Thao tác rủi ro (ghi đè ô có dữ liệu, xóa ô/đoạn/slide/sheet, chấp nhận hoặc từ chối tất cả sửa đổi) luôn hỏi người dùng kèm lý do. Word luôn ghi Track Changes.
+- Lịch sử hội thoại gửi model là **chỉ thêm**: không sửa, không cắt tin nhắn cũ giữa hai lần tóm tắt; lời nhắc hệ thống không chứa thứ hay đổi (ngày giờ, trạng thái tài liệu). Sửa khác đi là mất bộ nhớ đệm (tốn tiền) — kiểm thử chặn ở `test/unit/dot0b.test.ts`.
 - Không thêm máy chủ riêng, không đổi khung giao diện, không viết lại từ đầu.
 - Kho GitHub **công khai**: không đưa key, token, thông tin riêng tư vào bất kỳ tệp nào; câu lỗi và bằng chứng qua `maskSecrets`.
 - Tài khoản của anh: không đăng nhập thay, không tạo hay thu hồi key, không nhận tín dụng, không bấm đồng ý điều khoản, không xóa key thật đang lưu khi chưa hỏi. Gom vào mục "Việc buộc phải có anh ở máy" của tệp đợt.

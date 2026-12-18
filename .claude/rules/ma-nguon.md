@@ -7,8 +7,6 @@ paths:
 ## Quy tắc kỹ thuật khi sửa mã
 
 - Thêm hoặc sửa công cụ Office: thêm bước vào `src/office/selftest*.ts`.
-- Thao tác rủi ro (ghi đè ô có dữ liệu, xóa ô/đoạn/slide/sheet, chấp nhận hoặc từ chối tất cả sửa đổi) luôn hỏi người dùng kèm lý do. Word luôn ghi Track Changes.
-- Lịch sử hội thoại gửi model là **chỉ thêm**: không sửa, không cắt tin nhắn cũ giữa hai lần tóm tắt; lời nhắc hệ thống không chứa thứ hay đổi (ngày giờ, trạng thái tài liệu). Sửa khác đi là mất bộ nhớ đệm (tốn tiền) — kiểm thử chặn ở `test/unit/dot0b.test.ts`.
 - Tài liệu nhà cung cấp và Office.js đổi nhanh: đối chiếu tài liệu chính thức hiện hành trước khi viết mã gọi API.
 
 ## Cấu trúc
