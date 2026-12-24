@@ -25,18 +25,21 @@ Add-in Office dùng API key của nhiều nhà cung cấp; AI tự thao tác tr�
 ## Nguồn mã
 
 - `D:\ADD IN` là bản làm việc của nhánh `main`. Kho công khai: https://github.com/DungHoang1985/ai-da-nguon — `main` (mã), `gh-pages` (bản đang chạy: https://dunghoang1985.github.io/ai-da-nguon/).
-- Trước khi sửa: `git status` sạch và `git pull`.
-- Đẩy lên `main` là GitHub Actions (`.github/workflows/phat-hanh.yml`) kiểm thử, kiểm kiểu, đóng gói rồi phát hành lên `gh-pages`; trượt thì không phát hành. Nhánh `thu/**` chạy cùng quy trình nhưng không đẩy.
+- Trước khi sửa: `git status` sạch và `git pull`. Mỗi việc một nhánh `thu/<việc>`: chỉ `main` và `thu/**` có GitHub Actions, nhánh tên khác và PR từ nhánh đó không được kiểm.
+- `main` chỉ nhận qua PR (GitHub khóa đẩy thẳng, ép đẩy và xóa nhánh; `gh-pages` khóa ép đẩy và xóa). **Gộp PR vào `main` là phát hành cho người dùng: phải có anh Dũng gật từng lần**, kể cả khi CI xanh và soát đã DUYỆT. Tác tử không tự gộp, không chạy tay workflow trên `main`.
+- Khi `main` đổi, GitHub Actions (`.github/workflows/phat-hanh.yml`) kiểm thử, kiểm kiểu, đóng gói rồi phát hành lên `gh-pages`; trượt thì không phát hành. Nhánh `thu/**` chạy cùng quy trình nhưng không đẩy lên `gh-pages`.
 
 ## Lệnh
 
 ```
 npm ci                      # .npmrc phải trỏ registry.npmjs.org
-npm test                    # mocha, mọi kiểm thử phải đạt (1.072 ngày 26/11/2026)
+npm test                    # mocha, mọi kiểm thử phải đạt, không giảm số ca
 npx tsc --noEmit -p .       # không lỗi kiểu
 npm run lint                # 0 lỗi (cảnh báo Office.js được phép); CI chặn khi có lỗi
 npm run build               # ra dist/, manifest tự đổi sang địa chỉ GitHub Pages
 ```
+
+Bộ kiểm thử đủ, `tsc`, `lint` và `build` để kiểm: chạy trên GitHub Actions khi đẩy nhánh `thu/…`; chờ xanh đúng SHA vừa đẩy. Ở máy chỉ thử phần vừa sửa, qua hàng đợi `cho_may.py` của máy: `npx mocha -r ts-node/register test/unit/<tệp>.test.ts`.
 
 Thử bản chưa phát hành trong Office: `npm run build` rồi `node kiem-thu/cdp.mjs serve 9229 dist` (chạy nền). Chi tiết: `docs/kiem-thu-office.md`.
 
@@ -45,7 +48,7 @@ Thử bản chưa phát hành trong Office: `npm run build` rồi `node kiem-thu
 - **Không chiếm màn hình của anh**: kiểm thử hay thao tác phải bật Office, cửa sổ thì chạy không cửa sổ hoặc trên desktop ẩn (`kiem-thu/mo-office.ps1`); không dùng công cụ điều khiển màn hình khi chưa hỏi; không có cách tách thì dừng và hỏi.
 - Trả lời tiếng Việt, kết luận trước, giải thích ngắn. Không kể lại các bước đã làm.
 - **Anh không gõ lệnh, không cài tay.** Việc buộc phải có anh (đăng nhập, bấm xác nhận) thì gom lại, nói rõ từng cú bấm.
-- Câu hỏi cần anh duyệt: ô tích chọn, 2–4 phương án, khuyến nghị đặt đầu kèm "(Khuyến nghị)", tối đa 4 câu. Điều tự kiểm được thì không hỏi.
+- Câu hỏi cần anh duyệt: ô tích chọn, 2–4 phương án, khuyến nghị đặt đầu kèm "(Khuyến nghị)", tối đa 4 câu. Điều tự kiểm được thì không hỏi. Phiên do bot hoặc tác tử giao trong Orca: hỏi bên giao bằng `orca orchestration ask` rồi dừng lượt, không mở hộp câu hỏi.
 - Trước khi làm: nêu tiêu chí nghiệm thu. Khi giao: bảng Tiêu chí · Kết quả (Đạt / Không đạt / Chưa kiểm được) · Bằng chứng. Không có bằng chứng thì không ghi Đạt.
 - Bước không đạt: làm lại tối đa 3 lần, rồi dừng và báo.
 - Cuối phiên: cập nhật `tasks/HANDOFF.md` (đã xong · đang làm · quyết định · vấn đề mở · bước tiếp theo · bài học), giữ dưới 15 KB — chi tiết cũ chuyển vào `tasks/luu/`, chi tiết đợt vào tệp đợt. Anh sửa kết quả hoặc lỗi lặp lại: ghi vào đầu `docs/bai-hoc.md`.
@@ -71,30 +74,23 @@ Thử bản chưa phát hành trong Office: `npm run build` rồi `node kiem-thu
 
 ## Cấu trúc
 
+Chỉ ghi chỗ tên tệp chưa nói đủ; danh sách đầy đủ thì liệt kê thư mục.
+
 ```
 src/core/                lõi không phụ thuộc Office, kiểm thử bằng npm test
   agent/                 turn.ts (điều phối một lượt; giao diện chỉ gọi runTurn) · loop.ts (vòng tác tử, lịch sử chỉ thêm)
                          llm.ts (gom 3 kiểu API OpenAI / Anthropic / Gemini, thử lại, bộ nhớ đệm, khối suy nghĩ)
-                         prompt.ts · compaction.ts (tự tóm tắt) · history.ts (chuẩn hóa lịch sử khi đổi nguồn)
-                         rotation.ts (xoay vòng nguồn miễn phí) · thinking.ts (Suy nghĩ kỹ) · types.ts
-  nguồn, model, chế độ   providers.ts (dialect, keyFrom, nguồn tự khai) · models.ts · catalog.ts · modes.ts
-                         toolgroups.ts (nạp công cụ theo việc) · inputsize.ts (đo token) · providerCheck.ts
-                         oauth.ts · credits.ts · errors.ts (maskSecrets) · sse.ts
-  Word                   outline.ts (mục lục điều khoản) · worddiff.ts (sửa đoạn, Hoàn tác) · consistency.ts
-                         compare.ts · pageformat.ts · formfill.ts · adminDoc.ts (văn bản hành chính, hợp đồng)
-                         docxparas.ts (tệp .docx đính kèm) · claims.ts · textcheck.ts · legalcheck.ts
-  Excel                  auditlog.ts · formularisk.ts · modelaudit.ts · goalseek.ts · datetext.ts · table.ts
-  PowerPoint             deckcheck.ts · tablefit.ts · imagefit.ts
-  chung                  memory.ts · skills.ts · skillpack.ts (kỹ năng dựng sẵn) · crossapp.ts (ghi chéo)
-                         attachedFiles.ts · attachments.ts · pdfPages.ts · pdfRender.ts
-                         conversations.ts · db.ts · storage.ts · backup.ts · share.ts · refs.ts · keys.ts · version.ts
-src/office/              công cụ Office.js
-  Word                   wordTools.ts · wordReview.ts · wordAdmin.ts · wordForm.ts · selftestWord.ts
-  Excel                  excelTools.ts · excelCore.ts · excelAdvanced.ts · excelModel.ts · excelTrail.ts (bọc nhật ký) · selftestExcel.ts
-  PowerPoint             pptTools.ts · pptCore.ts · pptAdvanced.ts · pptDesign.ts
-  chung                  tools.ts (chọn bộ công cụ theo ứng dụng) · common.ts · crossExec.ts · host.ts · navigate.ts
-                         dialog.ts · util.ts · selftest.ts · selftestPdf.ts
-src/taskpane/components/ App.tsx · Chat.tsx · Settings.tsx · ModelPicker.tsx · SignInCard.tsx · ProviderCheck.tsx · BackupCard.tsx
+                         compaction.ts (tự tóm tắt) · history.ts (chuẩn hóa lịch sử khi đổi nguồn)
+                         rotation.ts (xoay vòng nguồn miễn phí) · thinking.ts (Suy nghĩ kỹ)
+  nguồn, model, chế độ   providers.ts (dialect, keyFrom, nguồn tự khai) · errors.ts (maskSecrets)
+                         toolgroups.ts (nạp công cụ theo việc) · inputsize.ts (đo token)
+  Word                   outline.ts (mục lục điều khoản) · worddiff.ts (sửa đoạn, Hoàn tác)
+                         adminDoc.ts (văn bản hành chính, hợp đồng) · docxparas.ts (tệp .docx đính kèm)
+  chung                  skillpack.ts (kỹ năng dựng sẵn) · crossapp.ts (ghi chéo)
+  vn/                    xử lý chữ tiếng Việt
+src/office/              công cụ Office.js, tên tệp theo ứng dụng (word…, excel…, ppt…)
+                         tools.ts (chọn bộ công cụ theo ứng dụng) · excelTrail.ts (bọc nhật ký) · selftest*.ts (Tự kiểm tra)
+src/taskpane/components/ giao diện khung bên
 src/dialog/              dang-nhap.html/.ts — trang hộp thoại đăng nhập
 test/unit/               mocha (dữ liệu mẫu ở test/fixtures/)
 kiem-thu/                kiểm trong Office bằng mã (cdp.mjs, cdp-bai/, tệp thử, desktop ẩn)
