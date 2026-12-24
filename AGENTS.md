@@ -26,6 +26,7 @@ Add-in Office dùng API key của nhiều nhà cung cấp; AI tự thao tác tr�
 
 - `D:\ADD IN` là bản làm việc của nhánh `main`. Kho công khai: https://github.com/DungHoang1985/ai-da-nguon — `main` (mã), `gh-pages` (bản đang chạy: https://dunghoang1985.github.io/ai-da-nguon/).
 - Trước khi sửa: `git status` sạch và `git pull`.
+- `main` chỉ nhận qua PR (GitHub khóa đẩy thẳng, ép đẩy và xóa nhánh từ 24/12/2026; `gh-pages` khóa ép đẩy và xóa). Gộp PR vào `main` là phát hành: phải có anh Dũng gật trước.
 - Đẩy lên `main` là GitHub Actions (`.github/workflows/phat-hanh.yml`) kiểm thử, kiểm kiểu, đóng gói rồi phát hành lên `gh-pages`; trượt thì không phát hành. Nhánh `thu/**` chạy cùng quy trình nhưng không đẩy.
 
 ## Lệnh
