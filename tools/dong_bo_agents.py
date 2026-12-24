@@ -31,8 +31,8 @@ GHI_CHU_DAU = ''
 # Tệp rule bắt buộc → danh sách `paths:` đúng từng glob. Thêm, bớt, đổi tên rule hay đổi phạm vi thì sửa cả ở đây.
 RULE_BAT_BUOC = {'ma-nguon.md': ['src/**', 'test/**', 'kiem-thu/**']}
 # Dòng rule có từ khóa an toàn nhưng chỉ là mô tả, không phải quy tắc: {(tệp rule, dòng nguyên văn): lý do}
-NGOAI_LE = {('ma-nguon.md', '                         toolgroups.ts (nạp công cụ theo việc) · inputsize.ts (đo token) · providerCheck.ts'): "sơ đồ mã: 'đo token' là tên chức năng của inputsize.ts",
- ('ma-nguon.md', '  Word                   outline.ts (mục lục điều khoản) · worddiff.ts (sửa đoạn, Hoàn tác) · consistency.ts'): "sơ đồ mã: 'Hoàn tác' là chức năng của worddiff.ts",
+NGOAI_LE = {('ma-nguon.md', '                         toolgroups.ts (nạp công cụ theo việc) · inputsize.ts (đo token)'): "sơ đồ mã: 'đo token' là tên chức năng của inputsize.ts",
+ ('ma-nguon.md', '  Word                   outline.ts (mục lục điều khoản) · worddiff.ts (sửa đoạn, Hoàn tác)'): "sơ đồ mã: 'Hoàn tác' là chức năng của worddiff.ts",
  ('ma-nguon.md', 'src/dialog/              dang-nhap.html/.ts — trang hộp thoại đăng nhập'): 'sơ đồ mã: tên trang hộp thoại đăng nhập',
  ('ma-nguon.md', 'kiem-thu/                kiểm trong Office bằng mã (cdp.mjs, cdp-bai/, tệp thử, desktop ẩn)'): 'sơ đồ mã: mô tả thư mục kiểm thử; quy tắc không chiếm màn hình ở CLAUDE.md gốc'}
 # ===== HẾT CẤU HÌNH =====
